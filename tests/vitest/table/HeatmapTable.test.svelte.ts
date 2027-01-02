@@ -456,8 +456,8 @@ describe(`HeatmapTable`, () => {
       expect(fill(20, 1)).not.toBe(fill(20, 2))
     })
 
-    // column_prefs holds widths and colors as well as filters, so a resize must not look
-    // like a filter change — that re-filtered every row and wiped the cell selection.
+    // column_prefs holds widths and colors as well as filters, so a resize must not look like
+    // a filter change
     it(`updates preferences without rescanning offscreen rows or clearing selection`, async () => {
       let offscreen_reads = 0
       const props = $state({
@@ -624,14 +624,13 @@ describe(`HeatmapTable`, () => {
       row_at.mockClear()
       state.data = { ids, row_at }
       await tick()
-      expect(row_at).toHaveBeenCalled()
+      expect(row_at).toHaveBeenCalledWith(0)
       expect(row_at.mock.calls.length).toBeLessThan(200)
     })
 
-    // Two ways the color control used to vanish from a column that still paints: gating the
-    // list on "every value parses" dropped a mixed column, and gating it on column_stats
-    // (derived from the FILTERED rows) dropped it mid-typing. A keystroke also re-parsed every
-    // filtered cell for the column statistics (~290 ms at 50k x 30); cells now parse once.
+    // Neither a value that doesn't parse nor column_stats (derived from the FILTERED rows) may
+    // drop the color control of a column that still paints. Cells parse once, not per
+    // keystroke (~290 ms at 50k x 30).
     it(`keeps the color control for a mixed column the search empties of numbers`, async () => {
       fake_search_timers()
       const state = $state({
@@ -656,7 +655,7 @@ describe(`HeatmapTable`, () => {
       const columns = plain_columns(`Model`, `Score`)
       mount_table(bind_props({ data, columns, show_controls: true, search: true }, state))
       await open_controls()
-      // each column's selects are named after it (they were unlabeled)
+      // each column's selects are named after it
       const color_labels = () =>
         [...document.querySelectorAll(`.col-color-row select`)].map((sel) =>
           sel.getAttribute(`aria-label`),
@@ -681,8 +680,8 @@ describe(`HeatmapTable`, () => {
       expect(color_labels()).toStrictEqual(score_labels)
     })
 
-    // DataTable discovers the columns of a table given none; the color controls ignored those,
-    // so a data-only table painted cells it offered no control for
+    // DataTable discovers the columns of a table given none; the color controls must cover
+    // those
     it(`offers color controls on discovered columns and stores picked schemes as prefs`, async () => {
       const state = $state({ column_prefs: {} satisfies Record<string, ColumnPrefs> })
       const data = [

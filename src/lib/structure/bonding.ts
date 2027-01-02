@@ -169,9 +169,9 @@ const normalize_bond_endpoints = (
     ? { site_idx_1: site_idx_2, site_idx_2: site_idx_1 }
     : { site_idx_1, site_idx_2 }
   if (!cell_shift || is_zero_cell_shift(cell_shift)) return ordered
-  if (site_idx_1 === site_idx_2) cell_shift = canonical_self_bond_shift(cell_shift)
-  else if (swap) cell_shift = negate_cell_shift(cell_shift)
-  return { ...ordered, cell_shift }
+  if (site_idx_1 === site_idx_2)
+    return { ...ordered, cell_shift: canonical_self_bond_shift(cell_shift) }
+  return { ...ordered, cell_shift: swap ? negate_cell_shift(cell_shift) : cell_shift }
 }
 
 export const normalize_structure_bond = (

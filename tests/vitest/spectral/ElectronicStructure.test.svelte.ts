@@ -677,7 +677,7 @@ test(`hover previews a band point's energy, a click pins it and isolates the ban
   expect_dots(fermi_dots())
 
   // these bands are unpolarized, so Bands draws them in every spin mode and so do the E_F
-  // crossings: `down_only` used to drop the dots while the bands stayed drawn
+  // crossings
   for (const band_spin_mode of [`down_only`, `up_only`] as const) {
     props.bands_props = { ...props.bands_props, band_spin_mode }
     await vi.advanceTimersByTimeAsync(50)

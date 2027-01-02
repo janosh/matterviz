@@ -120,10 +120,10 @@ function normalize_histogram(
 // g(r) of one structure: the full RDF, or the partial g_ab(r) with center_species a and
 // neighbor_species b (either may be omitted to leave that end unfiltered). With both ends
 // alike (full g(r), or a-a) the sweep bins contacts itself (PairHistogram, 1.2-1.8x faster).
-export function compute_rdf(structure: AnyStructure, options: RdfOptions = {}): RdfPattern {
+export function compute_rdf(input: AnyStructure, options: RdfOptions = {}): RdfPattern {
   const { center_species, neighbor_species } = options
-  const prepared = prepare_rdf(structure, options)
-  structure = without_image_sites(structure)
+  const prepared = prepare_rdf(input, options)
+  const structure = without_image_sites(input)
   const { n_bins, bin_size } = prepared
   const [center_weights, neighbor_weights] = species_weights(
     structure,
@@ -171,16 +171,16 @@ export function compute_rdf(structure: AnyStructure, options: RdfOptions = {}): 
 // neighbour search for the one bin with the histogram's own bin_of and weights, so it finds
 // exactly the pairs counted there. `n_pairs` counts contacts, not weighted by occupancy.
 export function rdf_bin_sites(
-  structure: AnyStructure,
+  input: AnyStructure,
   options: Omit<RdfOptions, `center_species` | `neighbor_species`> & {
     bin_idx: number
     element_pair?: readonly [string, string]
   },
 ): { site_indices: number[]; neighbor_indices: number[]; n_pairs: number } {
   const { bin_idx, element_pair } = options
-  const prepared = prepare_rdf(structure, options)
+  const prepared = prepare_rdf(input, options)
   const source_indices: number[] = []
-  structure = without_image_sites(structure, source_indices)
+  const structure = without_image_sites(input, source_indices)
   if (!is_valid_index(bin_idx, prepared.n_bins)) {
     throw new Error(`bin_idx must be an integer in [0, ${prepared.n_bins}), got ${bin_idx}`)
   }
@@ -289,11 +289,11 @@ export type PairRdfOptions = Omit<RdfOptions, `center_species` | `neighbor_speci
 // Partial g_ab(r) for every unordered element pair, elements sorted alphabetically. Mixed
 // occupancy sites contribute to every element they carry. Each pattern shares one `r` array.
 export function compute_all_pair_rdfs(
-  structure: AnyStructure,
+  input: AnyStructure,
   options: PairRdfOptions = {},
 ): RdfPattern[] {
-  const prepared = prepare_rdf(structure, options)
-  structure = without_image_sites(structure)
+  const prepared = prepare_rdf(input, options)
+  const structure = without_image_sites(input)
   const n_sites = site_count(structure)
   const species_at = site_species(structure)
   const element_set = new Set<string>()

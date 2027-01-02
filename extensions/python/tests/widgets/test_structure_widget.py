@@ -35,6 +35,7 @@ _VOLUME: dict[str, Any] = {
     "periodic": True,
 }
 _UNNAMED_VOLUME = {key: val for key, val in _VOLUME.items() if key != "id"}
+_LAYER = {"isovalue": 0.1}
 
 
 def with_site_props(
@@ -189,8 +190,8 @@ def test_snapshot_sources(volume_snapshot: dict[str, Any]) -> None:
         )
     with pytest.raises(ValueError, match="symmetry"):
         StructureWidget(cell_type="primitive").to_html(snapshot=volume_snapshot)
-    settings = {"layers": [{"volume_id": "missing"}]}
-    with pytest.raises(tl.TraitError, match="missing"):
+    settings = {"layers": [_LAYER | {"volume_id": "nope"}]}
+    with pytest.raises(tl.TraitError, match="nope"):
         StructureWidget(isosurface_settings=settings).to_html(snapshot=volume_snapshot)
     widget = StructureWidget(volumetric_data=[_VOLUME])
     for volume in (_VOLUME, widget.volumetric_data[0]):
@@ -365,7 +366,8 @@ def test_widget_volumetric_data_rejects_invalid(bad_input: Any, match: str) -> N
             [_VOLUME],
             "color_volume_id='x'",
         ),
-        ({"isovalue": 0.1}, [], "needs a nonempty string volume_id"),
+        ({}, [], "missing 'volume_id'"),
+        ({"volume_id": ""}, [], "needs a nonempty string volume_id"),
         # data_url volumes are parsed in the browser: ids can't be checked
         ({"volume_id": "charge density"}, [], None),
         # raw inputs whose ids only exist after normalizing: label-only dicts and
@@ -381,7 +383,7 @@ def test_widget_isosurface_layer_volume_ids(
     match: str | None,
 ) -> None:
     """Isosurface layers must name a volume_id that matches a loaded volume."""
-    settings = {"layers": [layer]}
+    settings = {"layers": [_LAYER | layer]}
     # both trait orders: cross-validation runs after __init__
     trait_orders: list[dict[str, Any]] = [
         dict(isosurface_settings=settings, volumetric_data=volumes),
@@ -399,7 +401,7 @@ def test_widget_isosurface_volume_swap() -> None:
     """Volumes and layers swap atomically; orphaning a layer raises."""
     widget = StructureWidget(
         volumetric_data=[_VOLUME],
-        isosurface_settings={"layers": [{"volume_id": "chg"}]},
+        isosurface_settings={"layers": [_LAYER | {"volume_id": "chg"}]},
     )
     with pytest.raises(tl.TraitError, match="volume_id='chg' matches no"):
         widget.volumetric_data = [{**_VOLUME, "id": "elf"}]
@@ -407,7 +409,7 @@ def test_widget_isosurface_volume_swap() -> None:
 
     with widget.hold_trait_notifications():
         widget.volumetric_data = [{**_VOLUME, "id": "elf"}]
-        widget.isosurface_settings = {"layers": [{"volume_id": "elf"}]}
+        widget.isosurface_settings = {"layers": [_LAYER | {"volume_id": "elf"}]}
     assert [vol["id"] for vol in widget.volumetric_data] == ["elf"]
 
 

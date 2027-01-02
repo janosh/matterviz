@@ -85,7 +85,7 @@ describe(`HeatmapMatrixControls`, () => {
         .map((label) => label.textContent)
     const initial_full = labels(0)
     const initial_subset = labels(1)
-    expect(initial_full.length).toBeGreaterThan(0)
+    expect(initial_full).toStrictEqual([`H`, `Li`, `Be`, `Co`, `Ni`, `Cu`])
     set_select(orderings[1], `atomic_mass`)
     await tick()
     const reordered_subset = labels(1)
@@ -111,7 +111,6 @@ describe(`HeatmapMatrixControls`, () => {
       if (!control_label) throw new Error(`Missing ${name} control in pane ${pane_idx}`)
       return control_label
     }
-    // These controls previously changed unconnected state in a separate panel.
     for (const [name, selector] of [
       [`Values`, `.cell-value`],
       [`Row sums`, `.summary-row`],

@@ -320,9 +320,9 @@ describe(`make_interface`, () => {
     expect(interface_info.match.von_mises).not.toBe(twisted.von_mises)
   })
 
-  // Regression: a slab read from a file can straddle the cell's c boundary. Translated by
-  // c/2, half of it wraps to the bottom of the cell, which must not count the vacuum as slab
-  // (nor, with a tilted c, shift the wrapped layers in-plane).
+  // A slab read from a file can straddle the cell's c boundary. Translated by c/2, half of it
+  // wraps to the bottom of the cell, which must not count the vacuum as slab (nor, with a
+  // tilted c, shift the wrapped layers in-plane).
   test.each([
     [`straight c`, CU_100],
     [`tilted c`, CU_111],

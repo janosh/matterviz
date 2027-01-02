@@ -321,14 +321,13 @@ const li_o_with_excluded = [
 // Formal Li2O plane 2/3 mu_Li + 1/3 mu_O = -2 between the Li (mu_Li = 0) and O (mu_O = 0) lines
 test.each<[string, PhaseData[]]>([
   [`hull-eligible entries`, li_o_entries],
-  // excluded entries used to win the min-energy selection: Li2O at (-3.25, 0) without hull
-  // flags, and no Li2O domain at all with them (the excluded polymorph is off the hull)
+  // the excluded Li2O lies lowest in energy but must not set the domain
   [`excluded entries ignored`, li_o_with_excluded],
   [
     `excluded entries ignored with hull flags`,
     li_o_with_excluded.map((entry) => ({ ...entry, e_above_hull: 0 })),
   ],
-  // stale flags (e.g. from a larger chemsys) used to delete the Li2O domain
+  // e.g. from a larger chemsys
   [`stale hull flags`, li_o_entries.map((entry) => ({ ...entry, is_stable: false }))],
   [
     `E_form-only entries`,
@@ -612,7 +611,7 @@ describe(`build_hyperplanes`, () => {
   }
   test.each([
     {
-      // AB has E_form = -3.5 eV/atom here: a stale `is_stable: false` used to delete its domain
+      // AB has E_form = -3.5 eV/atom here
       label: `stale is_stable: false keeps a phase with negative E_form`,
       extra: [{ ...make_phase({ A: 1, B: 1 }, -6), is_stable: false, e_above_hull: 0.2 }],
       expected: [`A`, `B`, `AB`],
@@ -693,11 +692,8 @@ describe(`simple_pca`, () => {
   })
 
   // Rank-deficient input leaves nothing in the deflated covariance for the second component to
-  // converge to, so the loop broke with `vec` still at its raw seed - not orthogonal to the
-  // first, and for 3 collinear points literally the same vector again. `is_planar`'s
-  // reconstruction check then judged a trivially planar domain non-planar, and
-  // ChemPotDiagram3D fell through to hull_crease_edges, which threw on collinear points and
-  // left the domain with no outline at all.
+  // converge to, so its raw seed must still be orthogonalized: otherwise `is_planar` rejects a
+  // trivially planar domain, which then gets no outline.
   test.each([
     [`full-rank tetrahedron`, chunk(3, [1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1])],
     [`4 collinear points`, [0, 1, 2, 3].map((val) => [val, val, val])],
@@ -709,12 +705,11 @@ describe(`simple_pca`, () => {
     for (const eigenvector of eigenvectors)
       expect(Math.hypot(...eigenvector)).toBeCloseTo(1, 12)
     const dot = eigenvectors[0].reduce((sum, val, idx) => sum + val * eigenvectors[1][idx], 0)
-    expect(Math.abs(dot)).toBeLessThan(1e-12) // was 0.577 for collinear, 1.0 for coincident
+    expect(Math.abs(dot)).toBeLessThan(1e-12)
   })
 
-  // Regression: an elemental domain has zero variance along its own axis. Seeding power
-  // iteration with e_x made the first "eigenvector" that null direction, collapsing the
-  // projected polygon onto a line (1 edge instead of n, label anchor on the boundary).
+  // An elemental domain has zero variance along its own axis: seeding power iteration with e_x
+  // would return that null direction and collapse the projected polygon onto a line.
   test.each([0, 1, 2])(
     `spans the plane of a polygon with zero variance along axis %i`,
     (flat_axis) => {
@@ -748,9 +743,8 @@ describe(`simple_pca`, () => {
     },
   )
 
-  // Regression: near-square planar domains have two almost-equal eigenvalues, so power
-  // iteration does not converge in 100 steps; without re-orthogonalization the second
-  // component drifted (v1·v2 up to 1.5e-3) and a planar rectangle was reported non-planar
+  // Near-square planar domains have two almost-equal eigenvalues, so power iteration does not
+  // converge in 100 steps: only re-orthogonalization keeps the second component from drifting
   test.each([0.999, 0.99, 0.97, 0.95])(
     `tilted rectangle with side ratio %d has orthonormal components and is planar`,
     (ratio) => {
@@ -943,8 +937,8 @@ describe(`fit_plane`, () => {
     expect(fit_plane(nudged, 1e-2)).not.toBeNull()
   })
 
-  // Regression: the PCA rank threshold is relative to the total variance. An absolute epsilon
-  // on a covariance entry (a length squared) called a micro-eV-wide domain rank-deficient.
+  // The PCA rank threshold is relative to the total variance: an absolute epsilon on a
+  // covariance entry (a length squared) would call a micro-eV-wide domain rank-deficient.
   test.each([1e6, 1e3, 1, 1e-3, 1e-6, 1e-9])(
     `fits a plane at coordinate scale %s`,
     (scale) => {
@@ -966,7 +960,7 @@ describe(`fit_plane`, () => {
   })
 })
 
-// Regression: the tolerance is window-relative. An absolute 1e-3 eV called every domain in a
+// The tolerance is window-relative: an absolute 1e-3 eV would call every domain in a
 // few-meV-wide window clipped on every bound.
 describe(`get_touches_limits`, () => {
   const elements = [`Y`, `Ti`]

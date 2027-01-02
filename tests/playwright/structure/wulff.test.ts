@@ -92,7 +92,6 @@ test(`the picked example and its edits sync to the URL and survive a reload`, as
   await expect.poll(params).toEqual([null, null, null])
 })
 
-// Tables in panes span the pane: the info pane's Families table once left a blank strip
 test(`the info pane's families table fills its card`, async ({ page }) => {
   await open(page, `/structure/wulff`)
   await page.locator(`canvas`).first().hover()
@@ -109,7 +108,7 @@ test(`the info pane's families table fills its card`, async ({ page }) => {
   expect(gap).toBeLessThan(1)
 })
 
-// A malformed ?delta_mu= is reported and dropped, not applied (NaN once broke every shape)
+// A malformed ?delta_mu= is reported and dropped, not applied
 test(`an invalid ?delta_mu= shows its error and the shape still renders`, async ({ page }) => {
   await open(page, `/structure/wulff?delta_mu=abc`)
   await expect(page.getByText(`?delta_mu= must be a number`)).toBeVisible()

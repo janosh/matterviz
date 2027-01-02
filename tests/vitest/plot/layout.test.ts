@@ -276,8 +276,8 @@ describe(`layout utility functions`, () => {
       })
     }
     // The frame scores edge labels against the whole SVG, so a rotated edge label trails into
-    // the side padding (it can no longer flip its anchor and climb into the plot). Tests about
-    // the angle chosen give the axis that overhang; tests about wrapping keep a tight extent.
+    // the side padding (it can't flip its anchor and climb into the plot). Tests about the
+    // angle chosen give the axis that overhang; tests about wrapping keep a tight extent.
     const overhang = (width: number, room = DEFAULT_PLOT_PADDING.l) => ({
       axis_extent: { start: -room, end: width + room },
     })
@@ -429,8 +429,8 @@ describe(`layout utility functions`, () => {
       ).toStrictEqual([`alpha`, `- beta`])
     })
 
-    // Named explicitly: these differ only by invisible code points, so `%s` would print
-    // tests that look identical and a regression could not be traced back to one input.
+    // Named explicitly: these differ only by invisible code points, so `%s` would print tests
+    // that look identical.
     it.each([
       [`a non-breaking hyphen`, `solid\u2011state`],
       [`a no-break space`, `10\u00A0eV`],
@@ -1066,7 +1066,7 @@ describe(`layout utility functions`, () => {
         AXIS_LABEL_HEIGHT / 2,
       )
       // x titles reserve the lines they render in, wrapped at least AXIS_TITLE_WRAP_WIDTH wide
-      // however narrow the plot (a DOS squeezed mid-layout reserved four lines, rendered two)
+      // however narrow the plot
       const x_axis = slot_axis([], { label: `Electron DOS (states/eV)` })
       const bottom_pad = (width: number) =>
         compute_auto_padding({ ...no_padding, width, height: 300, x_axis }).b

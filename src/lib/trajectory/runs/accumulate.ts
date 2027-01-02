@@ -4,6 +4,7 @@
 import { is_finite_number } from '#lib/utils.ts'
 import { yield_turn } from 'svelte-widgets/utils'
 import { display_idx } from '#lib/labels.ts'
+import { is_array_like } from '#lib/structure/parsers/shared.ts'
 import type { ElementSymbol } from '#lib/element/index.ts'
 import { element_from_atomic_number } from '#lib/element/helpers.ts'
 import {
@@ -391,16 +392,11 @@ export const parse_frame_signal = (
   if (is_finite_number(value)) {
     return { values: [value], sample_shape: [] }
   }
-  const values = ArrayBuffer.isView(value)
-    ? Array.from(value as unknown as ArrayLike<number>)
-    : Array.isArray(value) && value.every((entry) => typeof entry === `number`)
-      ? value
-      : null
+  const values = is_array_like(value) ? Array.from(value) : null
   const tensor_key = /polarizability|tensor/i.test(key)
   const response_key = /dipole|polarization|current/i.test(key)
   const per_atom_key = /mass|charge|atom|site/i.test(key)
-  if (values) {
-    if (!values.every(Number.isFinite)) return null
+  if (values?.every(is_finite_number)) {
     if (values.length === 9 && (n_atoms !== 3 || tensor_key)) {
       return { values, sample_shape: [3, 3] }
     }

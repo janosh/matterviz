@@ -21,6 +21,7 @@ import {
   fire,
 } from '../setup.ts'
 import HeatmapMatrixReplacementHarness from './HeatmapMatrixReplacementHarness.svelte'
+import { stub } from '../stub.ts'
 import * as figure_export from 'svelte-widgets/figure-export'
 
 // the real drawing, which one test replaces: happy-dom encodes no raster image
@@ -304,6 +305,15 @@ describe(`values and colors`, () => {
     )
     expect(colors).toStrictEqual(expected_reds)
   })
+
+  test.each([[[[1], [2]]], [[[1, 2, 3]]]])(
+    `values %j larger than the axes throw`,
+    (values) => {
+      expect(() => mount_matrix({ x: [`A`, `B`], y: [`X`], values })).toThrow(
+        `heatmap matrix values exceed 1 y_items x 2 x_items`,
+      )
+    },
+  )
 
   test(`empty values array gives transparent cells`, () => {
     mount_matrix({ values: [] })
@@ -606,7 +616,7 @@ describe(`milestone feature props`, () => {
           },
         },
       })
-      expect(offscreen).toHaveBeenCalled()
+      expect(offscreen).toHaveBeenCalledWith()
       offscreen.mockClear()
       flushSync(() => (query.current = `Al`))
       expect(get_data_cells()).toHaveLength(0)
@@ -1141,8 +1151,7 @@ describe(`virtualization`, () => {
     expect(Number(focused?.dataset?.[fixed_axis])).toBe(fixed)
   })
 
-  // Each scroll event inside one track used to hand every row a fresh cell array to re-diff,
-  // seen here through the tab-stop effect that re-runs per window change
+  // rows get a new cell array only as the window changes, seen here through the tab-stop effect
   test(`scrolling within one track leaves the rendered window untouched`, async () => {
     mount_virtual({ on_click: () => {} })
     await tick()
@@ -1160,8 +1169,7 @@ describe(`virtualization`, () => {
     expect(await tab_stop_writes(1200)).toBeGreaterThan(0)
   })
 
-  // Labels and summaries are one node per track, so the full list mounted 30 of each for a
-  // handful of cells. Measuring also left the scroll handler, so a resize must re-window.
+  // labels and summaries are one node per track
   test(`windows the label and summary tracks, and re-windows on a resize`, async () => {
     mount_virtual({ show_row_summaries: true, show_col_summaries: true })
     await tick()
@@ -1273,9 +1281,9 @@ test.each([
     vi.spyOn(Element.prototype, `getBoundingClientRect`).mockReturnValue(
       DOMRect.fromRect({ width: 40, height: 20 }),
     )
-    vi.spyOn(Range.prototype, `getClientRects`).mockReturnValue([
-      DOMRect.fromRect({ width: 8, height: 12 }),
-    ] as unknown as DOMRectList)
+    vi.spyOn(Range.prototype, `getClientRects`).mockReturnValue(
+      stub<DOMRectList>([DOMRect.fromRect({ width: 8, height: 12 })]),
+    )
     const props = { show_controls: `hover`, show_values: true, on_export } as const
     mount_matrix({ values: numbered_values, ...axes, ...props })
     await tick()

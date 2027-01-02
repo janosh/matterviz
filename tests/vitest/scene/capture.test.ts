@@ -1,14 +1,25 @@
 import { canvas_to_png_blob, renderer_registry, scene_registry } from '#lib/scene/capture.ts'
+import type { Vec3 } from '#lib/math.ts'
+import type { CameraPose } from '#lib/scene/camera-flight.ts'
 import { record_video, render_video_frames } from '#lib/scene/video.ts'
 import { download } from 'svelte-widgets/browser'
 import type { WebGPURenderer } from 'three/webgpu'
-import { Camera, Color, PerspectiveCamera, Scene, Vector2 } from 'three/webgpu'
+import {
+  Camera,
+  Color,
+  OrthographicCamera,
+  PerspectiveCamera,
+  Scene,
+  Vector2,
+  Vector3,
+} from 'three/webgpu'
 import { plan_movie, movie_frame } from '#lib/trajectory/movie.ts'
 import { create_depth_cue, depth_cues } from '#lib/scene/lighting.ts'
 import { crc32 } from 'node:zlib'
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vite-plus/test'
 import { png_blob } from '../test-fixtures.ts'
 import { pose } from './mount.ts'
+import { stub } from '../stub.ts'
 
 vi.mock(`svelte-widgets/browser`, async (import_original) => ({
   ...(await import_original<Record<string, unknown>>()),
@@ -106,7 +117,7 @@ function make_canvas_with_renderer(toBlob_impl?: (callback_fn: BlobCallback) => 
           .mockReturnValue({ device: { limits: { maxTextureDimension2D: 8192 } } }),
       }),
   }
-  renderer_registry.set(canvas, renderer as unknown as WebGPURenderer)
+  renderer_registry.set(canvas, stub<WebGPURenderer>(renderer))
   // supersampled PNGs are downscaled into an offscreen canvas that encodes like the live one
   const offscreen = mock_offscreen_canvas()
   offscreen.toBlob = canvas.toBlob
@@ -216,6 +227,84 @@ test.each([
   )
 })
 
+// Films two frames of a rectangle spanning `corners`, painted as the rendering camera projects
+// it and cut off at the frame's edge, the second frame zoomed out twofold. Returns each frame's
+// camera distance (first-frame zoom for an orthographic camera).
+async function film_fitted(fit: number, changes: Partial<CameraPose>, corners: Vec3[]) {
+  const { canvas, renderer } = make_canvas_with_renderer()
+  ;[canvas.width, canvas.height] = [400, 300]
+  let painted: [x_px: number, y_px: number][] = []
+  renderer.render.mockImplementation((_scene: Scene, camera: Camera) => {
+    painted = corners.map((corner) => {
+      const { x, y } = new Vector3(...corner).project(camera)
+      return [200 * (1 + x), 150 * (1 - y)]
+    })
+  })
+  const getImageData = () => {
+    const data = new Uint8ClampedArray(4 * 400 * 300)
+    const [left, right, top, bottom] = [0, 1].flatMap((axis) =>
+      [Math.min, Math.max].map((pick) => pick(...painted.map((point) => point[axis]))),
+    )
+    for (let row = Math.max(0, Math.round(top)); row < Math.min(300, bottom); row++)
+      for (let col = Math.max(0, Math.round(left)); col < Math.min(400, right); col++)
+        data[4 * (row * 400 + col) + 3] = 255
+    return { data }
+  }
+  const getContext = () => ({ clearRect: vi.fn(), drawImage: vi.fn(), getImageData })
+  class ProbeCanvas {
+    getContext = getContext
+  }
+  vi.stubGlobal(`OffscreenCanvas`, ProbeCanvas)
+  const orthographic = changes.projection === `orthographic`
+  const camera = orthographic
+    ? new OrthographicCamera(-200, 200, 150, -150)
+    : new PerspectiveCamera(50, 4 / 3)
+  scene_registry.set(canvas, { scene: new Scene(), camera })
+  const start = { ...pose, ...changes, time: 0 }
+  const keyframes = [start, { ...start, time: 1, zoom: start.zoom / 2 }]
+  const camera_flight = { interpolation: `linear` as const, keyframes }
+  const filmed: number[] = []
+  const options = { fps: 10, total_frames: 2, fit, camera_flight }
+  await render_video_frames(canvas, options, {
+    frame: async (_canvas, idx, _signal, view) => {
+      if (view instanceof OrthographicCamera) filmed.push(view.zoom * (1 + idx))
+      else if (view) filmed.push(view.position.z)
+    },
+  })
+  return filmed
+}
+// half its height takes 1 / (distance * tan 25°) of a perspective frame, zoom / 150 of an
+// orthographic one
+const square: Vec3[] = [
+  [-1, -1, 0],
+  [1, 1, 0],
+]
+const endless = square.map(([x, y]): Vec3 => [1e12 * x, 1e12 * y, 0])
+const fov_tan = Math.tan((25 * Math.PI) / 180)
+
+test.each<[string, number, Partial<CameraPose>, number]>([
+  [`backs off a close-up`, 0.5, { position: [0, 0, 3] }, 2 / fov_tan],
+  [`approaches a distant scene`, 0.5, { position: [0, 0, 40] }, 2 / fov_tan],
+  [`frees a scene the frame cuts off`, 0.5, { position: [0, 0, 0.1] }, 2 / fov_tan],
+  [`leaves a margin at fit 1`, 1, {}, 1 / (0.98 * fov_tan)],
+  // the pan moves the target 0.2 of the way down, leaving 0.3 for the scene below it
+  [`counts a pan`, 0.5, { pan: [0, 0.1] }, 1 / (0.3 * fov_tan)],
+  [`zooms an orthographic camera`, 0.5, { projection: `orthographic`, zoom: 120 }, 75],
+])(`fit %s by one factor over the film`, async (_label, fit, changes, expected) => {
+  const [first, last] = await film_fitted(fit, changes, square)
+  // within 1% of the share or half a pixel of the 300 px high frame
+  expect(Math.abs(first / expected - 1)).toBeLessThan(0.02)
+  expect(last).toBe(first)
+})
+
+test.each<[string, Partial<CameraPose>, Vec3[], string]>([
+  [`an empty scene`, {}, [], `The scene paints nothing to fit the video to`],
+  [`a pan past the share`, { pan: [0.3, 0] }, square, `camera's target 0.600 of the way`],
+  [`a scene without end`, {}, endless, `the scene is still cut off by the frame's edge`],
+])(`fit reports %s`, async (_label, changes, corners, message) => {
+  await expect(film_fitted(0.5, changes, corners)).rejects.toThrow(message)
+})
+
 // Offscreen raster canvas returned by document.createElement(`canvas`) for the current
 // test; exports draw into it and read its width/height.
 const mock_offscreen_canvas = (): HTMLCanvasElement & {
@@ -233,8 +322,8 @@ const mock_offscreen_canvas = (): HTMLCanvasElement & {
     }),
     toBlob: make_mock_canvas().toBlob,
   }
-  vi.spyOn(document, `createElement`).mockReturnValue(canvas as unknown as HTMLElement)
-  return canvas as unknown as HTMLCanvasElement & { getContext: ReturnType<typeof vi.fn> }
+  vi.spyOn(document, `createElement`).mockReturnValue(stub<HTMLCanvasElement>(canvas))
+  return canvas as HTMLCanvasElement & { getContext: ReturnType<typeof vi.fn> }
 }
 
 describe(`canvas_to_png_blob`, () => {
@@ -778,7 +867,7 @@ describe(`record_video`, () => {
       }),
     }
     vi.spyOn(document, `createElement`).mockReturnValue(
-      capture_canvas as unknown as HTMLCanvasElement,
+      stub<HTMLCanvasElement>(capture_canvas),
     )
     const expected_error = new Error(error_message)
     if (outcome === `restore-size-error`)

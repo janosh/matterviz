@@ -2,6 +2,7 @@ import { create_frac_to_cart, type Matrix3x3, type Vec3 } from '#lib/math.ts'
 import {
   cell_to_fractional,
   cutaway_contains,
+  DEFAULT_CUTAWAY,
   resolve_cutaway,
 } from '#lib/structure/cutaway.ts'
 import { Matrix4, Vector3 } from 'three/webgpu'
@@ -69,6 +70,14 @@ describe(`resolve_cutaway`, () => {
     expect(resolved.cartesian_to_fractional.elements).toStrictEqual(
       cell_to_fractional(cell).elements,
     )
+  })
+
+  test(`settings left out take their defaults`, () => {
+    expect(resolve_cutaway({ mode: `plane` }, cell)).toStrictEqual({
+      ...DEFAULT_CUTAWAY,
+      mode: `plane`,
+      cartesian_to_fractional: cell_to_fractional(cell),
+    })
   })
 
   // oxfmt-ignore

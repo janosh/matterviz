@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
 import pandas as pd
@@ -9,7 +10,7 @@ import traitlets as tl
 
 from matterviz.widgets import _schema_traits as schema
 from matterviz.widgets._normalize import normalize_plot_json
-from matterviz.widgets._traits import JsonUnion, normalized_trait
+from matterviz.widgets._traits import JsonUnion, normalized_trait, validator
 
 
 if TYPE_CHECKING:
@@ -62,11 +63,29 @@ class HeatmapMatrixWidget(schema.HeatmapMatrixWidget):
 
     x_items = normalized_trait(_normalize_axis_items, tl.List())
     y_items = normalized_trait(_normalize_axis_items, tl.List())
+    values = normalized_trait(
+        partial(normalize_plot_json, label="HeatmapMatrix.values", gaps=True),
+        tl.Union([tl.Dict(), tl.List()]),
+    )
     # Values shown on purpose (the component hides them): notebook matrices are
     # mostly small (confusion, correlation), where values are the point
     show_values = JsonUnion([tl.Bool(), tl.Unicode()], default_value=True).tag(
         sync=True
     )
+
+    @validator("values")
+    def _validate_values(self, proposal: dict[str, Any]) -> Any:
+        """Values by key are of existing rows and columns, others draw nothing."""
+        if isinstance(values := proposal["value"], dict):
+            x_keys, y_keys = (
+                {str(item["key"]) for item in items}
+                for items in (self.x_items, self.y_items)
+            )
+            x_given = {key for row in values.values() for key in row or ()}
+            for axis, unknown in (("y", {*values} - y_keys), ("x", x_given - x_keys)):
+                if unknown:
+                    raise ValueError(f"values of no {axis}_items: {sorted(unknown)}")
+        return values
 
     def __init__(
         self,
@@ -88,8 +107,7 @@ class HeatmapMatrixWidget(schema.HeatmapMatrixWidget):
         if isinstance(x_items, pd.DataFrame):
             if y_items is not None or values is not None:
                 raise ValueError("pass y_items and values in the DataFrame, not both")
-            # missing cells as None (NaN is rejected as a non-finite value)
-            values = x_items.to_numpy(dtype=object, na_value=None).tolist()
+            values = x_items.to_numpy(dtype=object).tolist()
             x_items, y_items = list(map(str, x_items)), list(map(str, x_items.index))
         super().__init__(
             x_items=[] if x_items is None else x_items,

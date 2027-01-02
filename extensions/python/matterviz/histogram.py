@@ -11,12 +11,7 @@ import numpy as np
 from matterviz.utils import require_finite, series_name, str_labels
 from matterviz.widgets._normalize import with_defaults
 from matterviz.widgets.bar_plot import BarPlotWidget, bar_axis_defaults
-from matterviz.widgets.histogram import (
-    MAX_BINS,
-    HistogramWidget,
-    axis_scale,
-    check_log_edges,
-)
+from matterviz.widgets.histogram import MAX_BINS, HistogramWidget, check_log_edges
 
 
 if TYPE_CHECKING:
@@ -268,7 +263,7 @@ def histogram(
             raise ValueError(f"bins={bins} must be a count from 1 to {MAX_BINS}")
     if x_range is not None and not isinstance(bins, int | str):
         raise ValueError("pass x_range or bin edges, not both: the edges fix the range")
-    x_scale = axis_scale(kwargs.get("x_axis"))
+    x_scale = str((kwargs.get("x_axis") or {}).get("scale_type", "linear")).lower()
     log_x = x_scale == "log"
     # explicit edges, checked here: the browser would only show a blank widget
     user_edges = None if isinstance(bins, int | str) else np.asarray(bins, float)

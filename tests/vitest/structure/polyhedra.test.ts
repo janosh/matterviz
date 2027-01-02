@@ -227,8 +227,8 @@ describe(`convex_hull_3d`, () => {
     expect(hull.volume).toBe(0)
   })
 
-  // Split partial sites a rounding apart (here 1e-4 Å) double a corner: the sliver faces between
-  // the copies broke the horizon, giving hulls of 13.3 A^3 for a 10.7 A^3 octahedron
+  // Split partial sites a rounding apart (here 1e-4 Å) double a corner, with sliver faces
+  // between the copies
   test(`near-duplicate corners keep the octahedron's volume`, () => {
     const rand = lcg(7)
     const corners = octahedron_points.map((point) => point.map((coord) => 2 * coord) as Vec3)
@@ -242,8 +242,8 @@ describe(`convex_hull_3d`, () => {
     }
   })
 
-  // MgB2's Mg: coordinates rounded to a CIF's 6 decimals bend the hexagons by more than the hull's
-  // tolerance. 652 of 1500 such prisms came out self-overlapping, up to 1.9x too large.
+  // MgB2's Mg: coordinates rounded to a CIF's 6 decimals bend the hexagons by more than the
+  // hull's tolerance, which must not make the prisms self-overlap.
   test(`rounded hexagonal prisms keep their volume in any orientation`, () => {
     const rand = lcg(3)
     const prism = [0, 1, 2, 3, 4, 5].flatMap((corner) =>
@@ -536,14 +536,12 @@ describe(`compute_polyhedra`, () => {
         provenance: { ...provenance, polyhedron_center: undefined },
       })),
     }
-    expect(compute_polyhedra(unstamped, bonds, options).length).toBeGreaterThan(0)
+    expect(compute_polyhedra(unstamped, bonds, options)).toHaveLength(6) // not the two CN 3 tips
   })
 
   test(`explicit bonds with cell_shift close polyhedra across the cell boundary`, () => {
-    // Ti near the x=0 face, octahedrally coordinated by 6 O at 1.8 Å. The 6th O sits in
-    // the -x neighbor cell, reachable only through a bond cell_shift. Placing that vertex
-    // at the in-cell O instead put it 4.2 Å away, which skewed the octahedron into a
-    // lopsided hull of the wrong volume.
+    // Ti near the x=0 face, octahedrally coordinated by 6 O at 1.8 Å. The 6th O sits in the -x
+    // neighbor cell, reachable only through a bond cell_shift: the in-cell O is 4.2 Å away.
     // oxfmt-ignore
     const structure = make_crystal(6, [
       [`Ti`, [0.1, 0.5, 0.5]], [`O`, [0.4, 0.5, 0.5]], [`O`, [0.1, 0.8, 0.5]], [`O`, [0.1, 0.2, 0.5]],
@@ -584,7 +582,7 @@ describe(`compute_polyhedra`, () => {
 
   // Degeneracy is a fraction of the hull's own extent cubed, not an absolute A^3 volume, so it
   // measures flatness at any coordinate scale: a CN-6 ring puckered by 2 mA across 3.6 A is
-  // 0.022 A^3 (20x the old absolute 1e-3) yet fills 4.8e-4 of its bounding cube.
+  // 0.022 A^3 yet fills 4.8e-4 of its bounding cube.
   test.each([
     [0, 1, 0], // exactly coplanar (square-planar PtCl4 and friends)
     [0.002, 1, 0], // near-planar
@@ -607,9 +605,9 @@ describe(`compute_polyhedra`, () => {
   })
 
   test(`one neighbor site bonded through two cell shifts counts twice`, () => {
-    // Rocksalt-like: Ti at the origin has CN 6 via only 3 O sites, each bonded twice
-    // (in-cell at +a/2 and through the -1 image at -a/2). Collapsing the two bonds onto
-    // one neighbor left CN 3, below min_neighbors, so nothing rendered at all.
+    // Rocksalt-like: Ti at the origin has CN 6 via only 3 O sites, each bonded twice (in-cell
+    // at +a/2 and through the -1 image at -a/2). Counting sites gives CN 3, below
+    // min_neighbors.
     // oxfmt-ignore
     const structure = make_crystal(3.6, [[`Ti`, [0, 0, 0]], [`O`, [0.5, 0, 0]], [`O`, [0, 0.5, 0]], [`O`, [0, 0, 0.5]]])
     // each O bonded twice: in-cell, then through the -1 image along its own axis
@@ -648,7 +646,7 @@ describe(`compute_polyhedra`, () => {
 
   // A disordered anion stored as two split sites on one position (O 0.5 + F 0.5, the form
   // merge_split_partial_sites draws as one atom) is one vertex: counted per site, the TiX6
-  // octahedron had CN 12, past max_neighbors, and vanished
+  // octahedron has CN 12, past max_neighbors
   test(`split partial-occupancy vertices count once`, () => {
     const sites = [
       make_site(`Ti`, [0, 0, 0], [0, 0, 0], `Ti`),
@@ -703,10 +701,9 @@ describe(`compute_polyhedra`, () => {
 
 describe(`VESTA-style detection rules`, () => {
   test(`every bonded anion is a vertex, even a long one (tetragonal BaTiO3 Ti-O)`, () => {
-    // Ferroelectric BaTiO3 has Ti off-center in its octahedron: 5 O at 1.83-2.0 Å and the
-    // 6th at 2.39 Å (1.31x the shortest). The bond detector keeps that bond, so the
-    // polyhedron must close into an octahedron rather than a square pyramid - a 30%
-    // distance trim used to drop the 6th vertex and halve the volume.
+    // Ferroelectric BaTiO3 has Ti off-center in its octahedron: 5 O at 1.83-2.0 Å and the 6th
+    // at 2.39 Å (1.31x the shortest). The bond detector keeps that bond, so the polyhedron
+    // must close into an octahedron rather than a square pyramid of half the volume.
     const structure = make_crystal(12, [
       { element: `Ti`, xyz: [6, 6, 6] as Vec3 },
       { element: `O`, xyz: [6, 6, 4.17] as Vec3 }, // 1.83 Å

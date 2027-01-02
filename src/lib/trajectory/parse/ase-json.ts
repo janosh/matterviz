@@ -3,7 +3,7 @@
 // flat] }` or plain lists and calculator results flat on each row. A row reads like an ASE
 // .traj frame. SQLite `.db` files are not read.
 import * as math from '#lib/math.ts'
-import type { StructureLike } from '#lib/structure/parse.ts'
+import type { StructureLike } from '#lib/structure/parsers/json.ts'
 import { checked_site_forces, convert_atomic_numbers } from '#lib/trajectory/helpers.ts'
 import { is_plain_object } from 'svelte-widgets/utils'
 import { ase_cell, ase_pbc, decode_ndarray } from './ase.ts'

@@ -2174,7 +2174,8 @@
                     value.mode === `custom` &&
                     value.color_fn === local_order_colors.color_fn
                   ) {
-                    local_order_scheme = to_color_scale_config(value.color_scale).scheme
+                    local_order_scheme =
+                      value.color_scale && to_color_scale_config(value.color_scale).scheme
                     return
                   }
                   local_order = `off`

@@ -80,7 +80,7 @@ test.each([`light dismiss`, `Escape`, `unmount`, `state`] as const)(
       option.focus()
       option.dispatchEvent(new KeyboardEvent(`keydown`, { key: `Escape`, bubbles: true }))
       expect(host_keydown).not.toHaveBeenCalled()
-      expect(hide).toHaveBeenCalled()
+      expect(hide).toHaveBeenCalledWith()
       expect(document.activeElement?.getAttribute(`aria-label`)).toBe(`Display mode`)
     } else dismiss_popover(menu)
     await tick()

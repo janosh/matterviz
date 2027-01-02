@@ -151,8 +151,8 @@ describe(`timestep seeding`, () => {
     await set_labeled(`Frame stride`, 4)
     expect(pane_text()).toContain(`5 frames × 2 atoms`)
     expect(pane_text()).toContain(`2 ps per collected frame`)
-    // Regression: retyping the stride without recollecting used to rescale dt for a buffer
-    // that was still strided by 4, so the downstream analysis recomputed with the wrong dt
+    // retyping the stride without recollecting must not rescale dt: the buffer is still
+    // strided by 4
     await click_collect()
     await set_labeled(`Frame stride`, 10)
     expect(pane_text()).toContain(`2 frames × 2 atoms`)
@@ -341,7 +341,7 @@ describe(`frame window`, () => {
       if (sparse) {
         properties.push(source.properties.rows.slice(1))
         await settle()
-        expect(read_step).toHaveBeenCalled()
+        expect(read_step).toHaveBeenCalledWith()
       }
       state.run = timed_run([0, 2, 4])
       await settle()

@@ -23,7 +23,7 @@ describe(`ternary_fractions`, () => {
     // 1 - 0.3 - 0.7 = -1.1e-16: round-off from computing the third fraction clamps to 0
     { triple: [0.3, 0.7, 1 - 0.3 - 0.7], expected: [0.3, 0.7, 0] },
     { triple: [30, 70, -1e-8], expected: [0.3, 0.7, 0] }, // tolerance scales with the largest amount
-    // the sum overflows to Infinity, which zeroed every fraction (the left corner)
+    // the sum overflows to Infinity, which would zero every fraction
     { triple: [1e308, 1e308, 1e308], expected: [1 / 3, 1 / 3, 1 / 3] },
   ])(`$triple -> $expected`, ({ triple, expected }) => {
     const fractions = ternary_fractions(triple)
@@ -36,7 +36,7 @@ describe(`ternary_fractions`, () => {
     [[1, Infinity, 0], `three finite numbers`],
     [[1, -0.1, 0], `negative amount`],
     [[0.3, 0.7, -1e-8], `negative amount`], // past the round-off tolerance
-    [[1e308, 1e308, -5e300], `negative amount`], // an overflowing sum hid it
+    [[1e308, 1e308, -5e300], `negative amount`], // the sum overflows
     [[0, 0, 0], `has no amounts`],
   ] as [Vec3, string][])(`rejects %j (%s)`, (triple, message) => {
     expect(() => ternary_fractions(triple, `Si-O-C point 3`)).toThrow(message)
@@ -117,7 +117,7 @@ describe(`ternary_grid_lines`, () => {
       const away =
         (line.from[0] - centroid_x) * line.outward[0] +
         (line.from[1] - centroid_y) * line.outward[1]
-      expect(away).toBeGreaterThan(0)
+      expect(away).toBeCloseTo(Math.sqrt(3) / 6, 12) // the unit triangle's inradius
     }
   })
 

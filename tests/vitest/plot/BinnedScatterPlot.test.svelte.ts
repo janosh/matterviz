@@ -31,6 +31,7 @@ import {
   trigger_intersection,
   trigger_resize_observer,
 } from '../setup.ts'
+import { stub } from '../stub.ts'
 
 // Shared deterministic point cloud; spreads y values without RNG overhead.
 const PSEUDO_RANDOM_MULTIPLIER = 48_271
@@ -562,7 +563,7 @@ describe(`BinnedScatterPlot`, () => {
       ),
     )
     expect(tick_by_label).toMatchObject({ '1': `0%`, '10': `50%`, '100': `100%` })
-    expect(ctx.clip).toHaveBeenCalled()
+    expect(ctx.clip).toHaveBeenCalledWith()
   })
 
   test(`skips non-finite coordinates in point rendering`, async () => {
@@ -631,11 +632,10 @@ describe(`BinnedScatterPlot`, () => {
     await settle()
     expect(radii.at(-1)).toBe(2 * (first_radius ?? 0))
     expect([read_x.mock.calls.length, read_size.mock.calls.length]).toStrictEqual(reads)
-    const extent_calls = extents.mock.calls.length
-    expect(extent_calls).toBeGreaterThan(0)
+    expect(extents).toHaveBeenCalledOnce()
     x_axis = { range: [0.25, 0.75] }
     await settle()
-    expect(extents.mock.calls).toHaveLength(extent_calls)
+    expect(extents).toHaveBeenCalledOnce()
   })
 
   // A point drawn at radius 18 must stay pickable 17px off its center
@@ -666,7 +666,7 @@ describe(`BinnedScatterPlot`, () => {
       selected_point_id: `selected`,
       ...unit_axes,
     })
-    expect(stroke).toHaveBeenCalled()
+    expect(stroke).toHaveBeenCalledWith()
     expect(Math.max(...radii)).toBeGreaterThan(4)
     // a frozen pulse still draws its first frame, so assert redraws (further arc() calls)
     const after_mount = radii.length
@@ -697,12 +697,12 @@ describe(`BinnedScatterPlot`, () => {
       this: HTMLCanvasElement,
     ) {
       const layer = this.classList.contains(`marked-points`) ? `overlay` : `base`
-      return {
+      return stub<CanvasRenderingContext2D>({
         font: ``,
         measureText: () => ({ width: 0 }),
         ...Object.fromEntries(CANVAS_NOOP_METHODS.map((name) => [name, vi.fn()])),
         clearRect: () => clears[layer]++,
-      } as unknown as CanvasRenderingContext2D
+      })
     })
     const component = await mount_plot({
       series: [{ x: [0.4, 0.6], y: [0.5, 0.5], point_ids: [`selected`, `other`] }],

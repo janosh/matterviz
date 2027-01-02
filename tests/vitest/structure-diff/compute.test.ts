@@ -284,8 +284,8 @@ describe(`compute_structure_diff`, () => {
     expect(fitted.rmsd).toBeCloseTo(rms(moves), 12)
   })
 
-  // Half a cell of drift puts each atom's shortest image on either side: the mean of those was
-  // near 0. Origins at the A and B site of a perovskite differ by just that.
+  // Half a cell of drift puts each atom's shortest image on either side, so their mean is near
+  // 0. Origins at the A and B site of a perovskite differ by just that.
   // oxfmt-ignore
   test.each([
     [`cubic`, 5.64, [0.5, 0.5, 0.5], [true, true, true]],

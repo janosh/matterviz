@@ -91,7 +91,6 @@ describe(`ElementScatter`, () => {
     const option = [...document.querySelectorAll<HTMLButtonElement>(`[role="option"]`)].find(
       (candidate) => candidate.textContent?.includes(`Mass`),
     )
-    expect(option).toBeDefined()
     option?.click()
     await tick()
     expect(on_axis_change).toHaveBeenCalledWith(`x`, `mass`)

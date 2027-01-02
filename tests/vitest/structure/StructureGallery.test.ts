@@ -355,8 +355,7 @@ describe(`StructureGallery`, () => {
     expect(document.querySelector(`.structure-card .cell-select .dropdown`)).not.toBeNull()
   })
 
-  // One ask per item count: a timer used to allow repeat asks at the same count,
-  // so a host at its cap was asked again every second forever.
+  // One ask per item count, else a host at its cap is asked again forever
   test(`wires up a track that appears after mount and asks once per item count`, () => {
     const on_prefetch_more = vi.fn()
     const harness = mount_harness({ items: [], layout: `horizontal`, on_prefetch_more })
@@ -468,8 +467,8 @@ describe(`StructureGallery`, () => {
     },
   )
 
-  // Width steps the stored minimum, not the width columns stretched it to:
-  // stepping the rendered width compounded a three-column grid down to one.
+  // Width steps the stored minimum, not the width columns stretched it to, which would
+  // compound a three-column grid down to one.
   test(`grid arrow keys step both axes without compounding`, () => {
     mount_gallery({ items: many_items, ...grid_props, resizable: true })
     const handle = doc_query(`.structure-gallery-resize-handle`)
@@ -551,7 +550,6 @@ describe(`StructureGallery`, () => {
     expect(prop_cells().every((cell) => cell.style === ``)).toBe(true)
   })
 
-  // a card holding none of the shown keys used to render an empty bordered strip
   test(`captions only the cards that carry one of the shown keys`, () => {
     const mixed = prop_items.map((item, idx) =>
       idx === 0 ? item : { ...item, properties: { unrelated: idx } },
@@ -601,9 +599,9 @@ describe(`StructureGallery`, () => {
     expect(prop_cells().find((cell) => cell.key === `spacegroup`)?.style).toBe(``)
   })
 
-  // A missing value written as NaN has no rank: Viridis turned it into an undefined color, whose
-  // contrast pick threw and took the whole gallery down. With one distinct value, painting an
-  // arbitrary end of the scale would imply a ranking that isn't there.
+  // A missing value written as NaN has no rank, so no Viridis color to pick a contrast for.
+  // With one distinct value, painting an arbitrary end of the scale would imply a ranking that
+  // isn't there.
   test.each<
     [string, (item: StructureGalleryItem, idx: number) => StructureGalleryItem, string[]]
   >([

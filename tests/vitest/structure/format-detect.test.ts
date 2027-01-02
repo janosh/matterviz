@@ -53,9 +53,8 @@ describe(`mmCIF content sniffing`, () => {
 })
 
 // These sniffers run on the raw text of any dropped file whose extension is unrecognised. `\s`
-// matches a newline, so under /m the `^` retried at every line start and `\s*` swallowed the
-// whole remaining run of newlines before failing - quadratic, and a file of blank lines was a
-// denial of service: 80 kB of them blocked the thread for 826 ms (LAMMPS) / 631 ms (mmCIF).
+// matches a newline, so under /m a leading `^\s*` retries at every line start and swallows the
+// remaining run of newlines: quadratic, ~0.8 s for 80 kB of blank lines.
 test.each([
   [`LAMMPS`, [is_lammps_data_content, is_lammps_dump_content]],
   [`mmCIF`, [is_mmcif_content]],

@@ -548,8 +548,7 @@ describe(`HDF5 group picker`, () => {
     expect(target.querySelector(`button[data-hdf5-group]`)).toBeNull()
     const run = on_file_load.mock.calls[0][0].trajectory
     const controller = on_controller.mock.calls.at(-1)?.[0]
-    expect(controller?.state().total_frames).toBeGreaterThan(0)
-    expect(controller?.state().total_frames).toBe(run?.frame_count)
+    expect([controller?.state().total_frames, run?.frame_count]).toStrictEqual([1, 1])
     expect(run?.provenance).toMatchObject({
       filename: `ambiguous.h5`,
       hdf5_group: `/molecules/nh3/replicas/0`,

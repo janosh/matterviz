@@ -7,6 +7,7 @@ import {
 } from '#lib/io/index.ts'
 import { fetch_payload } from '#lib/io/url-drop.ts'
 import { create_zip } from '#lib/io/zip.ts'
+import { stub } from '../stub.ts'
 import { deflateSync, gzipSync } from 'node:zlib'
 import { beforeEach, describe, expect, test, vi } from 'vite-plus/test'
 
@@ -113,8 +114,7 @@ test.each([
   expect(basename_from_url(url)).toBe(expected)
 })
 
-const drag_event = (data: string) =>
-  ({ dataTransfer: { getData: () => data } }) as unknown as DragEvent
+const drag_event = (data: string) => stub<DragEvent>({ dataTransfer: { getData: () => data } })
 
 test.each([
   [`no JSON data`, ``, undefined],

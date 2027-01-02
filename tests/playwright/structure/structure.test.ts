@@ -267,12 +267,10 @@ test.describe(`Structure Component Tests`, () => {
     await expect(measure_dropdown).toHaveCount(0)
   })
 
-  // A resting toolbar menu sat at z-index 20 beside panes at 10 in the toolbar's stacking
-  // context, so a controls pane dragged over the toolbar had those toggles painted on top;
-  // and a viewer at its resting tier let later neighbours paint over its dragged-out panes.
-  // An open menu needs no lift: it renders in the top layer.
-  // The pane's border and shadow sat inside light-dark(), which takes colors only, so the
-  // declarations were invalid and the pane had no edge against the page.
+  // A controls pane dragged over the toolbar must cover its resting menu toggles, and later
+  // neighbours must not paint over a viewer's dragged-out panes. An open menu needs no lift:
+  // it renders in the top layer. The pane's border and shadow stay outside light-dark(), which
+  // takes colors only.
   test(`toolbar menus stay under a dragged pane, which shows its edges`, async ({ page }) => {
     const structure = page.locator(`#test-structure`)
     const measure = structure.locator(`.measure-mode-dropdown`)
@@ -534,8 +532,8 @@ test.describe(`Structure Component Tests`, () => {
   })
 
   // A second layout change inside Threlte's 250 ms resize window is applied by setSize()
-  // mid-frame, before its `size` store updates. The gizmo laid out from that stale store
-  // and scissored past the shrunken canvas, so WebGPU rejected every frame of the resize.
+  // mid-frame, before its `size` store updates. WebGPU rejects frames whose gizmo is scissored
+  // past the shrunken canvas.
   test(`gizmo stays inside a canvas that shrinks mid-resize`, async ({ page }) => {
     const webgpu_errors = collect_webgpu_errors(page)
     await page.setViewportSize({ width: 1400, height: 1200 })
@@ -770,10 +768,9 @@ test.describe(`File Drop Functionality Tests`, { tag: `@webgl` }, () => {
     await goto_structure_test(page)
   })
 
-  // Regression: commit 10477bb9 added scene_props.camera_target for comparison-view
-  // sync. It persisted across structure loads, causing the orbit center to shift to a
-  // corner of the new cell instead of its center. The fix clears camera_target in
-  // parse_file_content so rotation_target (unit cell center) takes precedence.
+  // scene_props.camera_target (comparison-view sync) must not persist across structure loads,
+  // which would put the orbit center at a corner of the new cell. parse_file_content clears it
+  // so rotation_target (unit cell center) takes precedence.
   test(`rotation center resets to new lattice center after file drop`, async ({ page }) => {
     const structure_div = page.locator(`#test-structure`)
     const canvas = structure_div.locator(`canvas`)
@@ -816,7 +813,7 @@ test.describe(`Export and edit controls`, () => {
       // by name: the hover tooltip strips a title while the pointer rests on its button
       const export_btn = export_pane.getByRole(`button`, { name })
       await expect(export_btn).toBeVisible()
-      // Cap each wait: a hung GPU toBlob used to burn the whole 90s test budget on PNG.
+      // Cap each wait: a hung GPU toBlob would burn the whole 90s test budget.
       const { filename } = await download_file(export_btn, 20_000)
       expect(filename).toMatch(new RegExp(`\\${extension}$`, `u`))
       await expect(export_btn).toBeEnabled()
@@ -1217,9 +1214,7 @@ test.describe(`Element Visibility Toggle`, () => {
     page,
   }) => {
     await test.step(`hover chrome reveals repeatedly`, async () => {
-      // Regression: `viewer_active` was a `$derived(hovered || focused)` reading the $bindable
-      // `hovered` prop, which went stale after the first hover/leave cycle so the mode toggle
-      // only appeared on the very first mouseenter until page reload.
+      // The mode toggle must appear on every mouseenter, not only the first.
       await page.setViewportSize({ width: 1400, height: 1200 })
       const toggle = page.locator(`#test-structure .atom-legend .mode-toggle`)
       const canvas = structure_canvas(page)
@@ -1436,8 +1431,7 @@ test.describe(`Multi-side view (2x2 grid)`, () => {
       }
 
       // Panes are ~half the viewer, so StructureViewport hands them a smaller gizmo. Ties
-      // responsive_gizmo_size (unit-tested) to what renders, now that the old `.responsive-gizmo`
-      // DOM box is gone with three-viewport-gizmo's HTML overlay.
+      // responsive_gizmo_size (unit-tested) to what renders.
       const pane_span = await gizmo_span(multi_stage.locator(`canvas`).first())
       expect(pane_span).toBeLessThan(single_span * 0.8)
 

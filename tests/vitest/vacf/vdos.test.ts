@@ -31,7 +31,6 @@ describe(`VDOS peak position`, () => {
       // dt = 1 fs, so a frequency of f cycles/frame is f * 1000 THz
       const result = compute_vacf(orbit(1000, cycles_per_frame), { dt: 1, time_unit: `fs` })
       expect(result.frequency_unit).toBe(`THz`)
-      expect(result.curves[0].peak_frequency).not.toBeNull()
       // Tolerance is tied to the frequency grid, not picked by eye: the VDOS is only
       // evaluated on bins of width 1 / (n_fft * dt), so the reported peak can be off by
       // up to half a bin from discretisation alone. One full bin leaves room for the
@@ -40,14 +39,13 @@ describe(`VDOS peak position`, () => {
     },
   )
 
-  // Regression: max_lags used to shrink the lag SPACING once a run exceeded ~8194 frames,
-  // which undersamples the correlation function before the transform. A 0.3 cycles/frame
-  // mode at the resulting stride of 2 folded to 0.2, i.e. 300 THz reported as 200 THz, with
-  // the peak moved rather than missing so the plot still looked reasonable.
+  // max_lags caps the window, not the lag SPACING, which would undersample the correlation
+  // function: at stride 2 a 0.3 cycles/frame mode folds to 0.2, i.e. 300 THz reads as 200 THz,
+  // with the peak moved rather than missing so the plot still looks reasonable.
   it(`keeps a high-frequency peak put when max_lags caps the window`, () => {
     // max_lags 64 over 1000 frames is the same arithmetic the default 4096 hits past ~8194
-    // frames, at a thousandth of the cost. The old lag_stride would be ceil(499 / 64) = 8,
-    // folding 0.3 cycles/frame to 0.05 and reporting 300 THz as 50.
+    // frames, at a thousandth of the cost. A lag stride of ceil(499 / 64) = 8 would fold 0.3
+    // cycles/frame to 0.05 and report 300 THz as 50.
     const cycles_per_frame = 0.3
     const result = compute_vacf(orbit(1000, cycles_per_frame), {
       dt: 1,
@@ -65,7 +63,7 @@ describe(`VDOS peak position`, () => {
 
   it(`averages every time origin, so a phase-locking stride cannot zero an oscillation`, () => {
     // A velocity repeating every 8 frames read at every 8th origin would be sampled at one
-    // phase forever and come back as a flat curve; the full origin average sees cos^2 = 1/2
+    // phase and come back flat; the full origin average sees cos^2 = 1/2
     const period = 8
     const n_frames = 80
     const velocities = Array.from({ length: n_frames }, (_, frame_idx) => [

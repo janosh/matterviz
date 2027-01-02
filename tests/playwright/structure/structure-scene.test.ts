@@ -271,12 +271,11 @@ test.describe(`StructureScene Component Tests`, { tag: `@webgl` }, () => {
   test(`disordered sites: tooltip lists every species, whole ball hoverable, segments colored per element`, async ({
     page,
   }) => {
-    test.slow() // three formerly separate tests on one page load
+    test.slow() // three scenarios on one page load
     const canvas = structure_canvas(page)
     const tooltip = site_tooltip(page)
 
     await test.step(`tooltip lists all elements on disordered split sites`, async () => {
-      // The tooltip must show every element, not just the majority one (regression guard).
       await load_disordered_site_scene(page)
       await hover_canvas_center(canvas)
       const elements = tooltip.locator(`.elements`)
@@ -319,7 +318,7 @@ test.describe(`StructureScene Component Tests`, { tag: `@webgl` }, () => {
       // hoverable. Rotation tips the wedge (Y) axis toward the camera so the weak pole faces us.
       await load_disordered_site_scene(page, [-Math.PI / 2, 0, 0])
       const box = await canvas_box(canvas)
-      // Points along the formerly-dead equatorial band through the ball center.
+      // Points along the equatorial band through the ball center.
       for (const delta_x of [0, -24, 24, -12, 12]) {
         await hover_canvas_corner(canvas)
         await expect(tooltip).toBeHidden()
@@ -332,9 +331,8 @@ test.describe(`StructureScene Component Tests`, { tag: `@webgl` }, () => {
       await hover_canvas_corner(canvas) // keep the tooltip off the pixel comparison below
     })
 
-    // Regression guard for commit 16dbcf0b (disordered sites wrongly used only the first
-    // species' color). Geometry is pinned identical via same_size_atoms + fixed occupancies,
-    // so the only difference between the two renders is the second species' color.
+    // Geometry is pinned identical via same_size_atoms + fixed occupancies, so the only
+    // difference between the two renders is the second species' color.
     await test.step(`disordered sites color each species segment by its own element`, async () => {
       const console_errors = collect_console_errors(page)
 
@@ -529,8 +527,8 @@ test.describe(`Edit Atoms Scene`, { tag: `@webgl` }, () => {
     expect(console_errors).toHaveLength(0)
   })
 
-  // threlte re-attaches the gizmo's object as a drag starts, which cleared the grabbed axis:
-  // the press hid the image atoms, then the drag orbited the camera and moved nothing
+  // threlte re-attaches the gizmo's object as a drag starts, which must not clear the grabbed
+  // axis (the drag would orbit the camera)
   test(`dragging a gizmo arrow moves the selected atom along that axis, undoably`, async ({
     page,
   }) => {

@@ -21,8 +21,8 @@ describe(`combinations`, () => {
     expect(math.combinations(arr as unknown[], order)).toStrictEqual(expected)
   })
 
-  // Neither base case catches a negative k - `k === 0` never fires and `arr.length < k` is
-  // false - so the recursion ran away and blew the stack instead of naming the bad argument
+  // Neither base case catches a negative k: `k === 0` never fires and `arr.length < k` is
+  // false
   test.each([-1, -5, 1.5])(`rejects k=%s instead of recursing forever`, (bad_k) => {
     expect(() => math.combinations([1, 2, 3], bad_k)).toThrow(/non-negative integer k/)
   })
@@ -217,9 +217,8 @@ test.each([
   }
 })
 
-// acos of a ratio that floating point pushed past 1, and division by a zero-length axis,
-// both used to return NaN and propagate silently into every derived quantity. A zero third
-// vector is exactly what 2D/slab/molecule parse paths produce.
+// acos of a ratio that floating point pushed past 1, and division by a zero-length axis, must
+// not return NaN. A zero third vector is exactly what 2D/slab/molecule parse paths produce.
 // oxfmt-ignore
 test.each([
   [`parallel a and b`, [[1, 1, 1], [1, 1, 1], [0, 0, 1]], { gamma: 0 }],
@@ -421,8 +420,8 @@ describe(`pbc_dist`, () => {
     expect(skewed.search_basis([true, true, true]).diagonal).toBe(false)
   })
 
-  // A strongly sheared cell's own basis needed >100k candidate shifts and threw, breaking
-  // RDF/MSD on such supercells; the search now runs in the reduced basis of the same lattice
+  // A strongly sheared cell's own basis needs >100k candidate shifts, so the search runs in
+  // the reduced basis of the same lattice
   test(`finds the minimum image of a strongly sheared, fully periodic cell`, () => {
     // oxfmt-ignore
     const lattice: math.Matrix3x3 = [[1.26, 0, 0], [-6.56, 0.32, 0], [3.37, 0.07, 0.58]]
@@ -432,7 +431,6 @@ describe(`pbc_dist`, () => {
     // oxfmt-ignore
     const targets: Vec3[] = [[-0.41, -3.66, -2.63], [-2.26, -2.66, -4.94], [2.53, -3.82, 1.43]]
     for (const target of targets) {
-      // each threw on the cell's own basis
       const wrapped = math
         .subtract(cart_to_frac(target), cart_to_frac(from))
         .map((val) => val - Math.round(val)) as Vec3
@@ -456,9 +454,8 @@ describe(`pbc_dist`, () => {
     }
   })
 
-  // Basis reduction ran only for fully periodic cells, so a sheared slab searched its own basis
-  // and threw (303756 > 100000 candidates). Expected: numpy brute force over ±3000 shifts on
-  // the first periodic axis and ±80 on the second (/tmp script, not in the repo).
+  // This sheared slab's own basis needs 303756 candidates, past the limit of 100000. Expected:
+  // numpy brute force over ±3000 shifts on the first periodic axis and ±80 on the second.
   // oxfmt-ignore
   test.each([
     [`sheared slab, z open`, [[3, 0, 0], [200, 3, 0], [0, 0, 30]], [100, 1.5, 10], [true, true, false], 10.161200716450788],
@@ -580,10 +577,8 @@ describe(`3x3 matrix and lattice utilities`, () => {
     )
 
     // A radicand below zero means the angle triple describes no realizable lattice, and
-    // sin(gamma) = 0 means a and b are collinear. Both used to sail through as NaN:
-    // (3,3,3,170,170,170) returned a c vector of [-2.95, -33.77, NaN], already nonsense at
-    // c_y for a vector that should have length 3, so one mistyped CIF angle turned every
-    // derived Cartesian coordinate into NaN with no diagnostic.
+    // sin(gamma) = 0 means a and b are collinear. Both must be named, not turned into NaN
+    // coordinates.
     it.each([
       [`angles violating the triclinic inequality`, [3, 3, 3, 170, 170, 170], /realizable/],
       [`gamma = 0 (collinear a and b)`, [3, 3, 3, 90, 90, 0], /degenerate/],
@@ -602,9 +597,8 @@ describe(`3x3 matrix and lattice utilities`, () => {
       },
     )
 
-    // Math.cos(90°) is 6.1e-17, so right-angled cells came out with ~1e-16 off-diagonals
-    // ([[5,0,0],[3.7e-16,6,0],[4.3e-16,4.3e-16,7]]) and missed min_image_displacement's
-    // exactly-diagonal fast path
+    // Math.cos(90°) is 6.1e-17, and off-diagonals of ~1e-16 would miss
+    // min_image_displacement's exactly-diagonal fast path
     it(`right angles give exact zeros`, () => {
       // oxfmt-ignore
       expect(math.cell_to_lattice_matrix(5, 6, 7, 90, 90, 90)).toStrictEqual([[5, 0, 0], [0, 6, 0], [0, 0, 7]])
@@ -1002,7 +996,7 @@ describe(`frac_cutoff_per_axis`, () => {
     // Degenerate (zero-volume) cell → 0 pad (no images)
     [`degenerate`, [[1, 0, 0], [2, 0, 0], [0, 0, 1]], [0, 0, 0]],
     // Oblique: pad = dist / height, which exceeds the naive dist / |vec| on the sheared a and
-    // b axes, so neighbors the old 5/|vec| cutoff missed get imaged
+    // b axes
     [`oblique`, [[2, 0, 0], [1, 2, 0], [0, 0, 3]], [(5 * Math.sqrt(45)) / 12, 5 / 2, 5 / 3]],
   ] satisfies [string, math.Matrix3x3, Vec3][])(`%s`, (_name, matrix, expected) => {
     expect(math.frac_cutoff_per_axis(matrix, 5)).toStrictEqual(
@@ -1140,8 +1134,8 @@ test.each([
 
 describe(`solve_linear_system`, () => {
   // Every fast path (1x1 via LU, 2x2 Cramer, 3x3 inverse) plus general LU, each checked by
-  // substituting the solution back. The 1e-8-scaled copies pin the scale-invariant
-  // singularity test: an absolute pivot threshold returned null for all of them.
+  // substituting the solution back. The 1e-8-scaled copies pin the scale-invariant singularity
+  // test.
   // oxfmt-ignore
   const systems: [string, number[][], number[]][] = [
     [`1x1`, [[3]], [9]],
@@ -1149,7 +1143,7 @@ describe(`solve_linear_system`, () => {
     [`3x3`, [[4, -2, 1], [3, 6, -4], [2, 1, 8]], [12, -25, 32]],
     [`5x5`, [[2, 1, 0, 0, 1], [1, 3, 1, 0, 0], [0, 1, 4, 1, 0], [0, 0, 1, 5, 1], [1, 0, 0, 1, 6]],
       [1, 2, 3, 4, 5]],
-    // a row-relative singularity floor keeps these well-posed; a global-max one rejected 4x4
+    // a row-relative singularity floor keeps these well-posed, a global-max one would not
     [`diag(1e-20, 1, 1)`, [[1e-20, 0, 0], [0, 1, 0], [0, 0, 1]], [1, 2, 3]],
     [`diag(1e-20, 1, 1, 1)`, [[1e-20, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]], [1, 2, 3, 4]],
   ]
@@ -1173,7 +1167,7 @@ describe(`solve_linear_system`, () => {
     [`singular 5x5 (row 3 = row 1 + row 2)`,
       [[1, 0, 0, 0, 1], [0, 1, 0, 0, 1], [1, 1, 0, 0, 2], [0, 0, 0, 1, 0], [0, 0, 1, 0, 0]],
       [1, 1, 2, 1, 1]],
-    // Cramer and LU returned all-NaN arrays here while the 3x3 inverse returned null
+    // NaN input is null, not an array of NaN, on every path
     [`NaN in 2x2`, [[NaN, 1], [1, 1]], [1, 2]],
     [`NaN in 3x3`, [[NaN, 1, 0], [1, 1, 0], [0, 0, 1]], [1, 2, 3]],
     [`NaN in 5x5`, [[NaN, 0, 0, 0, 0], [0, 1, 0, 0, 0], [0, 0, 1, 0, 0], [0, 0, 0, 1, 0], [0, 0, 0, 0, 1]],
@@ -1306,8 +1300,7 @@ describe(`polygon_signed_area and polygon_label_point`, () => {
   })
 
   // The degeneracy check is relative to the bounding box, so the label point of a C-shape
-  // whose centroid falls in its notch stays inside at any scale (an absolute area threshold
-  // returned a point outside at 1e-6)
+  // whose centroid falls in its notch stays inside at any scale
   test.each([1, 1e-6, 1e6])(`C-shape label point stays inside at scale %d`, (scale) => {
     const scaled = c_shape.map(([coord_x, coord_y]): Vec2 => [
       coord_x * scale,
@@ -1447,7 +1440,7 @@ describe(`merge_coplanar_triangles`, () => {
 
   test(`concave coplanar patch preserves total area`, () => {
     // Concave dart quad on z=0: 2 triangles, total area 1.0.
-    // Regression: re-triangulating the convex hull filled the notch → area 2.0.
+    // Re-triangulating the convex hull would fill the notch → area 2.0.
     const input = new Float32Array([
       0, 0, 0, 2, 0, 0, 0.5, 0.5, 0, 0, 0, 0, 0.5, 0.5, 0, 0, 2, 0,
     ])
@@ -1526,8 +1519,8 @@ describe(`gcd and Miller index reduction`, () => {
     expect(() => math.unimodular_completion([2, 4, 0])).toThrow(`primitive integer vector`)
   })
 
-  // |a| = |b| hexagonal cells sit on a ±1/2 Gauss tie that float error split, so the reduction
-  // swung between ±short and threw after 64 steps (make_slab(mp-12712, [0, 0, 1]))
+  // |a| = |b| hexagonal cells sit on a ±1/2 Gauss tie that float error splits, so the
+  // reduction can swing between ±short (make_slab(mp-12712, [0, 0, 1]))
   it.each([
     [
       `mp-12712, γ = 120°`,
@@ -1737,7 +1730,7 @@ describe(`solve_linear_program`, () => {
     (scale) => {
       // min -x0 s.t. s*x0 + s*x1 = s, x >= 0 → x0 = 1, objective -1 for every s
       const result = math.solve_linear_program([-1, 0], [[scale, scale]], [scale])
-      expect(result.status).toBe(`optimal`) // reported `unbounded` from s = 1e-9 down
+      expect(result.status).toBe(`optimal`)
       expect(result.objective).toBeCloseTo(-1, 9)
       expect(result.solution[0]).toBeCloseTo(1, 9)
     },
@@ -1750,7 +1743,7 @@ describe(`solve_linear_program`, () => {
       // oxfmt-ignore
       const result = math.solve_linear_program([-1, 0], [[1, 1], [scale, -scale]], [2, 0])
       expect(result.status).toBe(`optimal`)
-      // the second row used to be dropped as linearly dependent, giving x = [2, 0], obj -2
+      // without the second row, x = [2, 0] and the objective is -2
       expect(result.objective).toBeCloseTo(-1, 9)
       expect(result.solution[0]).toBeCloseTo(1, 9)
       expect(result.solution[1]).toBeCloseTo(1, 9)
@@ -1811,7 +1804,7 @@ describe(`solve_linear_program`, () => {
     expect(tiny.solution[0] / 1e8).toBeCloseTo(1, 12)
   })
 
-  // The step times the coefficient rounds to just below 1024, which once left no row to pivot on
+  // The step times the coefficient rounds to just below 1024
   test(`finds the only limiting row despite round-off`, () => {
     const result = math.solve_linear_program([-1, 0], [[0.0019, 1]], [1024])
     expect(result.objective * 0.0019).toBeCloseTo(-1024, 9)

@@ -368,8 +368,7 @@ describe(`anchoring trails to the displayed atoms`, () => {
   ])
 
   // What StructureScene feeds `anchor_positions`: image atoms are appended after the base
-  // sites (show_image_atoms defaults to on), so keying on an exact site count left every
-  // periodic structure unanchored and drew each trail a lattice vector off its sphere.
+  // sites (show_image_atoms defaults to on), so anchors can't key on an exact site count.
   test(`derives anchors from the base sites of a structure carrying PBC image atoms`, () => {
     const imaged = get_pbc_image_sites(nacl, image_options())
     expect(imaged.sites.length).toBeGreaterThan(nacl.sites.length)

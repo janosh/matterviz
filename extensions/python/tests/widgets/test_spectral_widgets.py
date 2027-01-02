@@ -153,7 +153,7 @@ def test_rdf_plot_structures(
         (
             BrillouinZoneWidget,
             {"bz_data": [1]},
-            r"'bz_data' trait of a BrillouinZoneWidget .* dict or None, not the list",
+            "bz_data: expected object",
         ),
         (
             RdfPlotWidget,

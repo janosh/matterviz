@@ -330,7 +330,7 @@ describe(`PressureTemperaturePhaseDiagram`, () => {
     await hover(wrapper, 50, 1000)
     await fire(plot_svg(wrapper), mouse(`click`))
     expect(wrapper.querySelector(`.pin-marker`)).not.toBeNull()
-    // the pin hands back the hovered snapshot itself (was a deep $state proxy of it)
+    // the pin hands back the hovered snapshot itself, not a $state proxy of it
     expect(on_pin.mock.lastCall?.[0]).toBe(on_phase_hover.mock.lastCall?.[0])
     change(state)
     await tick()
@@ -443,7 +443,7 @@ describe(`PressureTemperaturePhaseDiagram`, () => {
   })
 
   // Liquid and vapor share a face around the critical point: traced regions leave it unfilled
-  // and say so instead of silently dropping it
+  // and say so
   test(`traced regions that can't be named raise a notice`, async () => {
     const { regions: _explicit, ...water } = water_pt_diagram
     const wrapper = await mount_diagram({ data: water, pressure_axis: { scale_type: `log` } })

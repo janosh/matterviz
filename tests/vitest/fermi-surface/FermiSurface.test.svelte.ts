@@ -188,7 +188,7 @@ test(`built-in drops load typed Fermi surface data and provenance`, async () => 
 })
 
 // The controls unmount while a file loads and remount with the previous file's selection,
-// which read as the host's choice: dropping bands [4, 5] after [0, 1] showed no sheet at all
+// which must not read as the host's choice
 test(`a dropped file shows its own bands, not the previous file's selection`, async () => {
   const surface_json = (band_indices: number[]) =>
     JSON.stringify({
@@ -226,9 +226,8 @@ test(`a dropped file shows its own bands, not the previous file's selection`, as
   expect(props.isolated_band).toBeNull()
 })
 
-// Extracting a surface from a URL-loaded grid stores a new fermi_data. A bound parent hands
-// back a proxy of it, so claiming the raw result left the loader reading the proxy as
-// caller-supplied: it dropped the URL and never fetched the next one.
+// Extracting a surface from a URL-loaded grid stores a new fermi_data, of which a bound parent
+// hands back a proxy: the loader must not take it for caller-supplied data and drop the URL.
 test.each([`http://x/a.bxsf`, new URL(`http://x/a.bxsf`)])(
   `a second source still loads after re-extraction with a bound fermi_data (%s)`,
   async (source) => {
@@ -245,7 +244,7 @@ test.each([`http://x/a.bxsf`, new URL(`http://x/a.bxsf`)])(
     mount_fermi(props)
     await vi.waitFor(() => expect(on_file_load).toHaveBeenCalledTimes(1))
     await vi.advanceTimersByTimeAsync(300) // spinner frame + extraction frame
-    expect(props.fermi_data?.isosurfaces.length).toBeGreaterThan(0)
+    expect(props.fermi_data?.isosurfaces).toHaveLength(1)
 
     props.source = `http://x/b.bxsf`
     await vi.waitFor(() => expect(on_file_load).toHaveBeenCalledTimes(2))
@@ -257,7 +256,7 @@ test(`extracts fermi_data from a band_data prop and re-extracts when mu changes`
   fake_frames()
   const band_data = typed_grid(sphere_energies(6))
   // a band far below E_F never crosses, so it is never upsampled: it must not count as a grid
-  // still to upsample (that put every mu change behind the spinner)
+  // still to upsample
   const [sphere] = band_data.energies[0]
   band_data.energies[0].push({ ...sphere, values: sphere.values.map((energy) => energy - 5) })
   band_data.n_bands = 2
@@ -281,7 +280,7 @@ test(`extracts fermi_data from a band_data prop and re-extracts when mu changes`
   const n_vertices = () => props.fermi_data?.isosurfaces[0].positions.length ?? 0
 
   // A mu change only reruns marching cubes on the cached grid: it lands next frame with no
-  // spinner, so a slider drag tracks the pointer (a 150 ms debounce froze it until rest)
+  // spinner, so a slider drag tracks the pointer
   props.mu = 0.1 // bigger sphere → more vertices
   await vi.advanceTimersByTimeAsync(20)
   expect(spinner_shown()).toBe(false)

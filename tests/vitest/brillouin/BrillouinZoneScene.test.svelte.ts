@@ -76,7 +76,7 @@ test(`IBZ and k-path outrank the zone; a k-path hover shows the zone tooltip at 
     onpointermove: (event: unknown) => void
     onpointerleave: (event: unknown) => void
   }
-  const [zone, ibz, path] = targets.map(({ props }) => props as unknown as Handlers)
+  const [zone, ibz, path] = targets.map(({ props }) => props as Handlers)
   const ranks = targets.map(
     ({ props }) =>
       (props.userData as { pick_rank?: number } | undefined)?.pick_rank ??

@@ -363,7 +363,7 @@ describe(`decoration solver`, () => {
     })
   })
 
-  // A short panel with a legend too wide for the right margin: a bottom band left 28 px
+  // In the short panel, a bottom band for the legend too wide for the right leaves 28 px
   test.each([
     [212, `interior`],
     [400, `outside`],

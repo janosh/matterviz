@@ -10,7 +10,8 @@ import { create_frac_to_cart, is_finite_matrix3x3 } from '#lib/math.ts'
 import { structure_to_json_str, structure_to_xyz_str } from '#lib/structure/export.ts'
 import { get_element_counts } from '#lib/structure/density.ts'
 import type { Pbc } from '#lib/structure/pbc.ts'
-import { parse_xyz, structure_from_json } from '#lib/structure/parse.ts'
+import { parse_xyz } from '#lib/structure/parse.ts'
+import { structure_from_json } from '#lib/structure/parsers/json.ts'
 import type { TrajectoryFrame, TrajectoryRun } from '#lib/trajectory/index.ts'
 import { is_loaded_signal, is_signal_descriptor } from '#lib/trajectory/run.ts'
 import { trajectory_from_frames } from '#lib/trajectory/runs/memory.ts'
@@ -90,6 +91,7 @@ import {
   make_ase_md_buffer,
   synthetic_extxyz,
 } from './fixtures.ts'
+import { stub } from '../stub.ts'
 
 const read_fixture = (filename: string): string | ArrayBuffer =>
   /\.(?:h5|hdf5|traj)$/.test(filename)
@@ -200,7 +202,7 @@ const FIXTURES = [
     frame0_metadata: { step: 0, energy: -58.97273254394531, force_max: 0.025402992964072665 }, last_metadata: { energy: -58.59364700317383 } },
   { file: `gold-nanoparticle-md.h5`, format: `hdf5`, frame_count: 100, n_atoms: 55, steps: [1, 991], species: { Au: 55 },
     pbc: [false, false, false], abc: [[25.816495895385742, 25.816495895385742, 25.816495895385742], [25.816495895385742, 25.816495895385742, 25.816495895385742]],
-    // the canonical `force` every reader writes (a TorchSim `forces` stayed plural, and export dropped it)
+    // the canonical `force` every reader writes, not TorchSim's plural `forces`
     site0_properties: { force: [-1.2743433713912964, 0.6032001972198486, -0.13765788078308105],
       velocity: [0.003630077699199319, 0.010611849837005138, -0.0009142969502136111] },
     volume: [17206.47404956977, 17206.47404956977], site0_xyz: [12.910871505737305, 12.91317081451416, 12.907877922058105] },
@@ -218,10 +220,11 @@ const count_species = (frame: TrajectoryFrame): Record<string, number> => {
 describe(`site fixtures`, () => {
   it.each(FIXTURES)(`$file opens as $frame_count x $n_atoms ($format)`, async (fixture) => {
     const { file, abc, volume, frame_count, n_atoms, steps } = fixture
-    const run = await open(read_fixture(file), file)
+    const source = read_fixture(file)
+    const run = await open(source, file)
     expect(run.frame_count).toBe(frame_count)
     expect(run.provenance).toMatchObject({ filename: file, format: fixture.format })
-    expect(run.provenance.source_bytes).toBeGreaterThan(0)
+    expect(run.provenance.source_bytes).toBe(Buffer.byteLength(source))
     expect(run.warnings).toStrictEqual([])
     expect(run.collect_positions).toBeDefined()
     const first = await materialize_frame_result(run.read_frame(0))
@@ -243,7 +246,6 @@ describe(`site fixtures`, () => {
       expect(first.structure.sites[0].properties).toStrictEqual(fixture.site0_properties)
     }
     await run.properties.done
-    expect(run.properties.rows.length).toBeGreaterThan(0)
     expect(run.properties.rows[0]).toMatchObject({ frame_number: 0, step: steps[0] })
     // Magic bytes / content sniffing must route the same file without a filename hint
     const sniffed = await open(read_fixture(file))
@@ -276,10 +278,10 @@ describe(`content sniffing`, () => {
   it.each([
     [`multi-frame XYZ`, `${VALID_XYZ_FRAME}\n${VALID_XYZ_FRAME}`, `xyz`, 2],
     [`single-frame XYZ`, VALID_XYZ_FRAME, `xyz`, 1],
-    // TextLines keeps a BOM, which hid a lone frame and the first of several
+    // TextLines keeps a BOM
     [`BOM + single-frame XYZ`, `\uFEFF${VALID_XYZ_FRAME}`, `xyz`, 1],
     [`BOM + multi-frame XYZ`, `\uFEFF${VALID_XYZ_FRAME}\n${VALID_XYZ_FRAME}`, `xyz`, 2],
-    // UTF-16LE bytes (Windows PowerShell 5.1 redirection) were sniffed as binary
+    // UTF-16LE bytes, as Windows PowerShell 5.1 redirection writes
     [`UTF-16LE XYZ`, utf16le(`${VALID_XYZ_FRAME}\n${VALID_XYZ_FRAME}`), `xyz`, 2],
     [`LAMMPS`, lammps_content, `lammps`, 1],
   ])(`detects %s by content`, async (_label, content, format, frame_count) => {
@@ -394,8 +396,7 @@ describe(`XDATCAR`, () => {
     expect(await steps_of(complete)).toStrictEqual([1, 2])
   })
 
-  // blank lines between frames and a blank title line both still re-read the header; a
-  // header without a title was skipped, keeping the previous cell for the frame
+  // the header is re-read after blank lines between frames and with a blank title line
   it.each([
     [`directly`, `\n`, `frame\n`],
     [`after blank lines`, `\n\n  \n`, `frame\n`],
@@ -676,7 +677,7 @@ describe(`vasprun.xml`, () => {
   })
 
   // A machine-learned force field writes its steps without a <calculation>, or as a lone
-  // <energy>: dropping them uncounted put the following steps at the wrong time
+  // <energy>: dropping them uncounted would put later steps at the wrong time
   it(`reads machine-learned steps and counts those without a geometry`, async () => {
     const ml_step = calculation(5.1, frac_si_o, zero_forces, -11, { n_scf: 0, md: true })
       .replaceAll(/<\/?calculation>\n?/g, ``)
@@ -860,7 +861,6 @@ describe(`OUTCAR`, () => {
     })
     // VASP prints kB, the labels declare GPa
     expect(frames[0].metadata?.pressure).toBeCloseTo(-0.2, 12)
-    // Without these an OUTCAR run showed pressure alone, and stress_frobenius had no producer
     expect(frames[0].metadata?.stress_max).toBeCloseTo(0.3, 12)
     expect(frames[0].metadata?.stress_frobenius).toBeCloseTo(Math.sqrt(0.1428), 12)
     // oxfmt-ignore
@@ -880,9 +880,9 @@ describe(`OUTCAR`, () => {
     expect((await open(relaxation)).provenance.format).toBe(`outcar`)
   })
 
-  // VASP prints the stress as 6F12.5, so from -10000 or 100000 kB on adjacent values touch;
-  // splitting on whitespace dropped the whole tensor of such a frame, and splitting on any
-  // decimal run mis-split a positive 6-digit value. Asterisks (past 1e6 kB) drop the stress.
+  // VASP prints the stress as 6F12.5, so from -10000 or 100000 kB on adjacent values touch,
+  // and a positive 6-digit value can't be split on any decimal run. Asterisks (past 1e6 kB)
+  // drop the stress.
   // oxfmt-ignore
   it.each([
     [`negative 5-digit`, `-12345.67890-23456.78901    -3.00000     0.10000     0.20000     0.30000`, [-12345.6789, -23456.78901, -3, 0.1, 0.2, 0.3]],
@@ -1145,9 +1145,8 @@ describe(`LAMMPS`, () => {
   const three_atoms = (middle = `2 1 2 0 0`) => [`1 1 1 0 0`, middle, `3 1 3 0 0`]
 
   // The last three tokens of the BOX BOUNDS line are boundary flags only when they read as
-  // flags. A triclinic header with none appended puts `xy xz yz` there, none of which starts
-  // with `p`, so the frame used to come out fully aperiodic and render with no periodic images.
-  // (Headers with flags: `parses inline frames` and `converts restricted-triclinic bounds`.)
+  // flags. A triclinic header with none appended puts `xy xz yz` there. (Headers with flags:
+  // `parses inline frames` and `converts restricted-triclinic bounds`.)
   it(`reads a restricted triclinic header with no flags as fully periodic`, async () => {
     const dump = `ITEM: TIMESTEP\n0\nITEM: NUMBER OF ATOMS\n1\nITEM: BOX BOUNDS xy xz yz\n0 10 0\n0 10 0\n0 10 0\nITEM: ATOMS id type x y z\n1 1 0 0 0`
     const run = await open(dump, `t.lammpstrj`)
@@ -1204,8 +1203,7 @@ describe(`LAMMPS`, () => {
     }
   })
 
-  // Corruption inside a frame is an error naming its line and timestep; it used to skip the
-  // atom or frame silently and surface only as "No valid frames found"
+  // Corruption inside a frame is an error naming its line and timestep
   // oxfmt-ignore
   it.each([
     [`no type, element or mass column`, lammps_frame(`id x y z`, [`1 0 0 0`]),
@@ -1214,7 +1212,7 @@ describe(`LAMMPS`, () => {
       `LAMMPS atom line 10 (timestep 0) names no element (mass "72.0") and has no type column to fall back on`],
     [`no position columns`, lammps_frame(`id type vx vy vz`, [`1 1 0 0 0`]),
       `LAMMPS frame at timestep 0 has no position columns (x y z, xs ys zs, xu yu zu or xsu ysu zsu) in "ITEM: ATOMS id type vx vy vz"`],
-    // a repeat used to make the last index win, reading [9, 2, 3] here instead of [1, 2, 3]
+    // the last index winning would read [9, 2, 3] here
     [`a column declared twice`, lammps_frame(`id type x y z x`, [`1 1 1 2 3 9`]),
       `LAMMPS frame at timestep 0 declares column "x" more than once in "ITEM: ATOMS id type x y z x"`],
     // non-positive types are rejected before the atomic-number lookup could index below H
@@ -1287,10 +1285,10 @@ describe(`LAMMPS`, () => {
     }
   })
 
-  // Minimise, `reset_timestep 0`, run: the dump's steps go back once. Such a dump failed to
-  // open; now every frame keeps its raw step, one warning names the reset, the plot falls back
-  // to frame numbers and an analysis window spanning the reset is refused while one inside a
-  // segment gets that segment's step interval
+  // Minimise, `reset_timestep 0`, run: the dump's steps go back once. Every frame keeps its
+  // raw step, one warning names the reset, the plot falls back to frame numbers and an
+  // analysis window spanning the reset is refused while one inside a segment gets that
+  // segment's step interval
   it(`opens a dump whose timestep goes back at a reset`, async () => {
     const steps = [0, 5, 10, 0, 10, 20, 30]
     const content = steps
@@ -1537,8 +1535,7 @@ describe(`LAMMPS`, () => {
   // A dump written by `dump_modify element` names its species, so those names beat guessing
   // an element from the type number; an explicit mapping still beats the file, and an element
   // column holding type labels falls back to the guess instead of rejecting the file.
-  // `dump custom ... mass` names elements like a data file's Masses section; it used to be
-  // ignored, so a SiO2 dump read types 1/2 as H/He
+  // `dump custom ... mass` names elements like a data file's Masses section.
   // oxfmt-ignore
   it.each([
     [`element column`, `id type element x y z`, undefined, [`1 1 Si 0 0 0`, `2 2 O 1 1 1`], [`Si`, `O`], 0],
@@ -1633,7 +1630,7 @@ ITEM: ATOMS id type ${columns}\n1 1 ${coordinates}`
   })
 
   // Most dumps carry no element column, so unmapped types read as atomic numbers (ASE's
-  // default) — but with one warning per file naming the guesses, unlike the silent old path
+  // default), with one warning per file naming the guesses
   // oxfmt-ignore
   it.each<[string, Record<number, ElementSymbol> | undefined, number[], ElementSymbol[], string?]>([
     [`custom mapping`, { 1: `Na`, 2: `Cl` }, [1, 2, 1], [`Na`, `Cl`, `Na`]],
@@ -1817,9 +1814,7 @@ describe(`XYZ`, () => {
   const extxyz_pbc_frame = (field: string) => xyz_frame([`Si 0 0 0`], `${pbc_comment}${field}`)
   const four_atoms = (last = `H 1 1 1`) => [`H 0 0 0`, `H 1 0 0`, `H 0 1 0`, last]
 
-  // CIF/CP2K/GROMACS-labelled species (`O1`, `Fe_hs`, `OW`) were skipped as unknown, failing
-  // the frame, and a label past 3 chars hid every frame from the walk (an error about the count
-  // line). Each now reads as its leading element and keeps the raw token as its site label.
+  // CIF/CP2K/GROMACS labels, some longer than 3 chars
   it(`reads labelled species as their leading element and keeps the labels`, async () => {
     const labels = `Fe_hs Co1 O1 OW Sn1 Cl2 C`.split(` `)
     // atom idx sits at [idx, idx, idx], O1 at z = frame step
@@ -1843,7 +1838,6 @@ describe(`XYZ`, () => {
     }
   })
 
-  // Isotope symbols were skipped as unknown, leaving D2O as a lone O
   it(`reads D and T as hydrogen`, async () => {
     const frame = xyz_frame([`O 0 0 0`, `D 1 0 0`, `T 0 1 0`])
     for (const index_above_bytes of [Infinity, 0]) {
@@ -1854,10 +1848,7 @@ describe(`XYZ`, () => {
     }
   })
 
-  // ASE writes the cell double-quoted, but single-quoted extXYZ exists and the sibling `pbc`
-  // reader already takes both. Matching only `"` dropped the cell silently, so the frame came
-  // back with no lattice at all and every fractional coordinate sat on the origin, as did ASE's
-  // braced and bracketed arrays. Comma-separated cells (ASE accepts them) were rejected.
+  // ASE writes the cell double-quoted; single quotes, braces, brackets and commas occur too
   it.each<[string, string, string?]>([
     [`double-quoted`, `Lattice="4 0 0 0 4 0 0 0 4"`],
     [`single-quoted`, `Lattice='4 0 0 0 4 0 0 0 4'`, `'`],
@@ -1878,8 +1869,7 @@ describe(`XYZ`, () => {
     for (const coord of xyz) expect(coord).toBeCloseTo(1, 12)
   })
 
-  // i-PI writes its cell into the comment and its lengths in Bohr unless tagged otherwise:
-  // read as Å, the cell was dropped and every coordinate came out 1.89x too large
+  // i-PI writes its cell into the comment and its lengths in Bohr unless tagged otherwise
   const bohr = BOHR_TO_ANGSTROM
   // oxfmt-ignore
   it.each([
@@ -1926,8 +1916,7 @@ describe(`XYZ`, () => {
     await expect(open(`${frame}\n${frame}`, `sim.xyz`)).rejects.toThrow(error)
   })
 
-  // `total_energy` (an MD total) was folded into `energy`, so an exported OUTCAR frame lost it
-  // on re-import, and a bare `t` (often a time) was read as a temperature
+  // `total_energy` is an MD total and a bare `t` often a time
   it(`keeps total_energy apart from energy and reads no temperature from t`, async () => {
     const content = [
       xyz_frame([`H 0 0 0`], `energy=-8.17 total_energy=-7.82 temp=300`),
@@ -1942,16 +1931,15 @@ describe(`XYZ`, () => {
     expect(aliased.metadata).toStrictEqual({ total_energy: -7.82, t: 0.5 })
   })
 
-  // An extXYZ stress follows ASE (eV/A^3, tensile positive): it was stored raw, in a different
-  // unit and sign from every other reader, and gave no pressure (a .traj of it did)
+  // An extXYZ stress follows ASE: eV/A^3, tensile positive
   it(`converts an extXYZ stress like ASE .traj and derives the pressure`, async () => {
     const cell = `Lattice="5 0 0 0 5 0 0 0 5" Properties=species:S:1:pos:R:3`
     const content = [
       xyz_frame([`H 0 0 0`], `${cell} stress="0.01 0 0 0 0.02 0 0 0 -0.03"`),
       xyz_frame([`H 0 0 0`], `${cell} stress="0.01 0 0 0 0.02 0 0 0 0.03" pressure=7`),
-      // Voigt order xx yy zz yz xz xy, as ASE writes a 6-component stress: it was ignored
+      // Voigt order xx yy zz yz xz xy, as ASE writes a 6-component stress
       xyz_frame([`H 0 0 0`], `${cell} stress="0.01 0.02 -0.03 0 0 0"`),
-      // ASE's braced array, read like the quoted form: it was dropped
+      // ASE's braced array
       xyz_frame([`H 0 0 0`], `${cell} stress={0.01 0 0 0 0.02 0 0 0 -0.03}`),
     ].join(`\n`)
     const [derived, stated, voigt, braced] = await frames_of(await open(content, `stress.xyz`))
@@ -2262,9 +2250,9 @@ describe(`XYZ`, () => {
     [`step=100 dt=0.5`, { step: 100 }], // 'p' of step / 't' of dt must not match pressure/temperature
     [`E = 2.0`, { step: 0, energy: 2.0 }],
     [`Temperature: 300`, { step: 0, temperature: 300 }],
-    // Fortran exponents were dropped from comment scalars though read in every atom column
+    // Fortran exponents
     [`energy=-1.5D-3 pressure=2.0d+1`, { step: 0, energy: -0.0015, pressure: 20 }],
-    // a separator comma ended the bare value, which then read as NaN and was dropped
+    // a separator comma ends the bare value
     [`energy=-1.5, temperature=300`, { step: 0, energy: -1.5, temperature: 300 }],
     // CP2K MD and geometry-optimization headers: `i` is the step, `E` in Hartree
     // oxfmt-ignore
@@ -2371,7 +2359,7 @@ describe(`XYZ`, () => {
   })
 
   // LAMMPS `dump xyz` writes atom types where symbols go (no dump_modify element) and the step
-  // as ` Atoms. Timestep: N`: the frame walk rejected every frame of it
+  // as ` Atoms. Timestep: N`
   it.each([{}, { index_above_bytes: 0 }])(`reads a LAMMPS dump xyz (%o)`, async (options) => {
     const content = [0, 100]
       .map((step) => xyz_frame([`1 0 0 0`, `2 1 0 0`, `2 0 1 0`], ` Atoms. Timestep: ${step}`))
@@ -2386,8 +2374,8 @@ describe(`XYZ`, () => {
     expect(run.warnings).toStrictEqual([expect.stringMatching(warning)])
   })
 
-  // A title after the count (`3 water`) hides a frame from the walk, and decoding the first
-  // frame alone silently dropped the rest: like parse_xyz, read it only as the whole file
+  // A title after the count (`3 water`) hides a frame from the walk, so like parse_xyz, read
+  // it only as the whole file
   it(`reads a titled count line only when its frame is the whole file`, async () => {
     const frame = (z: number) =>
       `3 water\ncomment\nO 0 0 ${z}\nH 0.76 0.59 ${z}\nH -0.76 0.59 ${z}`
@@ -2438,12 +2426,11 @@ describe(`XYZ`, () => {
     [`missing atom lines`, `4\ncomment\nH 0 0 0\nH 1 0 0`, `Dropping truncated final XYZ frame 3 (line 13): 2 of 4 atom lines`],
     [`a missing comment line`, `4`, `Dropping truncated final XYZ frame 3 (line 13): 0 of 4 atom lines`],
     [`a half-written last atom line`, xyz_frame(four_atoms(`H 1 0`)), `Dropping truncated final XYZ frame 3 (line 13): partial atom line 18 "H 1 0"`],
-    // the half-written line is one the frame scan samples (3rd atom line): it used to reject the
-    // header outright, so the torn frame vanished without a warning
+    // the half-written line is one the frame scan samples (3rd atom line)
     [`a half-written third atom line in a 3-atom frame`, `3\ncomment\nH 0 0 0\nH 1 0 0\nH 0 1`, `Dropping truncated final XYZ frame 3 (line 13): partial atom line 17 "H 0 1"`],
     [`a missing atom line after a half-written third`, `4\ncomment\nH 0 0 0\nH 1 0 0\nH 0 1`, `Dropping truncated final XYZ frame 3 (line 13): 3 of 4 atom lines`],
     [`a non-numeric coordinate on the last atom line`, xyz_frame(four_atoms(`H 1 1 1.2e`)), `Dropping truncated final XYZ frame 3 (line 13): partial atom line 18 "H 1 1 1.2e"`],
-    // cut inside a declared column after pos: kept, it silently lost every force of the frame
+    // cut inside a declared column after pos: keeping it would lose every force of the frame
     [`a last atom line cut inside its forces`, xyz_frame([`H 0 0 0 0 0 1`, `H 1 0 0 0 1 0`, `H 0 1 0 1 0 0`, `H 1 1 1 0.1`], `Properties=species:S:1:pos:R:3:forces:R:3`), `Dropping truncated final XYZ frame 3 (line 13): partial atom line 18 "H 1 1 1 0.1"`],
     // truncation wins over a corrupt header: the header of a frame cut short is never decoded
     [`missing atom lines and a corrupt Lattice`, `4\nLattice="1 0 0"\nH 0 0 0\nH 1 0 0`, `Dropping truncated final XYZ frame 3 (line 13): 2 of 4 atom lines`],
@@ -2483,8 +2470,8 @@ describe(`XYZ`, () => {
   })
 
   // Frames the walk cannot sample (`nan` coordinates after an MD blow-up, a stray title) are
-  // stepped over; they vanished silently, which mid-file also renumbered every later frame.
-  // Frames are 6 lines (count, comment, 4 atoms), so frame 2 spans lines 7-12.
+  // stepped over with a warning. Frames are 6 lines (count, comment, 4 atoms), so frame 2
+  // spans lines 7-12.
   const nan_frame = xyz_frame([`H nan nan nan`, ...four_atoms().slice(1)])
   // oxfmt-ignore
   it.each([
@@ -2511,7 +2498,7 @@ describe(`XYZ`, () => {
   // oxfmt-ignore
   it.each([
     [`a corrupt Lattice`, xyz_frame(four_atoms(), `Lattice="1 0 0 0 1 0"`), `Invalid EXTXYZ Lattice: expected 9 finite numbers, got "1 0 0 0 1 0"`],
-    // nested arrays, which ASE rejects too, were dropped without a word
+    // nested arrays, which ASE rejects too
     [`a nested Lattice`, xyz_frame(four_atoms(), `Lattice=[[4,0,0],[1,5,0],[0,0,6]]`), `Invalid EXTXYZ Lattice: expected 9 finite numbers, got "[4,0,0"`],
     [`no recognised element`, xyz_frame([`Xx 0 0 0`, `Xx 1 0 0`]), `XYZ frame 2 (line 7) has no atom with a recognised element symbol in its 2 atom lines (first species column: "Xx")`],
     [`a short atom line before the last`, xyz_frame([...four_atoms(`H 1 0`), `H 1 1 1`]), `XYZ frame 2 (line 7) line 12 has 3 columns, expected at least 4: "H 1 0"`],
@@ -2641,7 +2628,7 @@ describe(`ASE`, () => {
           0.5 - start / 3,
         ]),
       )
-      // info ndarrays arrive decoded: left as `{ __ndarray__ }` no signal or row could read them
+      // info ndarrays arrive decoded, not as `{ __ndarray__ }`
       // oxfmt-ignore
       expect(metadata).toMatchObject({ energy: -1 - frame_idx, force_max: 0.4, dipole: [0.1, 0.2, frame_idx],
         virial: [[1, 2, 3], [4, 5, 6], [7, 8, 9]], charge: -1, mask: [true, false] })
@@ -3295,7 +3282,7 @@ describe(`HDF5 slice budgets`, () => {
       `above the ${HDF5_MAX_WHOLE_DATASET_BYTES}-byte application limit`,
     )
     expect(slice).not.toHaveBeenCalled()
-    // an undecoded 2-byte [n_atoms] masses used to yield 2*n_atoms plausible byte values
+    // an undecoded 2-byte [n_atoms] masses would read as 2*n_atoms plausible bytes
     const undecoded = fake_dataset([4], () => new Uint8Array(8), 2)
     expect(() => read_numeric_hyperslab(undecoded, `/masses`, [[]])).toThrow(
       `HDF5 dataset /masses hyperslab returned 8 values, expected 4`,
@@ -3306,15 +3293,15 @@ describe(`HDF5 slice budgets`, () => {
     ).toThrow(`TorchSim HDF5 dataset /steps/positions has shape [3], expected [2]`)
   })
 
-  // A whole-dataset read has no frame axis to slice along, so it gets its own, much larger
-  // budget: the 8 MiB hyperslab cap was sized for one frame and rejected ordinary AIMD runs
+  // A whole-dataset read has no frame axis to slice along, so it gets a budget of its own,
+  // much larger than the per-frame hyperslab cap of 8 MiB
   it.each([
     [[2000, 200, 3], true], // 9.6 MB — a 200-atom, 2000-step vaspout.h5
     [[200_000, 2000, 3], false], // 9.6 GB — no browser tab survives this
   ])(`bounds a whole-dataset read of shape %j at 128 MiB (allowed: %s)`, (shape, allowed) => {
     const to_array = vi.fn(() => [])
     const dataset = { shape, to_array, slice: vi.fn() } as unknown as H5Dataset
-    const h5_file = { get: () => dataset } as unknown as H5File
+    const h5_file = stub<H5File>({ get: () => dataset })
     const read = () => read_dataset(h5_file, `/ion_dynamics/position_ions`, `vaspout.h5`)
     if (allowed) expect(read()).toStrictEqual([])
     else {
@@ -3551,10 +3538,9 @@ describe(`HDF5`, () => {
     expect(collected.positions).toStrictEqual(Float64Array.from(positions))
   })
 
-  // The reads run synchronously (8 MB slices), each reporting, instead of one 0% for the whole
-  // stream (2.6 s for 192 MB of positions). Reference MD reads every frame once whatever the
-  // stride, and serves velocities from that read: a strided budget estimate as the total stopped
-  // its progress near 70%.
+  // The reads run synchronously (8 MB slices), each reporting. Reference MD reads every frame
+  // once whatever the stride, and serves velocities from that read, so a strided budget
+  // estimate is not the total.
   it.each([
     [
       `TorchSim positions`,
@@ -3738,8 +3724,8 @@ describe(`HDF5`, () => {
     expect(reference_velocity).toMatchObject({ values: Float64Array.from([1, 0, 0, 0, 2, 0]) })
   })
 
-  // TorchSim writes stress as [n_frames, 1, 3, 3]. With 3 atoms it passed for a vector per
-  // atom: the read failed the open, and [n_frames, 3, 3] put stress rows on the atoms
+  // TorchSim writes stress as [n_frames, 1, 3, 3]. With 3 atoms [n_frames, 3, 3] looks like a
+  // vector per atom
   it.each([[[2, 1, 3, 3]], [[2, 3, 3]]])(
     `keeps %j stress of a 3-atom TorchSim run off its atoms`,
     async (stress_shape) => {

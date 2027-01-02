@@ -18,6 +18,7 @@ import { set_download_handler } from 'svelte-widgets/browser'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test'
 import { type_into, doc_query, mock_canvas_context } from '../setup.ts'
 import { simple_structure } from '../test-fixtures.ts'
+import { stub } from '../stub.ts'
 
 const mount_pane = (props: ComponentProps<typeof StructureExportPane>) =>
   mount(StructureExportPane, {
@@ -109,7 +110,6 @@ describe(`StructureExportPane`, () => {
     const launch_flight = [...doc_query(`.export-pane`).querySelectorAll(`button`)].find(
       (button) => button.textContent?.includes(`Plan camera flight`),
     )
-    expect(launch_flight).toBeDefined()
     launch_flight?.click()
     await tick()
     expect(document.querySelector(`.export-pane.viewer-pane-open`)).toBeNull()
@@ -225,10 +225,7 @@ describe(`StructureExportPane`, () => {
       vi.fn(),
     )
     camera_flight_registry.set(canvas, controller)
-    renderer_registry.set(canvas, {
-      init: async () => {},
-      render: vi.fn(),
-    } as unknown as WebGPURenderer)
+    renderer_registry.set(canvas, stub<WebGPURenderer>({ init: vi.fn(), render: vi.fn() }))
     scene_registry.set(canvas, { scene: mock_scene, camera })
     return { canvas, controller }
   }
@@ -296,7 +293,7 @@ describe(`StructureExportPane`, () => {
   })
 
   // a trajectory's frames replace the structure under one series key: only a new series
-  // rebuilds the flight session (per frame, that leaked every frame its batch had shown)
+  // rebuilds the flight session
   test.each([
     [`discards the flight origin on structure replacement`, undefined, true],
     [`keeps the flight across the frames of one series`, `run`, false],

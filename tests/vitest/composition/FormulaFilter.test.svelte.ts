@@ -325,7 +325,6 @@ describe(`FormulaFilter`, () => {
       })
       open_examples()
       const example_btn = example_tags().find((btn) => btn.textContent === `Co,Ni`)
-      expect(example_btn).toBeDefined()
       example_btn?.click()
       flushSync()
       expect(on_change).toHaveBeenLastCalledWith(`Co,Ni`, `elements`)
@@ -394,7 +393,7 @@ describe(`FormulaFilter`, () => {
       state.history_key = other_key
       flushSync()
       expect(history_texts()).toStrictEqual([`Na,Cl`])
-      // the old key is untouched: its entries were never rewritten under the new one
+      // the old key's entries are untouched
       expect(get_stored()).toStrictEqual([`Fe,O`, `Li,Na`, `O,Si`])
     })
 
@@ -467,7 +466,7 @@ describe(`FormulaFilter`, () => {
       // Remove middle item — list shrinks from 3→2, focused_history_idx should clamp
       remove_btns()[1].dispatchEvent(mouse(`mousedown`))
       flushSync()
-      // Enter selects the item the focus clamped onto (the new last one), not crash
+      // Enter selects the item the focus clamped onto (the new last one)
       press(`Enter`)
       flushSync()
       expect(on_change).toHaveBeenLastCalledWith(`Si,O`, `elements`)
@@ -679,7 +678,7 @@ describe(`FormulaFilter`, () => {
       [`unicode subscripts normalize`, {}, `Fe₂O₃`, `Fe2O3`],
       // deleting the hydrate dot in normalization would glue digits: CuSO45H2O
       [`hydrate dot survives normalization`, {}, `CuSO4·5H2O`, `CuH10O9S`],
-      // an SI amount format would canonicalize to C1kH2k, which no longer parses
+      // an SI amount format would canonicalize to C1kH2k, which doesn't parse
       [`large counts stay plain digits`, {}, `H2000C1000`, `C1000H2000`],
       [`wildcard amounts are merged and formatted`, {}, `*2Li0.1Li0.2*`, `Li0.3*2*`],
       [

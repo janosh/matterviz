@@ -158,8 +158,8 @@ describe(`trajectory_frame_to_extxyz_str`, () => {
       { force: [0.1, 0.2, 0.3], velocity: [1e-7, 2, 3], charge: 0.25 },
       { force: [-0.1, -0.2, -0.3], velocity: [4, 5, 6], charge: -0.5 },
     ])
-    // An old fixed allow-list of 7 comment keys dropped every other scalar on reopen. For
-    // coords_unwrapped that is corruption: MSD/VACF then re-applies the minimum image.
+    // Every comment scalar survives a reopen: without coords_unwrapped, MSD/VACF would
+    // re-apply the minimum image.
     expect(parse_exported_frames(text)[0].metadata).toMatchObject({
       energy: -1,
       n_scf_steps: 7,
@@ -635,7 +635,8 @@ describe(`TrajectoryExportPane property export`, () => {
     })
     await click(`Download SVG`)
     // happy-dom has no layout, so the capture itself fails after the step under test
-    await vi.waitFor(() => expect(error_spy).toHaveBeenCalled())
+    const cause = expect.objectContaining({ message: expect.stringContaining(`zero size`) })
+    await vi.waitFor(() => expect(error_spy).toHaveBeenCalledWith(`Export run failed:`, cause))
     expect(prepare_display_frame).not.toHaveBeenCalled()
     await unmount(pane)
   })

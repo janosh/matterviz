@@ -163,6 +163,7 @@ class WidgetGrid(ipw.GridBox):
     ) -> str:
         """Export interactive panels with one shared bundle, as in widget.to_html()."""
         from matterviz.widgets._headless import build_interactive_html
+        from matterviz.widgets.base import html_loader
 
         body, widgets = self._markup()
         if esm_url is None and len({widget._esm for widget in widgets}) > 1:
@@ -173,7 +174,7 @@ class WidgetGrid(ipw.GridBox):
         return build_interactive_html(
             [widget._frontend_state() for widget in widgets],
             filename=filename,
-            loader=widgets[0]._html_loader(inline=inline, esm_url=esm_url),
+            loader=html_loader(widgets, inline=inline, esm_url=esm_url),
             body=body,
         )
 

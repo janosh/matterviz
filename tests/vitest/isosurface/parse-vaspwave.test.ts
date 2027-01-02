@@ -66,7 +66,7 @@ describe(`vaspwave.h5 charge density parsing`, () => {
     await expect(parse_fixture(fixture)).rejects.toThrow(expected_error)
   })
 
-  // noncollinear runs store charge + m_x, m_y, m_z (py4vasp's 4-component density), which threw
+  // noncollinear runs store charge + m_x, m_y, m_z (py4vasp's 4-component density)
   it.each([
     [1, [`charge density`]],
     [
@@ -98,8 +98,7 @@ describe(`vaspwave.h5 charge density parsing`, () => {
     }
   })
 
-  // a zero volume skipped the division (raw rho * V_cell), torn/extra/mismatched ion blocks
-  // kept or dropped ions silently; a leading step axis ([1, n, 3], like the lattice's) loads
+  // malformed blocks throw; a leading step axis ([1, n, 3], like the lattice's) loads
   const cell = [4, 0, 0, 0, 5, 0, 0, 0, 6]
   const flat_cell = [1, 0, 0, 1, 0, 0, 0, 0, 1]
   it.each([

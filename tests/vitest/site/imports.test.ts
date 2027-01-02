@@ -24,13 +24,12 @@ test.each([
   })
 })
 
-// Regression: a prior `typeof content === 'string'` filter dropped every crystal
-// in prod (namespace objects aren't strings), leaving only molecules in the picker
+// In prod crystals are namespace objects, not strings like the molecules
 test(`structure_files includes crystals`, () => {
   const by_name = new Map(structure_files.map((file) => [file.name, file]))
   expect(by_name.get(`Li4Fe3Mn1(PO4)4.cif`)?.category).toBe(`crystal`)
   expect(by_name.get(`Cu-FCC.json`)?.category).toBe(`crystal`)
-  expect(parse_structure_fixture(`Cu-FCC.json`).sites.length).toBeGreaterThan(0)
+  expect(parse_structure_fixture(`Cu-FCC.json`).sites).toHaveLength(1)
   expect(() => parse_structure_fixture(`missing.cif`)).toThrow(`Unknown structure fixture`)
   expect(by_name.get(`mp-19017.json.gz`)).toMatchObject({ type: `JSON`, category: `crystal` })
   expect(by_name.get(`AgI-fq978185p-phono3py.yaml.gz`)).toMatchObject({

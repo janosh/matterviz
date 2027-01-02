@@ -121,7 +121,7 @@ it(`MsdPlot reports the element curve under a legend entry`, async () => {
 })
 
 // The pane hands the collected stream itself to the worker client: a deep $state proxy of its
-// frame steps and cells made every payload snapshot 10x slower
+// frame steps and cells makes every payload snapshot 10x slower
 it(`TrajectoryMsdPane computes on the collected stream, not a proxy of it`, async () => {
   const async_module = await import(`#lib/msd/async-compute.svelte.ts`)
   const compute = vi.spyOn(async_module, `compute_msd_async`)

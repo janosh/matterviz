@@ -70,7 +70,11 @@
   style={`${css_vars} ${rest.style ?? ``}`}
   {@attach keys}
   {@attach key_walk.attach}
-  {@attach wheel_gate}>
+  {@attach wheel_gate}
+  {@attach (shell: HTMLElement) => {
+    // the observer first reports after a frame, which would draw with an unfitted camera
+    ;({ clientWidth: width, clientHeight: height } = shell)
+  }}>
   <LiveMessage message={key_walk.message} />
   {@render children?.()}
 </div>

@@ -100,8 +100,8 @@ test.describe(`Isosurface page`, () => {
   }) => {
     const pane = await open_settings_pane(page)
     await test.step(`search trigger clears the first header`, async () => {
-      // The collapsed search magnifier is pinned to the pane's top-right corner and used to
-      // cover the Volumetric data header's `isosurface` subtitle
+      // The collapsed search magnifier is pinned to the pane's top-right corner, near the
+      // Volumetric data header's `isosurface` subtitle
       const trigger = await require_bbox(pane.getByRole(`button`, { name: `Search settings` }))
       const header = await require_bbox(
         pane.locator(`details.settings-group > summary`).first(),
@@ -357,8 +357,7 @@ test(
   },
 )
 
-// Isosurfaces rebuild a frame (or a worker round trip) after their settings change. A PNG
-// export started right after an isovalue edit used to encode the previous surfaces.
+// Isosurfaces rebuild a frame (or a worker round trip) after their settings change.
 test(`PNG export waits for the surface of a just-changed isovalue @source`, async ({
   page,
 }) => {

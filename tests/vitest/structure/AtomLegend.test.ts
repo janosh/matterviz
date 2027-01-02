@@ -22,19 +22,13 @@ import { simple_structure } from '../test-fixtures.ts'
 
 let mounted_components: ReturnType<typeof mount>[] = []
 
-type WithoutColorScale<Config> = Config extends AtomColorConfig
-  ? Omit<Config, `color_scale`>
-  : never
-type AtomLegendTestProps = Omit<ComponentProps<typeof AtomLegend>, `atom_color_config`> & {
-  atom_color_config?: WithoutColorScale<AtomColorConfig>
-}
-
-const mount_legend = (props: AtomLegendTestProps): ReturnType<typeof mount> => {
-  const component_props = props as ComponentProps<typeof AtomLegend>
-  if (props.atom_color_config) {
+const mount_legend = (
+  component_props: ComponentProps<typeof AtomLegend>,
+): ReturnType<typeof mount> => {
+  if (component_props.atom_color_config) {
     component_props.atom_color_config = {
       color_scale: DEFAULT_ATOM_COLOR_CONFIG.color_scale,
-      ...props.atom_color_config,
+      ...component_props.atom_color_config,
     }
   }
   const mounted = mount(AtomLegend, { target: document.body, props: component_props })

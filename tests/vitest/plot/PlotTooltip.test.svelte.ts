@@ -259,8 +259,8 @@ describe(`PlotTooltip`, () => {
   })
 
   // Tooltip props change on every mousemove: the measure + color observers must be created
-  // once per host element (was 2 MutationObservers/move), and moving must not re-read
-  // computed styles (its own style:left/top writes used to trigger a re-resolve each move)
+  // once per host element, and moving must not re-read computed styles (which its own
+  // style:left/top writes would trigger)
   test.each([`#000000`, `var(--series-color)`])(
     `%s: mousemoves rebuild no observers and read no computed styles`,
     async (bg_color) => {
@@ -458,17 +458,17 @@ describe(`PlotTooltip`, () => {
     expect(mount_tooltip({ ...props, avoid_cursor: flag }).style.left).toBe(left)
   })
 
-  // The bug `avoid_cursor` exists for: a tooltip too wide to sit beside its anchor
-  // clamps to nearly the same box from either side, and that box runs under the
-  // pointer that summoned it. Widening cannot help — only the glyph's own rect can
-  // push the choice to the one direction that clears it.
-  // 405 puts the 24px-tall glyph on the tooltip's first line; 351 ends it (+44 high)
-  // exactly at the hotspot, the only one of the four candidates that clears it.
+  // The case `avoid_cursor` exists for: a tooltip too wide to sit beside its anchor clamps to
+  // nearly the same box from either side, and that box runs under the pointer that summoned
+  // it. Widening cannot help — only the glyph's own rect can push the choice to the one
+  // direction that clears it. 405 puts the 24px-tall glyph on the tooltip's first line; 351
+  // ends it (+44 high) exactly at the hotspot, the only one of the four candidates that clears
+  // it.
   test.each([
     [false, `405px`],
     [true, `351px`],
   ])(`avoid_cursor=%s places a clamped wide tooltip at top %s`, (avoid_cursor, top) => {
-    // The usage sunburst that reported this: a long breadcrumb in a ~1135px pane
+    // a sunburst's long breadcrumb in a ~1135px pane
     const constrain_to = { width: 1135, height: 700 }
     const fallback_size = { width: 1030, height: 44 }
     const props = { x: 900, y: 400, avoid_cursor, offset: { x: 20, y: 5 }, constrain_to }

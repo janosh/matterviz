@@ -407,7 +407,7 @@ describe(`package.json exports`, () => {
   test(`embedded theme side effects stay isolated from the normal theme barrel`, () => {
     const source = readFileSync(join(lib_dir, `theme/index.ts`), `utf8`)
     expect(source).not.toContain(`./embedded`)
-    // the exact list: the old themes.mjs side effect must not creep back in
+    // the exact list, so no other side effect creeps in
     expect(pkg.sideEffects).toStrictEqual([
       `**/*.css`,
       `**/file-viewer/main.*`,

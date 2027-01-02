@@ -309,8 +309,8 @@ describe(`place_outside_decorations`, () => {
     expect(layout.pad).toStrictEqual(base_pad)
   })
 
-  // every point counts: a legend must not land on 3 points just because 6000 more sit elsewhere
-  // (a 500-point sample used to drop them, so the top-left looked free and the plot crowded)
+  // every point counts: a legend must not land on 3 points just because 6000 more sit
+  // elsewhere (a 500-point sample would miss them)
   test(`a few points in one corner keep the legend in another free corner`, () => {
     const band = Array.from({ length: 6000 }, (_, idx) => ({
       x: (idx % 600) / 600,
@@ -400,7 +400,7 @@ describe(`bar_obstacles`, () => {
       expect(rect[key as keyof typeof rect]).toBeCloseTo(value as number, 12)
   })
 
-  // the old line model left gaps a legend fit into; a filled bar leaves none
+  // a filled bar leaves no gap inside
   test(`a legend cannot sit inside one wide bar`, () => {
     const layout = place({
       legend: { footprint: { width: 60, height: 30 } },
@@ -466,7 +466,7 @@ describe(`build_obstacles_norm`, () => {
     const other = { points: [{ x: 0.5, y: 0.5 }, { x: 0.6, y: 0.1 }], draws_line: true }
     const first = build_obstacles_norm([other, mark], 300, 200)
     const first_reads = counter.reads
-    expect(first_reads).toBeGreaterThan(0)
+    expect(first_reads).toBe(raw.length)
     expect(build_obstacles_norm([other, mark], 300, 200)).toStrictEqual(first)
     expect(build_obstacles_norm([mark], 300, 200)).toStrictEqual(
       build_obstacles_norm([{ points: raw, draws_line: true }], 300, 200),

@@ -166,7 +166,7 @@ describe(`collect_vacf_input`, () => {
         ...stream,
         vectors: { [VELOCITY_SITE_PROPERTY]: velocity },
       }),
-    } as unknown as TrajectoryRun
+    } as TrajectoryRun
     await expect(collect_vacf_input(run)).rejects.toThrow(error)
   })
 

@@ -71,9 +71,8 @@ describe(`StructureTypePlot`, () => {
     expect(root.querySelector(`.current-frame-guide, .frame-seek-area`)).toBeNull()
   })
 
-  // In either layout every series is one populated CNA type (the previous per-result series
-  // cycled the type palette by result index, so "frame 1" was painted in the FCC colour), and
-  // the shared x_axis/y_axis props override the layout's own axis label/range defaults
+  // In either layout every series is one populated CNA type, and the shared x_axis/y_axis
+  // props override the layout's own axis label/range defaults
   test.each([`by_structure`, `over_frames`] as const)(
     `%s layout draws one series per populated type and applies x_axis/y_axis overrides`,
     async (layout) => {
@@ -309,6 +308,10 @@ describe(`StructureTypePlot`, () => {
     const added = make_bcc([1, 1, 1])
     props.structures = [...props.structures, { label: `added`, structure: added }]
     await vi.waitFor(() => expect(compute_spy).toHaveBeenCalledTimes(3))
-    expect(compute_spy).toHaveBeenLastCalledWith(added, { skip_csp: false }, expect.anything())
+    expect(compute_spy).toHaveBeenLastCalledWith(
+      added,
+      { skip_csp: false },
+      { signal: expect.any(AbortSignal) },
+    )
   })
 })

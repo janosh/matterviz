@@ -1068,8 +1068,9 @@ function slice_surface_with_plane(
   const [unit_u, unit_v] = in_plane_basis
   const used = new Set<Crossing[]>()
   // Walk from an edge across adjacent triangles until the contour closes or reaches a boundary
-  const trace_from = (edge: number): Crossing[] => {
+  const trace_from = (start_edge: number): Crossing[] => {
     const traced: Crossing[] = []
+    let edge = start_edge
     for (;;) {
       const segment = segments_at.get(edge)?.find((other) => !used.has(other))
       if (!segment) return traced

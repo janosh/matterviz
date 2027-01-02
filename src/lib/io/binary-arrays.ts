@@ -139,11 +139,14 @@ export const matrix_at = (values: ArrayLike<number>, offset: number): Matrix3x3 
 
 // A plot series whose numeric columns (x, y, color_values, size_values, ...) travel as binary
 // arrays: envelope kind `plot-series`, every array 1D and of one length, the remaining JSON
-// fields (label, markers, styles, ...) spread back onto the series. Arrays named
+// fields (label, markers, styles, ..., `series_kind` as the `kind` of a box or violin) spread
+// back onto the series. Arrays named
 // `metadata.<key>` become per-point `metadata` objects, non-finite values as null (as JSON
 // metadata would carry them), so large curves keep their hover data without per-point JSON
 export function series_from_binary(value: unknown): Record<string, unknown> {
-  const { arrays, fields } = decode_binary_envelope(value, `plot-series`)
+  const { arrays, fields: sent } = decode_binary_envelope(value, `plot-series`)
+  const { series_kind, ...rest } = sent
+  const fields = series_kind === undefined ? rest : { ...rest, kind: series_kind }
   const columns = Object.entries(arrays).map(([name, { values, shape }]) => {
     if (shape.length !== 1) {
       throw new TypeError(

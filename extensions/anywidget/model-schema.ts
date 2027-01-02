@@ -4,11 +4,13 @@
 import { createFileSystemLayer } from 'tsrs/fs'
 import {
   API,
+  ElementFlags,
   flattenDiagnosticMessage,
   IndexKind,
   ModuleKind,
   ModuleResolutionKind,
   ScriptTarget,
+  SymbolFlags,
   TypeFlags,
   type Checker,
   type Type,
@@ -67,14 +69,19 @@ const object_kind = (checker: Checker, type: Type): ModelKind | undefined => {
   return is_function ? undefined : `object`
 }
 
+// The types and the members of the unions among them, each once
+const union_members = (types: readonly Type[]): Type[] => [
+  ...new Set(types.flatMap((type) => (type.isUnionType() ? type.getTypes() : [type]))),
+]
+
 // What a prop's TS type says Python should convert to it: objects of any structure library or
 // phase entries. A structure has `sites`, a crystal (periodic) also a `lattice`, and next to
 // other object forms (a list, a record of labels) the prop takes several. Read off the shape:
 // the checker names no alias of a union or intersection
 const input_format = (checker: Checker, types: readonly Type[]): InputFormat | undefined => {
-  const members = types
-    .flatMap((type) => (type.isUnionType() ? type.getTypes() : [type]))
-    .filter(({ flags }) => flags & (TypeFlags.Object | TypeFlags.Intersection))
+  const members = union_members(types).filter(
+    ({ flags }) => flags & (TypeFlags.Object | TypeFlags.Intersection),
+  )
   const elements = members.map(
     (type) => checker.getIndexInfoOfType(type, IndexKind.Number)?.valueType,
   )
@@ -100,49 +107,153 @@ const schema_of = (
   }
   const kind_list = kind_order.filter((kind) => kinds.has(kind))
   if (open_string || !literals.size) return { type: kind_list }
-  const enum_keys = same_enum_keys(checker, types, literals)
-  return { type: kind_list, enum: [...literals].toSorted(), ...(enum_keys && { enum_keys }) }
+  return { type: kind_list, enum: [...literals].toSorted() }
 }
 
-// Kinds of the object members' properties that take exactly the strings `literals`, or a list,
-// wherever they occur: `scheme` of D3InterpolateName | { scheme?: D3InterpolateName | string[] }
-const same_enum_keys = (
-  checker: Checker,
-  types: readonly Type[],
-  literals: ReadonlySet<string>,
-): ModelKeySchema[`enum_keys`] => {
-  const same = new Map<string, ReadonlySet<ModelKind> | null>()
-  const members = types
-    .flatMap((type) => (type.isUnionType() ? type.getTypes() : [type]))
-    .filter(
-      (member) =>
-        member.flags & (TypeFlags.Object | TypeFlags.Intersection) &&
-        object_kind(checker, member) === `object`,
-    )
-  for (const member of members) {
-    for (const symbol of checker.getPropertiesOfType(member)) {
-      const acc: Kinds = { kinds: new Set(), literals: new Set(), open_string: false }
-      try {
-        type_kinds(checker, checker.getTypeOfSymbol(symbol), acc)
-      } catch {
-        acc.open_string = true // a symbol-typed or similar property: no enum
+// What an option may hold, for the Python wrappers to reject what a component would ignore:
+// `kinds` of JSON values, `type` names an object's entry in OptionTypes, `values` are the words
+// a string may be, `lengths` those of a list, `items` is the rule of a list's items or a
+// record's values. {} is anything
+export type OptionRule = {
+  kinds?: readonly ModelKind[]
+  type?: string
+  values?: readonly string[]
+  lengths?: readonly number[]
+  items?: OptionRule
+}
+// An object's keys with their rules and, unless it may be empty, the keys it can't do without:
+// one list per member of a union (a fill region needs `lower` and `upper`, or `polygon`)
+export type OptionType = {
+  keys: Record<string, OptionRule>
+  required?: readonly (readonly string[])[]
+}
+// By name: the path an object type was first found at
+export type OptionTypes = Record<string, OptionType>
+
+// Whether a type holds more than functions, null and undefined
+const takes_json = (type: Type): boolean =>
+  union_members([type]).some(
+    (member) =>
+      !(member.flags & (TypeFlags.Undefined | TypeFlags.Null | TypeFlags.Never)) &&
+      !member.getCallSignatures().length,
+  )
+const is_string = (type: Type): boolean =>
+  (type.flags & TypeFlags.StringLike) !== 0 ||
+  (type.isIntersectionType() && type.getTypes().some(is_string)) // `string & {}`
+// JSON can't hold an object with required methods (a DOM node, Date or Map)
+const has_methods = (checker: Checker, type: Type): boolean =>
+  checker
+    .getPropertiesOfType(type)
+    .some((symbol) => checker.getTypeOfSymbol(symbol).getCallSignatures().length)
+// of a tuple without optional or rest elements
+const fixed_length = (type: Type): number | undefined => {
+  if (!type.isTupleType()) return undefined
+  const { elementFlags, fixedLength } = type.getTarget()
+  return elementFlags.every((flag) => flag === ElementFlags.Required) ? fixedLength : undefined
+}
+
+// A reader of option rules adding the object types it meets to `option_types`
+const option_rules = (checker: Checker, option_types: OptionTypes) => {
+  const names = new Map<string, string>() // by the ids of an object's union members
+  // of a list or record: other indexed keys are the `data-*` and symbols of HTML attributes
+  const item_of = (type: Type): Type | undefined =>
+    [IndexKind.Number, IndexKind.String]
+      .map((index) => checker.getIndexInfoOfType(type, index)?.valueType)
+      .find(Boolean)
+  // around: the lists and records holding these types
+  const rule_of = (types: readonly Type[], path: string, around: Type[] = []): OptionRule => {
+    const [objects, holders, lists, words]: [Type[], Type[], Type[], string[]] = [
+      [],
+      [],
+      [],
+      [],
+    ]
+    const kinds = new Set<ModelKind>()
+    let [any_string, has_record] = [false, false]
+    for (const type of union_members(types)) {
+      if (type.flags & (TypeFlags.Any | TypeFlags.Unknown | TypeFlags.TypeParameter)) return {}
+      if (type.isStringLiteralType()) words.push(type.value)
+      else if (is_string(type)) any_string = true
+      else if (type.flags & TypeFlags.NumberLike) kinds.add(`number`)
+      else if (type.flags & TypeFlags.BooleanLike) kinds.add(`boolean`)
+      else if (type.flags & TypeFlags.NonPrimitive) kinds.add(`object`)
+      else if (type.flags & (TypeFlags.Object | TypeFlags.Intersection)) {
+        const kind = type.getCallSignatures().length ? undefined : object_kind(checker, type)
+        if (!kind) continue
+        if (kind === `array`) lists.push(type)
+        const is_holder = item_of(type) !== undefined
+        if (!is_holder && kind === `object` && has_methods(checker, type)) continue
+        kinds.add(kind)
+        ;(is_holder ? holders : objects).push(type)
+        has_record ||= kind === `object` && is_holder
       }
-      const is_same =
-        !acc.open_string &&
-        [...acc.kinds].every((kind) => kind === `string` || kind === `array`) &&
-        acc.literals.size === literals.size &&
-        [...acc.literals].every((value) => literals.has(value))
-      const earlier = same.get(symbol.name)
-      same.set(
-        symbol.name,
-        is_same && earlier !== null ? new Set([...acc.kinds, ...(earlier ?? [])]) : null,
-      )
+    }
+    if (words.length || any_string) kinds.add(`string`)
+    // a dict may be either, so neither's rule holds
+    if (has_record && objects.length) return {}
+    const inner = holders.filter((type) => !around.includes(type))
+    const lengths = [...new Set(lists.map(fixed_length))].filter(
+      (length) => length !== undefined,
+    )
+    const item_types = inner.flatMap((holder) => item_of(holder) ?? [])
+    const items = item_types.length
+      ? rule_of(item_types, `${path}[]`, [...around, ...inner])
+      : {}
+    // plain numbers are data, which may be long and is checked where it is converted
+    const has_data = lists.length && !lengths.length && items.kinds?.join(`,`) === `number`
+    const type = object_name(objects, path)
+    return {
+      ...(kinds.size && { kinds: kind_order.filter((kind) => kinds.has(kind)) }),
+      ...(type && { type }),
+      ...(words.length && !any_string && { values: words.toSorted() }),
+      ...(lengths.length && lists.every(fixed_length) && { lengths }),
+      ...(Object.keys(items).length && !has_data && { items }),
     }
   }
-  const entries = [...same].flatMap(([name, kinds]) =>
-    kinds ? [[name, kind_order.filter((kind) => kinds.has(kind))] as const] : [],
-  )
-  return entries.length ? Object.fromEntries(entries) : undefined
+  const is_required = (object: Type, key: string): boolean => {
+    const symbol = checker.getPropertyOfType(object, key)
+    if (!symbol || symbol.flags & SymbolFlags.Optional) return false
+    const type = checker.getTypeOfSymbol(symbol)
+    const { Undefined, Any, Unknown } = TypeFlags
+    return (
+      takes_json(type) &&
+      !union_members([type]).some(({ flags }) => flags & (Undefined | Any | Unknown))
+    )
+  }
+  // undefined for objects without keys JSON can hold
+  const object_name = (objects: readonly Type[], path: string): string | undefined => {
+    const fields = new Map<string, Type[]>()
+    for (const object of objects) {
+      for (const symbol of checker.getPropertiesOfType(object)) {
+        const [key, type] = [symbol.name, checker.getTypeOfSymbol(symbol)]
+        if (/^(?:aria-|bind:)/.test(key) || !takes_json(type)) continue
+        fields.set(key, [...(fields.get(key) ?? []), type])
+      }
+    }
+    if (!fields.size) return undefined
+    const id = JSON.stringify(objects.map((type) => String(type.id)).toSorted())
+    const known = names.get(id)
+    if (known) return known
+    names.set(id, path) // before its fields, which may hold the type again
+    const sorted_keys = [...fields.keys()].toSorted()
+    const needs = objects.map((object) =>
+      sorted_keys.filter((key) => is_required(object, key)),
+    )
+    // without repeats and lists holding all of another
+    const required = needs.filter(
+      (own, idx) =>
+        !needs.some(
+          (other, other_idx) =>
+            other.every((key) => own.includes(key)) &&
+            (other.length < own.length || other_idx < idx),
+        ),
+    )
+    const keys: Record<string, OptionRule> = {}
+    option_types[path] = { keys, ...(required[0].length && { required }) }
+    for (const key of sorted_keys) keys[key] = rule_of(fields.get(key) ?? [], `${path}.${key}`)
+    return path
+  }
+  return rule_of
 }
 
 // What a value must be to suit every target: kinds and enum intersected
@@ -158,16 +269,7 @@ const intersect = (schemas: ModelKeySchema[], where: string): ModelKeySchema => 
   if (!type.length || values?.length === 0) {
     throw new Error(`${where} has no JSON kind all its targets accept`)
   }
-  if (!values || !type.includes(`string`)) return { type }
-  // the keys every target's object form checks against its enum
-  const shared = Object.entries(first.enum_keys ?? {}).flatMap(([key, kinds]) => {
-    const both = kinds.filter((kind) =>
-      rest.every(({ enum_keys }) => enum_keys?.[key]?.includes(kind)),
-    )
-    return both.length ? [[key, both] as const] : []
-  })
-  const has_shared = type.includes(`object`) && shared.length > 0
-  return { type, enum: values, ...(has_shared && { enum_keys: Object.fromEntries(shared) }) }
+  return values && type.includes(`string`) ? { type, enum: values } : { type }
 }
 
 // Model keys holding an index or a count, with their least valid value (max_* = 0 shows all).
@@ -213,7 +315,11 @@ const with_integer = (key: string, schema: ModelKeySchema, where: string): Model
 // A model key in build/widget-model-schema.json. output marks a trait only the frontend writes
 // (a computed result, the hovered point): read-only in a wrapper. format names the Python
 // conversion of the key's values (_FORMAT_TRAITS in extensions/python's _generate.py)
-export type WidgetKeySchema = ModelKeySchema & { output?: true; format?: InputFormat }
+export type WidgetKeySchema = ModelKeySchema & {
+  output?: true
+  format?: InputFormat
+  options?: Omit<OptionRule, `values`>
+}
 type InputFormat = `structure` | `structures` | `crystal` | `crystals` | `phase_entries`
 
 // A widget in build/widget-model-schema.json: its docstring if it has one, its data keys in
@@ -245,7 +351,7 @@ export function widget_model_schema(
       }
     >
   >,
-): Record<string, WidgetModelSchema> {
+): { schema: Record<string, WidgetModelSchema>; option_types: OptionTypes } {
   const virtual_file = `${types_dir}/__widget_model_schema.ts`
   const props_aliases = Object.entries(components).map(
     ([widget_type, path]) =>
@@ -315,6 +421,8 @@ export type ${widget_type} = ComponentProps<typeof C_${widget_type}>`,
 
   // every problem at once, so one build lists all stale specs
   const errors: string[] = []
+  const option_types: OptionTypes = {}
+  const rule_of = option_rules(checker, option_types)
   const schema = Object.fromEntries(
     Object.entries(model_keys).map(([widget_type, keys]) => {
       const { doc, data_keys, defaults, outputs } = meta[widget_type]
@@ -344,8 +452,15 @@ export type ${widget_type} = ComponentProps<typeof C_${widget_type}>`,
               `type` in target
                 ? undefined
                 : input_format(checker, types_at(widget_type, target))
+            const target_types = key_targets.flatMap((path) =>
+              `type` in path ? [] : types_at(widget_type, path),
+            )
+            // converted input has its own checks
+            const { kinds, ...rule } = format ? {} : rule_of(target_types, where)
+            delete rule.values // the schema has its words
             const widget_key_schema: WidgetKeySchema = {
               ...key_schema,
+              ...(Object.keys(rule).length && { options: { kinds, ...rule } }),
               ...(format && { format }),
               ...(Object.hasOwn(defaults, key) && { default: defaults[key] }),
               ...(outputs.includes(key) && { output: true }),
@@ -361,5 +476,5 @@ export type ${widget_type} = ComponentProps<typeof C_${widget_type}>`,
     }),
   )
   if (errors.length) throw new Error(`widget-model-schema:\n  ${errors.join(`\n  `)}`)
-  return schema
+  return { schema, option_types }
 }

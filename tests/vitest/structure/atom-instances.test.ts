@@ -106,7 +106,7 @@ test.each([1, 2, 3] as const)(
     group.set_cutaway(cutaway)
     expect(raycaster.intersectObject(atom)).toStrictEqual([])
     group.set_cutaway(undefined)
-    expect(raycaster.intersectObject(atom).length).toBeGreaterThan(0)
+    expect(raycaster.intersectObject(atom)).toHaveLength(1)
     const bond: BondPair = {
       pos_1: [-0.2, 0, 0.53],
       pos_2: [0.2, 0, 0.53],
@@ -129,13 +129,13 @@ test.each([1, 2, 3] as const)(
     // cylinder, including triple-bond offsets, lies beyond the clipping plane.
     group.set_cutaway(cutaway)
     group.updateMatrixWorld(true)
-    expect(raycaster.intersectObject(target).length).toBeGreaterThan(0)
+    expect(raycaster.intersectObject(target)).toHaveLength(1)
     enable_cutaway_picking(target, (ray, hits) => raycast_bond(target, bond, 0.01, ray, hits))
     expect(raycaster.intersectObject(target)).toStrictEqual([])
     group.set_cutaway(undefined)
-    expect(raycaster.intersectObject(target).length).toBeGreaterThan(0)
+    expect(raycaster.intersectObject(target)).toHaveLength(1) // the enlarged target itself
     group.set_cutaway({ ...cutaway, position: 0.6 })
-    expect(raycaster.intersectObject(target).length).toBeGreaterThan(0)
+    expect(raycaster.intersectObject(target)).toHaveLength(bond_order) // the drawn cylinders
     // From the discarded side, the expanded target surface is clipped but the actual
     // cylinders remain visible. Picking must return their surface distances, not the shell.
     bond.pos_1[2] = 0.47
@@ -144,7 +144,6 @@ test.each([1, 2, 3] as const)(
     raycaster.set(new Vector3(0, 0, 1), new Vector3(0, 0, -1))
     group.set_cutaway(cutaway)
     const visible_hits = raycaster.intersectObject(target)
-    expect(visible_hits.length).toBeGreaterThan(0)
     const nearest_surface = [0.48, 0.4855, 0.4935][bond_order - 1]
     // Placement buffers use f32; keep the surface-distance error below one f32 epsilon.
     expect(Math.abs(visible_hits[0].distance - (1 - nearest_surface))).toBeLessThan(1e-7)
@@ -229,7 +228,6 @@ test.each(
     const middle_hits = hits()
     const triangle_calls = triangles.mock.calls.length
     triangles.mockRestore()
-    expect(middle_hits.length).toBeGreaterThan(0)
     expect(new Set(middle_hits.map(({ instanceId }) => instanceId))).toStrictEqual(
       new Set([1]),
     )
@@ -259,12 +257,15 @@ test.each(
     const native = new Mesh(geometry, material)
     native.position.fromArray(atoms[2].position)
     enable_cutaway_picking(native)
-    for (const target of [native, sphere_target(atoms[2].position, 1)]) {
+    for (const [target, n_hits] of [
+      [native, 2], // double-sided: front and back
+      [sphere_target(atoms[2].position, 1), 1],
+    ] as const) {
       group.add(target)
       group.set_cutaway({ ...cutaway, mode: `plane`, position: 0.5 })
       expect(raycaster.intersectObject(target)).toStrictEqual([])
       group.set_cutaway(undefined)
-      expect(raycaster.intersectObject(target).length).toBeGreaterThan(0)
+      expect(raycaster.intersectObject(target)).toHaveLength(n_hits)
     }
     mesh.dispose()
   },

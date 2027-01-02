@@ -65,7 +65,7 @@ describe(`has_visible_symmetry_overlay`, () => {
     // show_kinds omitted → DEFAULT_SHOW_SYM_KINDS (rotation only)
     [`rotation present, default show_kinds`, SAMPLE_ELEMENTS, undefined, true],
     [`mirror-only cell, default show_kinds`, [make_elem(`mirror`)], undefined, false],
-    // regression: enabled kind absent from elements must NOT count as visible
+    // enabled kind absent from elements must NOT count as visible
     [`rotation-only default on inversion-only cell`, inversion_only, undefined, false],
     [`inversion present + enabled`, inversion_only, { inversion: true }, true],
     [`present kind but all toggles off`, SAMPLE_ELEMENTS, {}, false],

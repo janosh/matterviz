@@ -19,6 +19,7 @@ import {
   make_crystal,
   make_wyckoff_dataset,
 } from '../test-fixtures.ts'
+import { stub } from '../stub.ts'
 
 describe(`wyckoff_positions_from_moyo`, () => {
   // A plain MoyoDataset (straight from @spglib/moyo-wasm, never through analyze_structure) has
@@ -26,11 +27,11 @@ describe(`wyckoff_positions_from_moyo`, () => {
   test(`returns [] for null or a plain MoyoDataset without input_cell`, () => {
     expect(wyckoff_positions_from_moyo(null)).toStrictEqual([])
     const { input_cell: _input, ...plain } = make_wyckoff_dataset([[0, 0, 0]], [1], [`1a`])
-    expect(wyckoff_positions_from_moyo(plain as unknown as MoyoDataset)).toStrictEqual([])
+    expect(wyckoff_positions_from_moyo(plain as MoyoDataset)).toStrictEqual([])
   })
 
   // moyo echoes back the atomic numbers analyze_structure handed it, so one off the table
-  // means the two disagree about the cell; a `?` row used to be printed instead
+  // means the two disagree about the cell
   test(`throws on an unknown atomic number`, () => {
     expect(() =>
       wyckoff_positions_from_moyo(make_wyckoff_dataset([[0, 0, 0]], [0], [`1a`])),
@@ -62,7 +63,6 @@ describe(`wyckoff_positions_from_moyo`, () => {
       ],
     },
     {
-      // the old ¼ + ½·min(u, 1 − u) score rated u = 1/2 WORST, so a generic 0.30 beat it
       desc: `picks the special 1/2 over a generic coordinate as orbit representative`,
       positions: [[0.3, 0.3, 0.3], ...three_sites.slice(1)],
       numbers: [1, 1, 1],
@@ -202,7 +202,7 @@ describe(`wyckoff_positions_from_moyo`, () => {
       std_linear: [1, 0, 0, 0, 1, 0, 0, 0, 1],
       std_origin_shift: [0, 0, 0],
       orig_site_indices_by_input_idx: [[0]],
-    } as unknown as SymmetryDataset
+    } as SymmetryDataset
     expect(wyckoff_positions_from_moyo(primitive_input)).toStrictEqual([
       { wyckoff: `4a`, elem: `Cu`, abc: [0, 0, 0], site_indices: [0], site_symmetry: `m-3m` },
     ])
@@ -259,7 +259,7 @@ describe(`apply_symmetry_operations`, () => {
 
   // wrap_to_unit_cell only snaps within 1e-10 of 1, so x = 1 - 5e-10 survives wrapping while
   // its inversion image -x wraps to 5e-10; both round to 0.00000000 at 8 decimals and are one
-  // position (the key used to read 1.00000000 vs 0.00000000 and kept both)
+  // position
   test.each([1 - 5e-10, 1 - 1e-9, 1 - 4e-9])(
     `dedupes a position at %d against its lattice-equivalent image near 0`,
     (coord) => {
@@ -278,7 +278,7 @@ describe(`map_wyckoff_to_all_atoms`, () => {
     make_crystal(1, sites)
 
   const mock_sym_data = (): MoyoDataset =>
-    ({
+    stub<MoyoDataset>({
       operations: [
         { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [0, 0, 0] }, // Identity
         { rotation: [-1, 0, 0, 0, -1, 0, 0, 0, -1], translation: [0, 0, 0] }, // Inversion
@@ -297,7 +297,7 @@ describe(`map_wyckoff_to_all_atoms`, () => {
       site_symmetry_symbols: [],
       std_origin_shift: [0, 0, 0],
       symprec: 1e-6,
-    }) as unknown as MoyoDataset
+    })
 
   const h_row: WyckoffPos = { wyckoff: `1a`, elem: `H`, abc: [0, 0, 0], site_indices: [0] }
   const h_crystal = mock_structure([{ abc: [0, 0, 0], element: `H` }])

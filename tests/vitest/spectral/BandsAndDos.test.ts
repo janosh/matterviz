@@ -118,7 +118,6 @@ describe(`bands/DOS wrappers`, () => {
             (node) => node.querySelector(`text`)?.textContent === String(value ?? 2),
           )
           const line = plot.querySelector(`.fermi-level-line`)
-          expect(line).not.toBeNull()
           // Reference and tick use the same scale; compare in the current layout, since
           // annotation widths can change the available plot area between renders.
           expect(Number(line?.getAttribute(`${axis}1`))).toBe(translate_of(tick)[axis])
@@ -266,7 +265,7 @@ describe(`bands/DOS wrappers`, () => {
       800,
       400,
     )
-    expect(() => flushSync()).not.toThrow()
+    flushSync()
     const [bands_plot, dos_plot] = [...root.querySelectorAll(`.scatter`)]
     expect(y_tick_text(bands_plot)).toStrictEqual(y_tick_text(dos_plot))
     expect(y_tick_text(bands_plot).length).toBeGreaterThan(2)

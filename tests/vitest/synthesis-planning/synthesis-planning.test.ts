@@ -410,7 +410,7 @@ describe(`analyze_selectivity`, () => {
       })),
       energy_per_atom: energy,
       driving_force: energy,
-    }) as unknown as SynthesisReaction
+    }) as SynthesisReaction
 
   const rival = { phase: { formula: `A2O3` }, driving_force: 0 } as CompetingPhase
   // oxfmt-ignore
@@ -718,7 +718,6 @@ describe(`plan_synthesis`, () => {
     const two_step = plan.routes.filter((route) => route.kind === `two_step`)
     expect(two_step.length).toBeGreaterThan(0)
     for (const route of two_step) {
-      expect(route.intermediate_step).toBeDefined()
       // The intermediate made in step 1 is consumed in step 2
       const intermediate = route.intermediate_step?.reaction.products[0].phase.formula
       expect(route.reaction.reactants.map(({ phase }) => phase.formula)).toContain(
@@ -837,7 +836,7 @@ describe(`plan_synthesis`, () => {
       plan.target_stability.decomposition.map(({ phase }) => phase.formula),
     ).toStrictEqual([`BaTiO3`])
     // The displaced ground state forms from the same mixture with a larger driving force, so
-    // it competes with the polymorph on every route (it was dropped from the competitors)
+    // it competes with the polymorph on every route
     expect(plan.routes.length).toBeGreaterThan(0)
     for (const { selectivity } of plan.routes) {
       const rival = selectivity.competitors.find(({ phase }) => phase.id === ground?.id)
@@ -986,7 +985,7 @@ const mark_of = (species: ReactionSpecies[]) => {
 
 test.each([
   [`closed`, `BaO + TiO2 → BaTiO3`, ba_ti_o, { open_species: [] }],
-  // regression: the consumed O2 was left out, placing BaTiO3 at BaTiO, -4.1291 eV/atom
+  // without the consumed O2 BaTiO3 would sit at BaTiO, -4.1291 eV/atom
   [`O2 uptake`, `BaO + Ti + O2 → BaTiO3`, ba_ti_o, { open_species: [`O2`], temperature: 300 }],
   [`CO2 release`, `BaCO3 + TiO2 → BaTiO3 + CO2`, ba_ti_c_o, { open_species: [`CO2`] }],
 ] as const)(

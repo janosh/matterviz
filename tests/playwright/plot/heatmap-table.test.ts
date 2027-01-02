@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test'
 import { goto_hydrated } from '../helpers.ts'
 
-// At fractional device-pixel row offsets, Chromium antialiases the edges of every other
-// sticky cell, so columns scrolling beneath used to bleed through as hairlines.
+// At fractional device-pixel row offsets, Chromium antialiases the edges of every other sticky
+// cell, so columns scrolling beneath can bleed through as hairlines.
 test.use({ deviceScaleFactor: 2 })
 
 test(`sticky column hides cells scrolling beneath it at fractional row offsets`, async ({

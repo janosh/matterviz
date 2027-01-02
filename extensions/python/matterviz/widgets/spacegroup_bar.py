@@ -128,21 +128,16 @@ def spacegroup_counts(data: Any) -> dict[str, int]:
 def _symmetry_cell(struct: dict[str, Any]) -> dict[str, Any]:
     """The fields space group analysis reads (lattice matrix and pbc, site species,
     fractional and Cartesian coordinates, the latter to merge split partial sites),
-    dropping the lattice parameters, site labels and properties. A missing pbc
-    (e.g. pre-2022 pymatgen dicts) means periodic, missing ``abc`` or ``xyz`` are
-    derived from the other.
+    dropping the lattice parameters, site labels and properties.
     """
-    lattice = struct["lattice"]
-    matrix = np.asarray(lattice["matrix"], dtype=float)
-    sites = []
-    for site in struct["sites"]:
-        abc = site.get("abc")
-        if abc is None:
-            abc = np.linalg.solve(matrix.T, np.asarray(site["xyz"], float)).tolist()
-        xyz = site.get("xyz") or (np.asarray(abc, float) @ matrix).tolist()
-        sites.append({"species": site["species"], "abc": abc, "xyz": xyz})
-    pbc = lattice.get("pbc", [True] * 3)
-    return {"lattice": {"matrix": lattice["matrix"], "pbc": pbc}, "sites": sites}
+    lattice, site_keys = struct["lattice"], ("species", "abc", "xyz")
+    return {
+        "lattice": {key: lattice[key] for key in ("matrix", "pbc") if key in lattice},
+        "sites": [
+            {key: site[key] for key in site_keys if key in site}
+            for site in struct["sites"]
+        ],
+    }
 
 
 def symmetry_cells(structures: Any) -> dict[str, Any] | None:

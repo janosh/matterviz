@@ -518,7 +518,11 @@
   style:--canvas-cursor={cursor}
   bind:contentRect={null, (box: DOMRectReadOnly) => ({ width, height } = box)}
   onpointerenter={on_activate}
-  ondblclick={handle_dblclick}>
+  ondblclick={handle_dblclick}
+  {@attach (cell: HTMLElement) => {
+    // the observer first reports after a frame, which would draw with an unfitted camera
+    ;({ clientWidth: width, clientHeight: height } = cell)
+  }}>
   {#if label}<span class="viewport-label">{label}</span>{/if}
   {#if recovery_failed}
     <div class="context-recovery-error">

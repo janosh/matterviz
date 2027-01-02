@@ -486,7 +486,7 @@ describe(`path_spline on structures`, () => {
 
   // dE/ds is measured in energy per Å of arc length, so a segment's Hermite tangent is that
   // slope times the segment's ARC width — no matter what the plot's x axis is. Deliberately
-  // uneven spacing: with unit spacing every arc width is 1 and the bug is invisible.
+  // uneven spacing: unit spacing would make every arc width 1.
   const arc_positions = [0, 0.15, 0.45, 0.69, 1.2]
   const total = 1.2
   const barrier_energies = arc_positions.map(
@@ -506,9 +506,8 @@ describe(`path_spline on structures`, () => {
     expect(index.knot_slopes).toStrictEqual(arc.knot_slopes)
     expect(index.fitted_max.energy).toBe(arc.fitted_max.energy)
 
-    // Both earlier tangent constructions were wrong on the bead-number axis: a
-    // central-difference ds/di collapsed the two arc widths a knot sits between into their
-    // average, and raw eV/Å slopes ignored the arc entirely.
+    // On the bead-number axis a central-difference ds/di would average the two arc widths a
+    // knot sits between, and raw eV/Å slopes ignore the arc entirely.
     const spacings = [0.15, 0.225, 0.27, 0.375, 0.51]
     const central_diff = fit_path_spline([0, 1, 2, 3, 4], barrier_energies, {
       slopes: arc.knot_slopes.map((slope, idx) => slope * spacings[idx]),

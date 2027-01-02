@@ -8,6 +8,7 @@ import { type ComponentProps, createRawSnippet, flushSync, mount, tick, unmount 
 import { set_download_handler } from 'svelte-widgets/browser'
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
+  bind_props,
   click_export,
   create_drop_event,
   doc_query,
@@ -74,6 +75,18 @@ const external = compute_brillouin_zone(
   reciprocal_lattice(cubic_matrix(5), { two_pi: true }),
   1,
 )
+
+// for the first draw's camera: the resize observer first reports after a frame
+test(`the shell is sized before the first resize report`, () => {
+  const spies = ([`clientWidth`, `clientHeight`] as const).map((side, idx) =>
+    vi.spyOn(HTMLElement.prototype, side, `get`).mockReturnValue([320, 240][idx]),
+  )
+  onTestFinished(() => spies.forEach((spy) => spy.mockRestore()))
+  const size = $state({ width: 0, height: 0 })
+  mount_zone(bind_props({ structure: cubic }, size))
+  flushSync()
+  expect(size).toStrictEqual({ width: 320, height: 240 })
+})
 
 test(`loads dropped structures and reports their provenance`, async () => {
   const on_file_load = vi.fn()
@@ -250,7 +263,6 @@ test(`reports a singular lattice and clears the error once a structure derives a
   expect(props.error_msg).toBeUndefined()
 })
 
-// Orders outside 1-3 (a stale setting, a JSON file) used to clamp silently to 3
 test(`reports an out-of-range bz_order instead of clamping it`, async () => {
   // e.g. a JSON file's order, which the BZOrder type can't vet
   const { error } = await mount_until_error({ structure: cubic, bz_order: 4 as BZOrder })
@@ -292,8 +304,6 @@ async function mount_until_error(init: {
   return { props, rendered, error: on_error.mock.calls[0][0].error_msg }
 }
 
-// Regression: the zone used to be computed once and then frozen (the effect early-returned
-// whenever bz_data already had vertices), so bz_order and structure changes were ignored
 test(`recomputes the zone when bz_order or the structure changes`, async () => {
   const { children, rendered } = zone_probe()
   const props = $state<{
@@ -380,8 +390,7 @@ test(`a caller-supplied bz_data keeps rendering when the structure's zone fails 
   expect(document.body.querySelector(`.brillouin-zone`)?.textContent).not.toMatch(/singular/)
 })
 
-// The IBZ is an optional overlay: a failure used to land in the fatal error_msg and blank the
-// whole viewer (and stuck there after show_ibz was switched off)
+// The IBZ is an optional overlay, so its failure must not blank the whole viewer
 test(`an IBZ failure keeps the zone rendered and clears once show_ibz is off`, async () => {
   analyze_structure_symmetry.mockRejectedValue(new Error(`degenerate point group`))
   const { props, rendered, error } = await mount_until_error({
@@ -390,7 +399,7 @@ test(`an IBZ failure keeps the zone rendered and clears once show_ibz is off`, a
   })
   expect(error).toMatch(/IBZ computation failed: .*degenerate/)
   expect(props.error_msg).toBeUndefined()
-  expect(rendered()?.vertices.length).toBeGreaterThan(0)
+  expect(rendered()?.vertices).toHaveLength(8) // a cube
   const viewer = document.body.querySelector(`.brillouin-zone`)
   expect(viewer?.querySelector(`.status-message.warning`)?.textContent).toMatch(/degenerate/)
   expect(viewer?.querySelector(`.control-buttons`)).not.toBeNull() // zone chrome still up

@@ -41,7 +41,7 @@ test(`decodes host replies (or frame 0) in the worker and prepares them`, async 
   const inputs: HostPrepareInput[] = [{ reply, preview_sites }, { frame: preview }]
   // every buffer of either input moves to the worker
   expect(host_prepare_transfers(inputs[0])).toHaveLength(3) // xyz, vectors and magmoms; sites reused
-  expect(host_prepare_transfers(inputs[1]).length).toBeGreaterThan(0)
+  expect(host_prepare_transfers(inputs[1])).toHaveLength(3) // coordinates, sites and magmoms
   for (const [idx, input] of inputs.entries()) {
     const request: PrepareRequest<HostPrepareInput> = {
       id: idx,

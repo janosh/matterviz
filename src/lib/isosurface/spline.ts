@@ -135,9 +135,11 @@ const resample_volume = (
     const intervals = span ? span[1] - span[0] : size - Number(!periodic)
     dims[axis] = intervals * factor + Number(!periodic)
   }
+  // read once: in a $state volume each read goes through a proxy
+  const { min, max } = data_range
   if (values !== volume.values)
     for (let idx = 0; idx < values.length; idx++)
-      values[idx] = Math.max(data_range.min, Math.min(data_range.max, values[idx]))
+      values[idx] = Math.max(min, Math.min(max, values[idx]))
   if (!bounds) return values === volume.values ? volume : { ...volume, values, dims }
   const fractions = bounds.map(([lo], axis) => lo / (volume.dims[axis] - 1)) as Vec3
   const widths = bounds.map(([lo, hi], axis) => (hi - lo) / (volume.dims[axis] - 1)) as Vec3

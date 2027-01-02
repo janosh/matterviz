@@ -392,7 +392,7 @@ describe(`PlotControls`, () => {
     const blur_spy = vi.spyOn(input, `blur`)
     input.value = `10`
     input.dispatchEvent(new KeyboardEvent(`keydown`, { key: `Enter`, bubbles: true }))
-    expect(blur_spy).toHaveBeenCalled()
+    expect(blur_spy).toHaveBeenCalledExactlyOnceWith()
   })
 })
 

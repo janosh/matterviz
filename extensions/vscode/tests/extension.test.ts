@@ -271,7 +271,6 @@ describe(`MatterViz Extension`, () => {
       const trajectory_keyword_pattern = patterns.find(
         (pattern) => pattern.includes(`trajectory`) && pattern.includes(`simulation`),
       )
-      expect(trajectory_keyword_pattern).toBeDefined()
       const keywords =
         trajectory_keyword_pattern
           ?.match(/\{(?<keywords>[^}]+)\}/)
@@ -306,7 +305,6 @@ describe(`MatterViz Extension`, () => {
       )
     })
 
-    // regression: background opens (git diffs) disabled the open keybinding for the active file
     test(`supported_resource context follows the active editor, not background opens`, () => {
       set_active_editor(`/test/structure.cif`)
       activate(mock_context)
@@ -919,7 +917,7 @@ describe(`MatterViz Extension`, () => {
     ).toThrow(`/dist/manifest.json lists no moyo_wasm_bg-*.wasm asset`)
   })
 
-  // white-flash regression: color-scheme goes in a style attribute before the CSS link
+  // color-scheme goes in a style attribute before the CSS link, against a white flash
   test.each([
     [`dark`, `dark`],
     [`black`, `dark`],
@@ -1519,7 +1517,7 @@ describe(`MatterViz Extension`, () => {
         expect(errors).toEqual([`Failed to reload file.cif: disk gone`])
       })
 
-      // the webview has no error surface, so a posted `error` message left it silently stale
+      // the webview has no error surface for a posted `error` message
       test(`shows watcher creation failures in VS Code`, async () => {
         mock_vscode.workspace.createFileSystemWatcher.mockImplementation(() => {
           throw new Error(`File system watcher creation failed`)

@@ -154,8 +154,8 @@ describe(`POSCAR Parser`, () => {
     { name: `element symbol cleaning`, content: `Test\n${cube3}\nH_pv O/12345abc\n1 1\nDirect\n0.0 0.0 0.0\n0.5 0.5 0.5`, expected: { elements: [`H`, `O`] } },
     // Scientific notation preserved: 1e-3 -2e-3 -3e-3, negative coordinates wrapped
     { name: `sci notation in malformed coords`, content: `Test\n${cube3}\nH\n1\nDirect\n1e-3-2e-3-3e-3`, expected: { abc: [0.001, 0.998, 0.997] } },
-    // Fortran exponent on the SCALE line: parseFloat used to stop at the `D` and read 5.0,
-    // inflating a 3 Å cube to 30 Å. 0.5 * 6 = 3 per axis, so volume 27.
+    // Fortran exponent on the SCALE line (parseFloat stops at the `D`): 0.5 * 6 = 3 per axis,
+    // so volume 27.
     { name: `Fortran exponent scale factor`, content: `Test\n5.0D-01\n6.0 0.0 0.0\n0.0 6.0 0.0\n0.0 0.0 6.0\nH\n1\nDirect\n0.0 0.0 0.0`, expected: { volume: 27 } },
     // VASP 4 has no symbol line: placeholders by index (two groups, so H, He tells indexing
     // apart from a blanket "unknown element becomes hydrogen")
@@ -168,8 +168,8 @@ describe(`POSCAR Parser`, () => {
     { name: `VASP 4 species beside a space group`, content: `HfO2 P21/c\n${cube3}\n1 2\nDirect\n0 0 0\n0.5 0 0\n0 0.5 0`, expected: { elements: [`Hf`, `O`, `O`] }, warns: /from the comment line/ },
     { name: `VASP 4 species beside a count`, content: `Si bulk 8 atoms\n${cube3}\n1\nDirect\n0 0 0`, expected: { elements: [`Si`] }, warns: /from the comment line/ },
     // labels after the coordinates (or the selective-dynamics flags), as pymatgen reads them,
-    // were ignored for placeholders; they win over the comment line, minus a POTCAR suffix,
-    // and a label naming no element (`Fe1`, `Fe2+`) keeps the fallback
+    // win over the comment line, minus a POTCAR suffix, and a label naming no element (`Fe1`,
+    // `Fe2+`) keeps the fallback
     { name: `VASP 4 labels after coordinates`, content: `comment\n${cube3}\n1 2\nDirect\n0 0 0 Fe\n0.5 0.5 0.5 O\n0.25 0.25 0.25 O`, expected: { elements: [`Fe`, `O`, `O`] }, warns: false, via_chgcar: true },
     { name: `VASP 4 label after selective dynamics`, content: `comment\n${cube3}\n1\nSelective dynamics\nDirect\n0 0 0 T T T Fe`, expected: { elements: [`Fe`] }, warns: false, via_chgcar: true },
     { name: `VASP 4 labels over a comment formula`, content: `SiC\n${cube3}\n1 1\nDirect\n0 0 0 Fe\n0.5 0.5 0.5 O`, expected: { elements: [`Fe`, `O`] }, warns: false },
@@ -379,7 +379,7 @@ describe(`XYZ Parser`, () => {
   it.each<[string, boolean[], string?]>([
     [`pbc="F F F"`, no_pbc], [`pbc="FFF"`, no_pbc], [`pbc=F`, no_pbc],
     [`pbc="T T F"`, [true, true, false]], [``, [true, true, true]],
-    // ASE's bracketed pbc and braced Lattice: the one wrapped z, the other lost the cell
+    // ASE's bracketed pbc and braced Lattice
     [`pbc=[T, T, F]`, [true, true, false]],
     [`pbc="T T T"`, [true, true, true], `Lattice={5 0 0 0 5 0 0 0 5}`],
   ])(`honors '%s' from the comment line`, (pbc_field, expected, lattice = `Lattice="5 0 0 0 5 0 0 0 5"`) => {
@@ -456,8 +456,6 @@ C 1.23 0.7101408311032397 0.0`
     expect(math.euclidean_dist(wrapped.sites[0].xyz, end)).toBeCloseTo(1.4, 12)
   })
 
-  // The old parser hardcoded species at column 0 and positions at 1-3, so any file whose
-  // Properties declared a different layout was mis-read as coordinates without a word.
   it(`reads species and positions from their declared columns`, () => {
     const content = `2\nProperties=id:I:1:species:S:1:pos:R:3\n7 Si 1.0 2.0 3.0\n8 O 4.0 5.0 6.0\n`
     const result = parse_xyz(content)
@@ -541,7 +539,6 @@ describe(`Auto-detection & Error Handling`, () => {
     expect(result.sites).toHaveLength(sites)
   })
 
-  // a BOM before a first-line record hid the PDB's CRYST1 cell: the crystal read as a molecule
   it(`keeps a PDB cell whose CRYST1 record follows a byte order mark`, () => {
     const pdb = nacl_rocksalt_pdb.slice(nacl_rocksalt_pdb.indexOf(`CRYST1`))
     expect(parse_structure_file(`\uFEFF${pdb}`, `NaCl.pdb`)).toHaveProperty(`lattice`)
@@ -597,7 +594,6 @@ describe(`Auto-detection & Error Handling`, () => {
     // lattice vectors with too few, then too many coordinates
     { parser: parse_poscar, content: `Test\n1.0\n3.0 0.0\n0.0 3.0 0.0\n0.0 0.0 3.0\nH\n1\nDirect\n0.0 0.0 0.0`, error: `Invalid lattice vector on line 3: expected 3 coordinates, got 2` },
     { parser: parse_poscar, content: `Test\n1.0\n3.0 0.0 0.0\n0.0 3.0 0.0 5.0\n0.0 0.0 3.0\nH\n1\nDirect\n0.0 0.0 0.0`, error: `Invalid lattice vector on line 4: expected 3 coordinates, got 4` },
-    // An unknown symbol used to be drawn as H, He, … by position: a wrong but plausible cell
     { parser: parse_poscar, content: `Test\n1.0\n5 0 0\n0 5 0\n0 0 5\nFe Xx\n1 1\nDirect\n0 0 0\n0.5 0.5 0.5`, error: `Invalid element symbol in POSCAR: Xx` },
     // Auto-detection errors
     { parser: parse_structure_file, content: `not a structure file`, error: `Unable to determine file format` },
@@ -890,14 +886,14 @@ describe(`CIF Parser`, () => {
       [`no _atom_type_number_in_cell to reconcile against skips it`, `F m -3 m`, `90 90 90`, [], 1],
       // both rows normalize to Fe, so I-centering expands the one Fe to the summed total of 2
       [`_atom_type rows Fe2+/Fe3+ sum per element`, `I m -3 m`, `90 90 90`, [`Fe2+ 1`, `Fe3+ 1`], 2],
-      // a second _atom_type loop restating the counts must not double them (Fe 4 rejected I)
+      // a second _atom_type loop restating the counts must not double them (Fe 4 rejects I)
       [`a second count loop is ignored`, `I m -3 m`, `90 90 90`, [`Fe 2`, `loop_\n_atom_type_symbol\n_atom_type_number_in_cell\nFe 2`], 2],
     ])(`centering: %s`, (_desc, symbol, angles, atom_types, expected) => {
       expect(parse_cif(make_cif(symbol, { angles, atom_types })).sites).toHaveLength(expected)
     })
 
     // Fe2+ and Fe3+ rows on one site stay two species, and as _atom_type rows sum per element
-    // they count as one Fe per centering image (counting species gave 4, rejecting centering)
+    // they count as one Fe per centering image (4 species would reject centering)
     test(`centering counts mixed-valence species on one site as one atom`, () => {
       const atom_sites = [`_atom_site_occupancy`, `Fe1 Fe2+ 0 0 0 0.5`, `Fe2 Fe3+ 0 0 0 0.5`]
       const cif = make_cif(`I m -3 m`, { atom_types: [`Fe2+ 1`, `Fe3+ 1`], atom_sites })
@@ -1053,8 +1049,7 @@ describe(`CIF Parser`, () => {
     expect(result.sites.map((site) => site.label)).toStrictEqual([`Na1`, `Na1_1`])
   })
 
-  // CIF tags and ops are case-insensitive (real files ship `'X, Y, Z'`): a case-sensitive
-  // x/y/z lookup collapsed every image onto the origin
+  // CIF tags and ops are case-insensitive (real files ship `'X, Y, Z'`)
   test.each([`lower`, `upper`])(`reads %scase tags and symmetry ops alike`, (which) => {
     const ops = [`x, y, z`, `-x, -y, z`, `-x, y, -z`, `x, -y, -z`]
     const cif = `data_t\n${cell5}\n${symop_rows(ops)}\n${site_loop}\nSi1 Si 0.25 0.1 0.3`
@@ -1065,8 +1060,8 @@ describe(`CIF Parser`, () => {
     ])
   })
 
-  // A term that cannot be resolved leaves its dimension at 0, so degrading the op in place put
-  // an atom on the origin. The op is dropped instead, leaving the asymmetric unit untouched.
+  // An unresolvable term would leave its dimension at 0, an atom on the origin: the op is
+  // dropped instead, leaving the asymmetric unit untouched.
   test(`drops a symmetry op carrying an unresolvable term`, () => {
     const cif = `data_t\n${cell5}\nloop_\n_symmetry_equiv_pos_as_xyz\n'x, y, z'\n'q, y, z'\n${site_loop}\nSi1 Si 0.25 0.1 0.3`
     const result = parse_cif(cif)
@@ -1081,14 +1076,14 @@ describe(`CIF Parser`, () => {
     [`a symop`, `'x, y, z'`, [`x, y, z`]],
     [`a primed label`, `C1' C 0.1`, [`C1'`, `C`, `0.1`]],
     [`an unclosed quote`, `'oops x`, [`'oops`, `x`]], // read literally, never eats the line
-    [`a trailing comment`, `'x, y, z' # identity`, [`x, y, z`]], // used to add `#`, `identity`
+    [`a trailing comment`, `'x, y, z' # identity`, [`x, y, z`]],
   ])(`tokenizes %s the same with and without a trailing CR`, (_case, line, expected) => {
     expect(split_cif_tokens(line)).toStrictEqual(expected)
     expect(split_cif_tokens(`${line}\r`)).toStrictEqual(expected)
   })
 
   // Loop values are a token stream: rows may share a line or wrap across lines anywhere (all
-  // valid CIF). A heuristic row splitter dropped Cl1 from the row-boundary-mid-line cases.
+  // valid CIF).
   test.each([
     [`two rows on one line`, `Fe1 Fe 0.1 0.2 0.3 O1 O 0.5 0.5 0.5`],
     [`row wrapped onto the next line`, `Fe1 Fe 0.1 0.2\n 0.3\nO1 O 0.5 0.5 0.5`],
@@ -1190,19 +1185,17 @@ describe(`CIF Parser`, () => {
     [`a quoted example loop inside a text field`, `_audit_note\n;Example\n${symop_loop(`'-x,-y,-z'`)}\n;\n${atom_loop}`, [[0.1, 0.2, 0.3]]],
     // CIF lets a data item put its value on the following line; that value is not a loop row
     [`a data item whose value is on the next line`, `${symop_loop(`_audit_creation_method\n'-x,-y,-z'`)}\n${atom_loop}`, [[0.1, 0.2, 0.3]]],
-    // comments and blank lines may sit between `loop_` and its tags (pymatgen: 3 sites); header
-    // collection used to stop there, dropping the symops or rejecting the atom-site loop
+    // comments and blank lines may sit between `loop_` and its tags (pymatgen: 3 sites)
     [`a comment and blank line before the symop tag`, `loop_\n# symmetry operations\n\n_symmetry_equiv_pos_as_xyz\n'x, y, z'\n'-x, -y, -z'\n${atom_loop}\nCl1 Cl 0.5 0.5 0.5`, [[0.1, 0.2, 0.3], [0.9, 0.8, 0.7], [0.5, 0.5, 0.5]]],
     [`a comment and blank line before the atom-site tags`, `${symop_loop(`'-x, -y, -z'`)}\n${atom_loop.replace(`loop_\n`, `loop_\n# atoms\n\n`)}\nCl1 Cl 0.5 0.5 0.5`, [[0.1, 0.2, 0.3], [0.9, 0.8, 0.7], [0.5, 0.5, 0.5]]],
-    // a comment after a tag is no part of it (the atom-site loop used to be rejected)
+    // a comment after a tag is no part of it
     [`comments after the atom-site tags`, `${symop_loop(`'-x, -y, -z'`)}\n${atom_loop.replaceAll(/^(?<tag>_atom_site_\w+)$/gm, `$<tag> # column`)}`, [[0.1, 0.2, 0.3], [0.9, 0.8, 0.7]]],
   ])(`expands only real symop rows, with %s`, (_case, body, expected_abc) => {
     const result = parse_cif(`data_test\n${cell5}\n${body}`)
     expect(rounded_abc(result.sites)).toStrictEqual(expected_abc)
   })
 
-  // Only the lowest-numbered disorder group per assembly survives (groups 2 AND 3 used to stay
-  // alongside 1, and assembly B's groups all lost to A's group 1); ungrouped rows always stay
+  // Only the lowest-numbered disorder group per assembly survives; ungrouped rows always stay
   // oxfmt-ignore
   test.each([
     [`without an assembly column`, ``, [`Na1 Na 0 0 0 .`, `Cl1 Cl 0.5 0.5 0.5 1`, `Br1 Br 0.6 0.5 0.5 2`, `I1 I 0.7 0.5 0.5 3`, `K1 K 0.25 0.25 0.25 -1`], [`Na1`, `Cl1`, `K1`]],
@@ -1374,7 +1367,10 @@ describe(`CIF Parser`, () => {
       const cell = cif_cell(1, `10000.00005`, 1, [90, 90, 0.005729577932])
       const loop = `${site_loop}\n_atom_site_U_iso_or_equiv\nFe1 Fe 0.1 0.2 0.3 0.02`
       const { sites } = parse_cif(`data_test\n${cell}\n${loop}`)
-      expect(sites[0].properties.adp_U_cart).toBeDefined()
+      const iso = math.scale(math.IDENTITY_3X3.flat(), 0.02)
+      // relative round-off up to eps times the cell's condition number 2e8
+      for (const [idx, val] of (sites[0].properties.adp_U_cart as Matrix3x3).flat().entries())
+        expect(Math.abs(val - iso[idx])).toBeLessThan(1e-9)
     })
 
     // export writes both back (the inverse transforms), so parse -> export -> parse keeps
@@ -1445,8 +1441,8 @@ describe(`CIF Parser`, () => {
       [`a zero _cell_length_a`, `data_test\n${cell5.replace(`5.000`, `0`)}\n${site_loop}\nC1 C 0 0 0`, `CIF cell has non-positive edge lengths: [0, 5, 5, 90, 90, 90]`],
       // `.` / `?` mean unset, so the cell is missing rather than corrupt
       [`an unset _cell_length_a`, `data_test\n${cell5.replace(`5.000`, `?`)}\n${site_loop}\nC1 C 0 0 0`, `Insufficient cell parameters in CIF file`],
-      // no label or type-symbol column names an element (pymatgen rejects the file too); column 0
-      // was read as the label, inventing a sulfur atom from refinement flag `S`
+      // no label or type-symbol column names an element (pymatgen rejects the file too);
+      // column 0 is no label, else refinement flag `S` invents a sulfur atom
       [`neither _atom_site_label nor _atom_site_type_symbol`, `data_test\n${cell5}\nloop_\n_atom_site_refinement_flags\n_atom_site_fract_x\n_atom_site_fract_y\n_atom_site_fract_z\nS 0 0 0`, `CIF atom-site loop has neither _atom_site_type_symbol nor _atom_site_label`],
     ])(`should reject a CIF with %s`, (_test_name, content, expected_error) => {
       expect(() => parse_cif(content)).toThrow(expected_error)
@@ -1640,9 +1636,9 @@ ${atom_site_loop(`label`, `occupancy`, ...fract_xyz, `type_symbol`)}
     expect(result.sites).toHaveLength(6)
   })
 
-  // Same-element rows overlapping past full occupancy list one atom twice (summing gave
-  // Na:2): the larger occupancy is kept with a warning. A differently charged later row (Na
-  // after Na+) is dropped even when its occupancy is larger (Na+ 0.6 then Na 0.9 keeps 0.6)
+  // Same-element rows overlapping past full occupancy list one atom twice, not Na:2: the
+  // larger occupancy is kept with a warning. A differently charged later row (Na after Na+) is
+  // dropped even when its occupancy is larger (Na+ 0.6 then Na 0.9 keeps 0.6)
   const na = (occu: number, oxidation_state?: number) => [
     oxidation_state === undefined
       ? { element: `Na`, occu }
@@ -1949,7 +1945,7 @@ primitive_cell:
     [`AgI phonopy file`, `AgI-fq978185p-phono3py.yaml.gz`, 72],
     [`BeO phonopy file`, `BeO-zw12zc18p-phono3py.yaml.gz`, 64],
     [`simple phonopy YAML`, `phono3py_params.yaml`, 2, simple_phonopy_yaml],
-    // no phonopy header and a cell key the old sniffing pattern missed
+    // no phonopy header
     [`headerless unit_cell`, `cell.yaml`, 1, `unit_cell:\n  lattice:\n  - [5, 0, 0]\n  - [0, 5, 0]\n  - [0, 0, 5]\n  points:\n  - symbol: Si\n    coordinates: [0, 0, 0]\n    mass: 28.0855\n`],
   ])(`should parse and detect %s`, (_name, filename, expected_sites, content = read_fixture(filename)) => {
     const direct_result = parse_phonopy_yaml(content)
@@ -1961,18 +1957,18 @@ primitive_cell:
 })
 
 describe(`parse_structure_file`, () => {
-  // blob: object URL filenames are extensionless UUIDs, so detection sniffs the content
-  // (same bug class as https://github.com/janosh/matterviz/issues/353 for trajectories)
+  // blob: object URL filenames are extensionless UUIDs, so detection sniffs the content (cf.
+  // https://github.com/janosh/matterviz/issues/353)
   // oxfmt-ignore
   test.each([
-    [`CIF`, `Li10GeP2S12.cif`], [`POSCAR`, `BaTiO3-tetragonal.poscar`], [`pymatgen JSON`, `mp-1.json`],
-    [`extxyz`, `quartz.extxyz`], [`phonopy YAML`, `BeO-zw12zc18p-phono3py.yaml.gz`],
-  ])(`detects %s content with blob-URL UUID filename`, (_label, fixture) => {
+    [`CIF`, `Li10GeP2S12.cif`, 58], [`POSCAR`, `BaTiO3-tetragonal.poscar`, 5], [`pymatgen JSON`, `mp-1.json`, 2],
+    [`extxyz`, `quartz.extxyz`, 6], [`phonopy YAML`, `BeO-zw12zc18p-phono3py.yaml.gz`, 64],
+  ])(`detects %s content with blob-URL UUID filename`, (_label, fixture, n_sites) => {
     const content = read_fixture(fixture)
     const result = parse_structure_file(content, `8a3bf2c4-d1e2-4f5a-9b8c-7d6e5f4a3b2c`)
     // content sniffing must land on the same parser the real extension selects
     expect(result).toStrictEqual(parse_structure_file(content, fixture))
-    expect(result.sites.length).toBeGreaterThan(0)
+    expect(result.sites).toHaveLength(n_sites)
   })
 
   test(`still trusts conflicting extension over content`, () => {
@@ -2104,7 +2100,7 @@ describe(`parse_structure_file`, () => {
       const lattice = cubic_lattice_json(2)
       const sites = [
         { species: [{ element: `C` }], xyz: [1, 0.5, 3] },
-        { species: [{ element: `C` }], abc: [0.25, 0.5, 0.75] },
+        { species: [{ element: `D` }], abc: [0.25, 0.5, 0.75] }, // pymatgen's deuterium
         // pymatgen's null oxidation state, a disordered site and a bare element symbol
         {
           species: [{ element: `Fe`, occu: 0.5, oxidation_state: null }, `Ni`],
@@ -2121,11 +2117,11 @@ describe(`parse_structure_file`, () => {
       const plain = (element: string, occu = 1) => ({ element, occu })
       expect(result.sites.map(({ species }) => species)).toStrictEqual([
         [plain(`C`)],
-        [plain(`C`)],
+        [{ ...plain(`H`), isotope: `D` }],
         [plain(`Fe`, 0.5), plain(`Ni`)],
       ])
       // unlabelled sites are named like every other parser's, never left undefined
-      expect(result.sites.map(({ label }) => label)).toStrictEqual([`C1`, `C2`, `Fe3`])
+      expect(result.sites.map(({ label }) => label)).toStrictEqual([`C1`, `H2`, `Fe3`])
     })
 
     // oxfmt-ignore
@@ -2142,10 +2138,12 @@ describe(`parse_structure_file`, () => {
       [`a species object without element`, { sites: [{ species: [{ occu: 1 }], abc: [0, 0, 0] }], lattice: cubic_lattice_json(2) }, `JSON site 1 has an invalid species: {"occu":1}`],
       // pymatgen writes a DummySpecies as {"element": "X", "oxidation_state": 0.0, ...}
       [`a pymatgen DummySpecies`, { sites: [{ species: [{ element: `X`, oxidation_state: 0, spin: null, occu: 1 }], abc: [0, 0, 0] }], lattice: cubic_lattice_json(2) }, `(X is not an element (pymatgen DummySpecies are not supported))`],
-      // string values used to pass and crash CIF export (toFixed) or write `FeNaN-`
+      // strings would crash CIF export (toFixed) or write `FeNaN-`
       [`a string occu`, { sites: [{ species: [{ element: `Fe`, occu: `0.5` }], abc: [0, 0, 0] }], lattice: cubic_lattice_json(2) }, `JSON site 1 has an invalid species: {"element":"Fe","occu":"0.5"} (occu must be a finite number >= 0)`],
       [`a negative occu`, { sites: [bare_site(`H`), { species: [{ element: `Fe`, occu: -0.5 }], abc: [0, 0, 0] }], lattice: cubic_lattice_json(2) }, `JSON site 2 has an invalid species: {"element":"Fe","occu":-0.5} (occu must be a finite number >= 0)`],
       [`a string oxidation_state`, { sites: [{ species: [{ element: `Fe`, occu: 1, oxidation_state: `2+` }], abc: [0, 0, 0] }], lattice: cubic_lattice_json(2) }, `(oxidation_state must be a finite number or null)`],
+      [`a null site`, { sites: [bare_site(`H`), null], lattice: cubic_lattice_json(2) }, `JSON site 2 is not an object`],
+      [`a pbc of numbers`, { sites: [bare_site(`H`)], lattice: { ...cubic_lattice_json(2), pbc: [1, 1, 0] } }, `JSON lattice pbc must be 3 booleans, got [1,1,0]`],
       [`2-row lattice matrix`, { sites: [bare_site(`H`)], lattice: { matrix: [[1, 0, 0], [0, 1, 0]] } }, /Expected 3x3 matrix for JSON lattice matrix, got 2 rows/],
     ])(`fails fast on %s`, (_description, input, message) => {
       expect(() => parse_structure_file(JSON.stringify(input), `test.json`)).toThrow(message)
@@ -2361,7 +2359,7 @@ describe(`optimade_to_structure`, () => {
     expect(() => parse_structure_file(JSON.stringify({ ...entry, structure: get_dummy_structure() }), `x.json`)).toThrow(expected_error)
   })
 
-  // dimension_types sets pbc (it was ignored); a null non-periodic row (which threw) is completed
+  // dimension_types sets pbc; a null non-periodic row is completed
   const null_row = [null, null, null]
   // oxfmt-ignore
   test.each([
@@ -2651,7 +2649,7 @@ describe(`ASE JSON database`, () => {
 
   // One structure as extXYZ and as an ASE JSON row has one property set: what the file states
   // plus the stress's pressure, no derived series (force_max) and no keys the structure model
-  // reads (an extXYZ `bonds=3` crashed the bond wrap)
+  // reads (an extXYZ `bonds=3` crashes the bond wrap)
   // oxfmt-ignore
   it.each([
     [`energy=-6.5`, {}, { energy: -6.5 }],
@@ -2944,8 +2942,8 @@ describe(`molecular and LAMMPS structure formats`, () => {
     expect(carbon_bond?.bond_length).toBeCloseTo(1.5121, 3)
   })
 
-  // The occupancy column is refinement metadata, kept as a site property: as species occu
-  // it marked PDB atoms partially occupied and made XYZ/POSCAR export refuse them
+  // The occupancy column is refinement metadata, kept as a site property: XYZ/POSCAR export
+  // refuses atoms whose species are partially occupied
   // oxfmt-ignore
   test.each([
     [`PDB`, `0.61`, 0.61], [`PDB`, `0.00`, 0], [`mmCIF`, `1.00`, 1], [`mmCIF`, `0.61`, 0.61], [`mmCIF`, `0.00`, 0],
@@ -2981,7 +2979,7 @@ describe(`molecular and LAMMPS structure formats`, () => {
     expect(result.sites[0].species[0].element).toBe(expected)
   })
 
-  // PDB, mmCIF and MOL name hydrogen isotopes D/T, which fell through to the per-index fallback
+  // PDB, mmCIF and MOL name hydrogen isotopes D/T
   test(`element_from_candidates reads D/T as hydrogen and names bad atoms 1-based`, () => {
     const elements = [`D`, `t`].map((symbol) => element_from_candidates([symbol], 1))
     expect(elements).toStrictEqual([`H`, `H`])
@@ -3008,7 +3006,7 @@ describe(`molecular and LAMMPS structure formats`, () => {
   })
 
   // Detection and the parser must agree even when a comment or blank line sits between the
-  // CRYSIN header and its row (the parser skips those; detection used to regex the next line)
+  // CRYSIN header and its row
   test.each([
     [`bare`, ``],
     [`commented`, `# a b c alpha beta gamma spgr setting\n\n`],
@@ -3166,8 +3164,8 @@ describe(`molecular and LAMMPS structure formats`, () => {
     [`xs ys zs`, `0.25 0.5 0.75`], [`xsu ysu zsu`, `0.25 0.5 0.75`],
     // both present: xsu wins over the absolute triple, so x y z is ignored entirely
     [`x y z xsu ysu zsu`, `-1.0 0.0 1.0 0.25 0.5 0.75`],
-    // a lone `xs` is not a scaled triple, so the parser falls back to x/y/z and the
-    // origin shift is still required — the old literal `xs` test wrongly skipped it
+    // a lone `xs` is not a scaled triple, so the parser falls back to x/y/z and the origin
+    // shift is still required
     [`x y z xs`, `-1.0 0.0 1.0 0.25`],
   ])(`LAMMPS dump %s columns land at the same cell position`, (columns, coords) => {
     const box = Array.from({ length: 3 }, () => `-2.0 2.0`)

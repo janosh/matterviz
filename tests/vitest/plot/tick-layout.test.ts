@@ -329,7 +329,7 @@ describe(`strategy candidates through resolve_tick_layout`, () => {
   })
 
   // Rounded strides keep labels 2 and 3 ticks apart when thinning 41 to the estimated 17, and
-  // 2 ticks (15px here) is less than a 16px line: the thinned y labels overlapped
+  // 2 ticks (15px here) is less than a 16px line
   it.each([
     [41, 300],
     [51, 400],
@@ -403,9 +403,9 @@ describe(`strategy candidates through resolve_tick_layout`, () => {
     expect(rotated_collisions.count).toBe(0)
   })
 
-  // Cross-feature regressions: every strategy is allowed and the chosen layout must be
-  // deterministic, within the band budget, keep both endpoints and neither collide nor
-  // overflow the axis once re-measured with the same font
+  // Every strategy is allowed and the chosen layout must be deterministic, within the band
+  // budget, keep both endpoints and neither collide nor overflow the axis once re-measured
+  // with the same font
   const font = (font_size: number, line_height: number): FontSpec => ({
     ...DEFAULT_FONT_SPEC,
     font_size,

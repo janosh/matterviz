@@ -106,7 +106,8 @@ describe(`Sunburst`, () => {
       group_gap: { select: select_group, gap_px: 20 },
     })
 
-    expect(select_group).toHaveBeenCalled()
+    const selected_ids = select_group.mock.calls.map(([arc]) => arc.id)
+    expect(selected_ids).toStrictEqual([`A`, `A/A1`, `A/A2`, `B`])
     expect(arc_path(grouped_plot, `A`).getAttribute(`d`)).not.toBe(
       arc_path(plain_plot, `A`).getAttribute(`d`),
     )
@@ -141,8 +142,7 @@ describe(`Sunburst`, () => {
     // disk + hovered wedge (A1, out to the rim) + ancestor A; the root is collapsed
     expect(veil()?.getAttribute(`d`)?.match(/M/g)).toHaveLength(3)
 
-    // regression for cf6e3e62: leaving the chart must reset the bindable hover state.
-    // It fires mouseleave on both the chart <g> and the <svg>; a hover clear must only
+    // Leaving fires mouseleave on both the chart <g> and the <svg>; a hover clear must only
     // report null once (and not at all when nothing was hovered)
     const svg = plot.querySelector(`svg[role="application"]`)
     await fire(svg, mouse(`mouseleave`))
@@ -187,14 +187,20 @@ describe(`Sunburst`, () => {
 
   // props that remove a feature's DOM when switched off
   test.each([
-    [`show_labels`, `.arc-label`, {}, { show_labels: false }],
-    [`export_formats`, `button.export-toggle`, {}, { export_formats: [] }],
-    [`show_breadcrumbs`, `.breadcrumbs`, { zoom_root_id: `A` }, { show_breadcrumbs: false }],
-  ] as const)(`turning off %s removes %s`, async (_prop, selector, extra, off) => {
+    [`show_labels`, `.arc-label`, {}, { show_labels: false }, 4],
+    [`export_formats`, `button.export-toggle`, {}, { export_formats: [] }, 1],
+    [
+      `show_breadcrumbs`,
+      `.breadcrumbs`,
+      { zoom_root_id: `A` },
+      { show_breadcrumbs: false },
+      1,
+    ],
+  ] as const)(`turning off %s removes %s`, async (_prop, selector, extra, off, n_shown) => {
     // each mount lives in its own container, so both variants can coexist
     const shown = await mount_sized_sunburst({ data: tree, ...extra })
     const hidden = await mount_sized_sunburst({ data: tree, ...extra, ...off })
-    expect(shown.querySelectorAll(selector).length).toBeGreaterThan(0)
+    expect(shown.querySelectorAll(selector)).toHaveLength(n_shown)
     expect(hidden.querySelectorAll(selector)).toHaveLength(0)
   })
 
@@ -428,12 +434,9 @@ describe(`Sunburst`, () => {
     ])
   })
 
-  // Regression guard for the effect_update_depth_exceeded class: a multi-root
-  // value_mode='total' hierarchy rendered as two instances with the default
-  // (non-zero) tween - the exact shape that surfaced the bug. A reactive read/write
-  // cycle in an effect (e.g. the view tween feeding back into its own target) trips
-  // Svelte's infinite-loop guard, which logs via console.error and throws; happy-dom
-  // flushes effects eagerly at mount, so it fires here. Mounts directly (not via the
+  // A reactive read/write cycle in an effect (e.g. the view tween feeding back into its own
+  // target) trips Svelte's infinite-loop guard, which logs via console.error and throws;
+  // happy-dom flushes effects eagerly at mount, so it fires here. Mounts directly (not via the
   // duration:0 helper) so the real Tween.of render-effect path is exercised.
   test(`multi-root value_mode=total renders two instances without a reactive loop`, async () => {
     const errors: unknown[][] = []
@@ -555,7 +558,6 @@ describe(`Sunburst label selection`, () => {
     const on_zoom = vi.fn()
     const plot = await mount_sized_sunburst({ data: tree, on_zoom })
     const label = plot.querySelector(`.arc-label[data-sunburst-node-idx="${IDX.A}"]`)
-    expect(label).not.toBeNull()
     await fire(label, mouse(`mousemove`)) // hover forwards to the arc -> tooltip shows
     expect(plot.querySelector(`.plot-tooltip`)?.textContent).toContain(`A`)
     await fire(label) // click forwards to the arc -> zoom in
@@ -570,7 +572,7 @@ describe(`Sunburst label selection`, () => {
     vi.spyOn(globalThis, `getSelection`).mockReturnValue({
       isCollapsed: false,
       anchorNode: label,
-    } as unknown as Selection)
+    } as Selection)
     await fire(arc_path(plot, `A`))
     // the mouseup ending a selection drag must not zoom or fire click handlers
     expect(on_zoom).not.toHaveBeenCalled()
@@ -615,7 +617,7 @@ describe(`Sunburst zoom navigation`, () => {
     expect(n_arcs(plot)).toBe(4)
     if (trigger === `center circle click`) {
       expect(on_zoom).toHaveBeenLastCalledWith({ root: null })
-      // back at the root, the center is no longer an interactive zoom-out target
+      // at the root, the center is no interactive zoom-out target
       expect(plot.querySelector(`.center-circle`)?.getAttribute(`role`)).toBeNull()
     }
   })
@@ -898,12 +900,10 @@ describe(`icicle shape`, () => {
         (element) => element.getAttribute(`transform`) ?? ``,
       )
       // narrow cells use vertical labels, the wide one stays horizontal
-      expect(
-        transforms.filter((transform) => transform.includes(`rotate(-90)`)).length,
-      ).toBeGreaterThan(0)
-      expect(
-        transforms.filter((transform) => !transform.includes(`rotate`)).length,
-      ).toBeGreaterThan(0)
+      expect(transforms.filter((transform) => transform.includes(`rotate(-90)`))).toHaveLength(
+        10,
+      )
+      expect(transforms.filter((transform) => !transform.includes(`rotate`))).toHaveLength(1)
     }, 20)
   })
 })

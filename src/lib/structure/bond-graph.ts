@@ -105,8 +105,8 @@ export function contract_bridges(graph: BondGraph): BondGraph {
   const degree = (site_idx: number): number => offsets[site_idx + 1] - offsets[site_idx]
   // Where the run of two-bonded sites left through `slot` of site `start` (of three or more
   // bonds) ends, with the sites it passes and the lattice shift summed along it
-  const run_end = (start: number, slot: number) => {
-    let prev = start
+  const run_end = (start: number, first_slot: number) => {
+    let [prev, slot] = [start, first_slot]
     const [passed, shift] = [[] as number[], [...shifts.subarray(3 * slot, 3 * slot + 3)]]
     while (degree(neighbors[slot]) === 2) {
       const [site_idx, entered] = [neighbors[slot], slot]

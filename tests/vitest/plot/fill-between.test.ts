@@ -84,8 +84,8 @@ describe(`boundary_value`, () => {
     expect(mid).toBeLessThanOrEqual(100)
   })
 
-  // Pin the hand-rolled cubic to d3's actual curveMonotoneX output at a non-knot x. monotone_interpolate
-  // re-implements d3 internals, so this guards against drift if d3 changes or the reimpl regresses.
+  // Pin the hand-rolled cubic to d3's actual curveMonotoneX output at a non-knot x.
+  // monotone_interpolate re-implements d3 internals, so this guards against drift.
   it(`matches d3 curveMonotoneX between knots`, () => {
     const x_values = [0, 10, 20, 30]
     const y_values = [0, 30, 15, 40]
@@ -161,7 +161,7 @@ describe(`resolve_boundary_points`, () => {
       series,
       `Fill boundary: aligned arrays must have equal lengths, got x=2, values=1`,
     ],
-    // untyped (Python/JSON) callers can send a typo, which used to render monotone silently
+    // untyped (Python/JSON) callers can send a typo
     [
       series_ref(0),
       [{ x: [0, 1], y: [0, 1], line_style: { curve: `cubic` } }] as unknown as DataSeries[],
@@ -588,7 +588,7 @@ describe(`fill_paths`, () => {
     expect([area.startsWith(`${upper_edge}L`), area.endsWith(`Z`)]).toStrictEqual([true, true])
   })
 
-  // a typo from untyped (Python/JSON) callers used to render monotone silently
+  // untyped (Python/JSON) callers can send a typo
   it(`throws on an unknown fill curve`, () => {
     const typo = `monotonex` as LineCurve
     expect(() => path_for(typo)).toThrow(`Unknown fill curve "monotonex"`)
@@ -659,7 +659,7 @@ describe(`convert_error_band_to_fill_region`, () => {
     ).toBeNull()
   })
 
-  // a short array used to read as NaN and silently drop the trailing points from the band
+  // a short array would read as NaN and drop the trailing points from the band
   it.each([
     [[1, 2], `error=2`],
     [{ upper: [1, 2, 3], lower: [1] }, `error.upper=3, error.lower=1`],
@@ -670,7 +670,7 @@ describe(`convert_error_band_to_fill_region`, () => {
     ).toThrow(`Error band eb: aligned arrays must have equal lengths, got y=3, ${detail}`)
   })
 
-  // untyped hosts can send one side of an asymmetric error, which crashed per point
+  // untyped hosts can send one side of an asymmetric error
   it.each([{ upper: 1 }, { lower: [1, 2, 3] }])(`rejects a one-sided error %j`, (error) => {
     const band = { series: base_ref, error: error as unknown as ErrorBand[`error`] }
     expect(() => convert_error_band_to_fill_region(band, mock_series)).toThrow(

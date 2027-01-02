@@ -11,12 +11,14 @@ import json
 import math
 import numbers
 import os
+import re
 import shutil
 import subprocess  # ruff: ignore[suspicious-subprocess-import] (runs FFmpeg)
 import unicodedata
 import urllib.request
 import uuid
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from functools import lru_cache, partial
 from typing import TYPE_CHECKING, Any, ClassVar
@@ -30,7 +32,7 @@ from matterviz.widgets._traits import optional_trait, validator
 
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable, Mapping, Sequence
     from typing import Literal
 
     from numpy.typing import ArrayLike
@@ -186,7 +188,7 @@ def export_image(
     return image
 
 
-# Inline HTML and local widgets share a gzipped bundle loaded from a blob.
+# Local widgets sync a gzipped bundle loaded from a blob.
 # `marimo export html` imports _esm from a data URL, where the uncompressed
 # bundle takes Chromium about 10 GB and crashes the tab.
 def _gunzip_script(
@@ -199,8 +201,6 @@ def _gunzip_script(
     limit: float = math.inf,
 ) -> str:
     """Insert a decoder defining ``bytes`` between two JS fragments, in one join."""
-    from concurrent.futures import ThreadPoolExecutor
-
     workers = 8 if parallel else 1
     chunk = max(96 * 1024, math.ceil(len(raw) / workers))
     compress = partial(gzip.compress, compresslevel=level, mtime=0)
@@ -246,6 +246,61 @@ export default bundle.default
 """,
         level=6,
     )
+
+
+@lru_cache(maxsize=4)
+def _inline_viewer(names: tuple[str, ...], texts: tuple[str, ...]) -> str:
+    """Loader of a page embedding these files of the split build, for a classic script:
+    some browsers take no import map once a module script ran.
+    """
+    # blob: modules can't import each other by relative path, but by mapped names. Other
+    # "./*.js" strings aren't files, like the import name moyo's WebAssembly looks up.
+    files = "|".join(map(re.escape, names))
+    own = re.compile(rf"""(["'`])\./(?=(?:{files})\1)""")
+    chunks = {
+        f"matterviz/{name}": own.sub(r"\1matterviz/", text)
+        for name, text in zip(names, texts, strict=True)
+    }
+    return _gunzip_script(
+        json.dumps(chunks).encode(),
+        "const imports = await (async () => {",
+        """\
+const chunks = Object.entries(JSON.parse(new TextDecoder().decode(bytes)))
+return Object.fromEntries(chunks.map(([name, text]) =>
+  [name, URL.createObjectURL(new Blob([text], { type: "text/javascript" }))]))
+})()
+const import_map = document.createElement("script")
+import_map.type = "importmap"
+import_map.textContent = JSON.stringify({ imports })
+document.head.append(import_map)
+const bundle = await import("matterviz/matterviz.js")
+""",
+        level=6,
+    )
+
+
+def html_loader(
+    widgets: Sequence[MatterVizWidget], *, inline: bool, esm_url: str | None
+) -> str:
+    """Script defining a page's ``bundle``: the viewer by URL or, for local builds and
+    offline exports, the parts of it these widgets can load.
+    """
+    if inline and esm_url is not None:
+        raise ValueError("pass either inline=True or esm_url=..., not both")
+    bundle_dir = widgets[0]._bundle_dir
+    if not inline and esm_url is None and _is_url(bundle_dir):
+        esm_url = widgets[0]._esm
+    if esm_url is not None:
+        url = json.dumps(esm_url).replace("<", r"\u003c")
+        return f"const esm_url = {url};\nconst bundle = await import(esm_url);"
+
+    def fetch(name: str) -> str:
+        return fetch_widget_asset(f"split/{name}", bundle_dir)
+
+    chunks = json.loads(fetch("widget-chunks.json"))
+    names = sorted({name for wid in widgets for name in chunks[wid.widget_type]})
+    with ThreadPoolExecutor(max_workers=16) as pool:  # many small downloads
+        return _inline_viewer(tuple(names), tuple(pool.map(fetch, names)))
 
 
 def _is_transparent(color: str | None) -> bool:
@@ -429,6 +484,16 @@ class MatterVizWidget(AnyWidget):
 
         super().__init__(**kwargs)
 
+    def __setattr__(self, name: str, value: Any) -> None:
+        """Set a trait, class or private attribute.
+
+        Raises:
+            AttributeError: For other names, e.g. typos, which no frontend reads.
+        """
+        if not name.startswith("_") and not hasattr(type(self), name):
+            raise AttributeError(f"Unknown {type(self).__name__} option: {name!r}")
+        super().__setattr__(name, value)
+
     def _repr_mimebundle_(
         self, **kwargs: Any
     ) -> tuple[dict[str, Any], dict[str, Any]] | None:
@@ -517,7 +582,7 @@ class MatterVizWidget(AnyWidget):
                 gray and trimmed to the painted content, so the image reads on light
                 and dark pages alike (e.g. READMEs).
             gpu: Render on the GPU where the machine has one: a 3D widget takes about
-                0.3 s instead of 2 s, most of which the software renderer spends
+                0.2 s instead of 0.9 s, most of which the software renderer spends
                 compiling shaders. The default renders in software, with the same
                 pixels on every machine.
             fonts: Font files by the family name the widget's ``css`` or its plot's
@@ -829,9 +894,9 @@ class MatterVizWidget(AnyWidget):
 
         Args:
             filename: Optional path to write the HTML to (parent dirs created).
-            inline: Embed the gzipped viewer bundle, so the file opens offline via
-                ``file://``. By default the page references the bundle URL the
-                widget loads (small file, needs internet; a local
+            inline: Embed the parts of the viewer this widget can load, gzipped, so
+                the file opens offline via ``file://``. By default the page references
+                the bundle URL the widget loads (small file, needs internet; a local
                 ``MATTERVIZ_ANYWIDGET_DIR`` build is inlined instead).
             esm_url: Explicit URL to load the bundle from (a host serving it with
                 CORS and a JavaScript MIME type). Mutually exclusive with ``inline``.
@@ -857,20 +922,9 @@ class MatterVizWidget(AnyWidget):
         return build_interactive_html(
             [state],
             filename=filename,
-            loader=self._html_loader(inline=inline, esm_url=esm_url),
+            loader=html_loader([self], inline=inline, esm_url=esm_url),
             title=type(self).__name__.removesuffix("Widget"),
         )
-
-    def _html_loader(self, *, inline: bool, esm_url: str | None) -> str:
-        """Embed the viewer for local builds and offline exports."""
-        if inline and esm_url is not None:
-            raise ValueError("pass either inline=True or esm_url=..., not both")
-        if not inline and esm_url is None and _is_url(self._esm):
-            esm_url = self._esm
-        if esm_url is None:
-            return _local_bundle_esm(self._resolve_esm())
-        url = json.dumps(esm_url).replace("<", r"\u003c")
-        return f"const esm_url = {url};\nconst bundle = await import(esm_url);"
 
 
 def _revive_buffers(value: Any) -> Any:

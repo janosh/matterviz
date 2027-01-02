@@ -10,6 +10,7 @@ import {
   SPRITE_MIN_MARKERS,
 } from '#lib/plot/core/canvas-markers.svelte.ts'
 import { prepare_canvas } from '#lib/plot/core/utils.ts'
+import { stub } from '../stub.ts'
 import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
 
 afterEach(() => {
@@ -44,7 +45,7 @@ const fake_ctx = () => {
       },
     })
   }
-  return ctx as unknown as CanvasRenderingContext2D & { calls: Call[] }
+  return stub<CanvasRenderingContext2D & { calls: Call[] }>(ctx)
 }
 // One marker as the tests write it, flat: position, opacity and its style fields
 type CanvasMarker = { cx: number; cy: number; opacity: number; style: MarkerStyle }
@@ -82,9 +83,9 @@ const batch = (n_markers: number, overrides: Partial<FlatMarker> = {}) =>
 // Symbol markers accumulate into one Path2D; these are the stamped entries.
 const stamps = (overrides: Partial<FlatMarker>) => filled_path(draw([marker(overrides)])).added
 
-// d3-color rejected modern syntax, which sent every marker with a page-canvas halo to SVG
-// (oklch() and friends resolve in the browser, which happy-dom's CSS parser rejects: a
-// Playwright test in scatter-plot.test.ts holds those)
+// d3-color rejects modern syntax, which canvas can draw (oklch() and friends resolve in the
+// browser, which happy-dom's CSS parser rejects: a Playwright test in scatter-plot.test.ts
+// holds those)
 test.each([
   [`none`, true],
   [`#4e79a7`, true],

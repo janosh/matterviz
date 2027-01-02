@@ -323,7 +323,9 @@ test(`provider skips style edits and supersedes pending interpolation changes`, 
     color_volume_id: undefined,
   })
   await change({ color_volume_id: `color` })
-  expect(first_geometry().getAttribute(`color`)).toBeDefined()
+  expect(first_geometry().getAttribute(`color`).count).toBe(
+    first_geometry().getAttribute(`position`).count,
+  )
   await change({ opacity: 0.4, color_scale: { value_range: [0, 3] } })
   props.volume_provider = { geometry: provider, scalars: sample } // only the object is new
   await settle()
@@ -388,6 +390,9 @@ test(`a failed sign change preserves both geometries and their polarity`, async 
   expect(meshes()).toHaveLength(2)
   for (const [idx, geometry] of geometries().entries()) expect(geometry).toBe(previous[idx])
   expect(polarity()).toStrictEqual([color, negative_color])
+  settings.layers[0].negative_color = undefined
+  await settle()
+  expect(polarity()).toStrictEqual([color, color])
 })
 
 test(`local layers survive a stalled remote request and its failure`, async () => {
@@ -518,7 +523,6 @@ test(`a remote color field gets transferable positions and resamples only on fie
   })
   expect(first_geometry()).toBe(geometry)
   expect(geometry.getAttribute(`position`)).toBe(positions)
-  expect(positions.array.length).toBeGreaterThan(0)
   const original = vertex_colors()
   await change({ color_scale: { value_range: [-2, 2] } })
   expect(vertex_colors()).not.toStrictEqual(original)
@@ -858,8 +862,8 @@ describe(`Isosurface`, () => {
     expect(geometry_of(meshes()[0]).getIndex()?.count).toBe(native_count)
   })
 
-  // A slider drag changes the isovalue every frame; a trailing debounce never fired until the
-  // pointer rested, so the surface froze for the whole drag
+  // A slider drag changes the isovalue every frame, so a trailing debounce would freeze the
+  // surface for the whole drag
   test(`an isovalue changed every frame rebuilds the surface every frame`, async () => {
     const props = mount_isosurface({ settings: with_layers([layer(0.3, { opacity: 1 })]) })
     await settle()
@@ -945,12 +949,10 @@ describe(`Isosurface`, () => {
       await settle()
       expect(meshes()).toHaveLength(0)
       expect(props.building).toBe(false)
-      expect(invalidate).toHaveBeenCalled()
+      expect(invalidate).toHaveBeenCalledWith()
     },
   )
 
-  // The rerun queued behind an in-flight worker rebuild used to fire after unmount, starting
-  // a worker job (and writing state) for a destroyed component
   test(`a rerun queued behind a worker rebuild is dropped on unmount`, async () => {
     const { props, pending } = mount_worker()
     await settle()
@@ -1078,7 +1080,7 @@ describe(`Isosurface`, () => {
     expect(geometry_of(meshes()[0])).toBe(geometry)
     expect(geometry.getAttribute(`color`).array).toBe(color_attr.array)
     expect(Float32Array.from(color_attr.array)).not.toStrictEqual(before)
-    expect(invalidate).toHaveBeenCalled()
+    expect(invalidate).toHaveBeenCalledWith()
     // null value_range ends auto-fit to the surface like an unset range; a set end overrides
     const rdbu_auto = Float32Array.from(color_attr.array)
     for (const [value_range, same] of [
@@ -1160,11 +1162,10 @@ describe(`Isosurface`, () => {
     expect(dispose).toHaveBeenCalledTimes(1)
   })
 
-  // A worker that dies after construction (chunk 404, OOM, module import failure) used to be
-  // console.error'd only, leaving the user staring at an unchanged scene with no explanation,
-  // and a main-thread extraction that threw (e.g. typed-array allocation failure) was an
-  // unhandled rejection. Standalone usage reports through the on_error prop; inside a host
-  // (Structure) the handler comes from context, and an explicit prop still wins over it
+  // A worker that dies after construction (chunk 404, OOM, module import failure) or a
+  // main-thread extraction that throws (e.g. typed-array allocation failure) is reported:
+  // standalone usage through the on_error prop, inside a host (Structure) through the handler
+  // from context, over which an explicit prop still wins
   test.each([
     [`worker`, `on_error prop`, true, false],
     [`worker`, `context handler`, false, true],
@@ -1203,7 +1204,8 @@ describe(`Isosurface`, () => {
     expect(winner).toHaveBeenCalledExactlyOnceWith(`Isosurface geometry failed: ${error_text}`)
     expect(loser).not.toHaveBeenCalled()
     expect(meshes()).toHaveLength(0)
-    expect(error_spy).toHaveBeenCalled()
+    const cause = expect.objectContaining({ message: error_text })
+    expect(error_spy).toHaveBeenCalledWith(`Isosurface geometry failed`, cause)
     expect(props.building).toBe(false)
     if (path === `main thread`) {
       // the failed rebuild left no stale state: the next geometry change extracts again

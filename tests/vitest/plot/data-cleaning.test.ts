@@ -1,5 +1,4 @@
 import type { DataSeries } from '#lib/plot/index.ts'
-import { assert_series_lengths } from '#lib/plot/core/types.ts'
 import {
   type CleaningConfig,
   type InvalidValueMode,
@@ -294,7 +293,6 @@ describe(`clean_series`, () => {
     const { series, quality } = clean_series(input, { in_place })
     expect(series === input).toBe(in_place)
     if (!in_place) expect(input).toStrictEqual(original)
-    expect(() => assert_series_lengths(series)).not.toThrow()
     expect(quality.invalid_values_found).toBe(1)
     // The break at the dropped point merges with the next break.
     expect(series).toStrictEqual(sample([0, 2, 3, 4], [1, 3]))
@@ -704,7 +702,7 @@ describe(`clean_multi_series`, () => {
     expect([xs, ...ys]).toStrictEqual(original)
   })
 
-  // silently truncating to the shortest array hid upstream length bugs
+  // truncating to the shortest array would hide upstream length bugs
   it(`rejects y arrays misaligned with x`, () => {
     expect(() => clean_multi_series(short, [gapped[0], short])).toThrow(
       `clean_multi_series: aligned arrays must have equal lengths, got x=3, y[0]=5, y[1]=3`,

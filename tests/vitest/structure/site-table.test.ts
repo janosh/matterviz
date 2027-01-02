@@ -50,7 +50,7 @@ test(`site_columns describe every column`, () => {
 })
 
 // Cells show the sidebar's 4 significant digits; DataTable's delegated tooltip gives the full
-// value of a rounded one (SiteTable once rendered its own copy of that logic)
+// value of a rounded one
 test(`SiteTable cells round to 4 digits and keep the full value on hover`, () => {
   const table = mount(SiteTable, {
     target: document.body,

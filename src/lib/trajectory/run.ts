@@ -151,15 +151,16 @@ export class TrajectoryProperties {
 
   // Reentrant pushes and completion follow the current batch, including across worker ports.
   // Only reentrant calls allocate queue entries; ordinary notifications dispatch directly.
-  private notify(batch: readonly TrajectoryMetadata[] | null): void {
+  private notify(first_batch: readonly TrajectoryMetadata[] | null): void {
     if (this.notifying) {
-      this.pending_notifications.push(batch && [...batch])
+      this.pending_notifications.push(first_batch && [...first_batch])
       return
     }
     this.notifying = true
     let errors: unknown[] | undefined
+    let batch: typeof first_batch | undefined = first_batch
     try {
-      for (;;) {
+      while (batch !== undefined) {
         for (const listener of this.listeners) {
           try {
             listener(batch ? [...batch] : [], batch === null)
@@ -169,9 +170,7 @@ export class TrajectoryProperties {
             errors.push(error)
           }
         }
-        const next = this.pending_notifications.shift()
-        if (next === undefined) break
-        batch = next
+        batch = this.pending_notifications.shift()
       }
     } finally {
       this.notifying = false

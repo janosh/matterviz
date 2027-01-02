@@ -189,9 +189,8 @@ test.describe(`Trajectory Component`, () => {
     `toolbar icons stay consistent and analysis anchors stay hidden`,
     { tag: `@single-viewer` },
     async ({ page }) => {
-      // The MSD/VACF/RDF/hotspots/structure-id panes keep their ViewerPane toggles inside
-      // the Analysis ToolbarMenu only as layout anchors; #439 moved the wrapper into a child
-      // component and a scoped selector stopped hiding them (stray toolbar icons)
+      // The MSD/VACF/RDF/hotspots/structure-id panes keep their ViewerPane toggles inside the
+      // Analysis ToolbarMenu only as layout anchors, which must stay hidden
       await controls.locator(`.analysis-button`).click() // loads the panes
       const anchors = controls.locator(`.analysis-dropdown-wrapper .analysis-toggle-anchor`)
       await expect(anchors).toHaveCount(5)
@@ -1202,7 +1201,7 @@ test.describe(`Trajectory Component`, () => {
       await first_item.click()
       await expect(first_item).toHaveClass(/hidden/)
 
-      // Regression: trigger a reactive update and verify hidden state persists.
+      // Trigger a reactive update and verify hidden state persists.
       await controls.getByRole(`button`, { name: `Next step`, exact: true }).click()
       await expect(first_item).toHaveClass(/hidden/)
     })

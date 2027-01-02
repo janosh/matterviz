@@ -156,9 +156,8 @@ test.each([
   },
 )
 
-// Regression: the root node is labelled with the verbatim filename, and `data.json` used
-// to be split at its dot, so no badge matched its tree node and clicking nodes never
-// resolved a value (click-to-render was dead for every real filename)
+// The root node is labelled with the verbatim filename: split at its dot, `data.json` would
+// match no tree node
 const keyed = { first: table_rows(1, 3), other: 1 }
 test.each([
   [`data.json`, keyed, `data.json.first`, `first`],

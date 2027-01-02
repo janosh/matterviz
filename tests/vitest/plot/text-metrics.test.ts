@@ -158,8 +158,8 @@ describe(`text metrics`, () => {
     expect(measure_text_line(`_`, TEST_FONT).ink_ascent).toBe(-2)
   })
 
-  // a canvas ignores a font shorthand it can't parse and keeps the previous font: a label in
-  // `var(--font)` after a 30 px title was measured (and cached) three times too wide
+  // a canvas ignores a font shorthand it can't parse, such as `var(--font)`, and keeps the
+  // previous font
   it(`measures an unparsable font family at its own size, whatever came before`, () => {
     let canvas_px = 10
     const context = mock_canvas_context({

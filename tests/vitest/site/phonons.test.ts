@@ -31,7 +31,7 @@ describe(`Phonon Module Tests`, () => {
       expect(band_struct.type, identifier).toBe(`phonon`)
       expect(band_struct.qpoints.length, identifier).toBeGreaterThan(MIN_QPOINTS)
       expect(band_struct.distance, identifier).toHaveLength(band_struct.qpoints.length)
-      expect(band_struct.nb_bands, identifier).toBeGreaterThan(0)
+      expect(band_struct.nb_bands, identifier).toBe(6) // 3 per atom of a diatomic primitive cell
       expect(band_struct.bands, identifier).toHaveLength(band_struct.nb_bands)
       // the transform preserves the raw dimensions, labels and phonon flags
       const raw = phonon_data[identifier].phonon_bandstructure
@@ -84,7 +84,6 @@ describe(`Phonon Module Tests`, () => {
       // Labeled qpoints must match labels_dict coordinates (within tolerance)
       for (const qpt of labeled_points) {
         const dict_coords = band_struct.labels_dict[qpt.label as string]
-        expect(dict_coords, `${identifier}: label ${qpt.label}`).toBeDefined()
         qpt.frac_coords.forEach((coord, idx) => {
           expect(
             Math.abs(coord - dict_coords[idx]),

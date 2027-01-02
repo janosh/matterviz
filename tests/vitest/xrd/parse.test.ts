@@ -550,8 +550,8 @@ describe(`parse_xrd_file routing`, () => {
     expect(await parse_xrd_file(content, filename)).toStrictEqual(expected)
   })
 
-  // Read as columns the first reverses on every other row; the second has one row (the header),
-  // which read as a single point of intensity 1 at 10°
+  // Read as columns the first would reverse on every other row; the second has one row (the
+  // header), a single point of intensity 1 at 10°
   test.each([
     [5, [`500 1 2 3 4`, `1 2 3 4 5`, `500 1 2 3 4`, `1 2 3 4 5`]],
     [1, [`500`, ...Array.from({ length: 19 }, (_, idx) => `${idx}`)]],
@@ -581,9 +581,9 @@ describe(`is_xrd_data_file`, () => {
   ])(`%s → %s`, (filename, expected) => expect(is_xrd_data_file(filename)).toBe(expected))
 })
 
-// The site's example files, with the 2θ grid each format encodes. A parser that silently fell
-// back to a default start/step (as the .asc, .dat and .raw paths once did) still produced a
-// "pattern" with max 100, which is why every row pins the first and last angle.
+// The site's example files, with the 2θ grid each format encodes. A parser falling back to a
+// default start/step still produces a "pattern" with max 100, which is why every row pins the
+// first and last angle.
 describe(`real example files`, () => {
   const site_xrd_dir = path.resolve(`src/site/xrd`)
   const load = async (filename: string) => {

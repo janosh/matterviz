@@ -128,11 +128,9 @@ export type DrivenProp = {
 }
 
 // JSON kinds of a model value. enum lists the allowed strings when every string the prop
-// accepts is a literal (e.g. camera_projection: perspective | orthographic), enum_keys the
-// properties of its object form taking those same strings, or a list, with their kinds
-// (color_scale's `scheme`: the bare name is short for it). integer (with its minimum) replaces
-// number for index and count keys, see integer_keys in model-schema.ts. default is a DrivenProp's
-// model_default
+// accepts is a literal (e.g. camera_projection: perspective | orthographic). integer (with its
+// minimum) replaces number for index and count keys, see integer_keys in model-schema.ts.
+// default is a DrivenProp's model_default
 export type ModelKind =
   | `string`
   | `number`
@@ -144,7 +142,6 @@ export type ModelKind =
 export type ModelKeySchema = {
   type: readonly ModelKind[]
   enum?: readonly string[]
-  enum_keys?: Readonly<Record<string, readonly ModelKind[]>>
   minimum?: number
   default?: unknown
 }
@@ -160,7 +157,6 @@ export const drive_prop = (key: string): DrivenProp => ({
 
 // Trait/prop names are listed as whitespace-separated words
 export const words = (list: string): string[] => list.trim().split(/\s+/)
-export const drive_props = (keys: string): DrivenProp[] => words(keys).map(drive_prop)
 
 // Like drive_prop, but a trait set to None reaches the component as null instead of its
 // default, for object props where null means off (e.g. color_bar=None hides the bar). {} keeps

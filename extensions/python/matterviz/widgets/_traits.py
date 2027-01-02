@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
+import difflib
 import functools
+import json
 import math
+import os
+import reprlib
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import traitlets as tl
 
+from matterviz.widgets._binary import BINARY_FORMAT
 from matterviz.widgets._normalize import (
     materialize_iterator,
     normalize_plot_json,
@@ -17,7 +22,7 @@ from matterviz.widgets._normalize import (
 
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterable
 
 
 # Mirror matterviz HierarchyChartState.export_sources: svelte-widgets' figure_sources
@@ -104,6 +109,110 @@ class JsonBool(tl.Bool):
         return super().validate(obj, value)
 
 
+# {type name: {"keys": {key: rule}, "required": [[key, ...], ...]}} of the objects
+# options hold, see checked_options
+with open(f"{os.path.dirname(__file__)}/_option_types.json", encoding="utf-8") as _file:
+    _OPTION_TYPES: dict[str, dict[str, Any]] = json.load(_file)
+# the keys of every object passed on to an HTML element
+_HTML_ATTRIBUTES = frozenset.intersection(
+    *(
+        frozenset(option_type["keys"])
+        for option_type in _OPTION_TYPES.values()
+        if "accesskey" in option_type["keys"]
+    )
+)
+
+
+# in this order: a bool is an int too
+_JSON_KINDS = {
+    "boolean": bool,
+    "number": (int, float),
+    "string": str,
+    "object": dict,
+    "array": (list, tuple),
+}
+
+
+def checked_options(value: Any, rule: dict[str, Any], label: str) -> Any:
+    """Value of an option, its words in the case the component reads. A rule
+    (OptionRule in model-schema.ts) names the JSON ``kinds`` taken, a dict's
+    ``type``, a string's ``values``, a list's ``lengths`` and the ``items`` rule of a
+    list or a dict with free keys, {} allows anything.
+
+    Raises:
+        TraitError: For a key, word or kind of value the component would ignore, or
+            a missing key it can't do without.
+    """
+    if not rule:
+        return value
+    value = materialize_iterator(value)
+    # arrays of dicts or words, which raw series still hold
+    if getattr(getattr(value, "dtype", None), "kind", None) in ("O", "U"):
+        value = value.tolist()
+    given = (kind for kind, cls in _JSON_KINDS.items() if isinstance(value, cls))
+    kinds = rule.get("kinds")
+    if kinds and (kind := next(given, None)) and kind not in kinds:
+        expected = " or ".join(kinds)
+        raise tl.TraitError(f"{label}: expected {expected}, got {reprlib.repr(value)}")
+    items = rule.get("items", {})
+    if isinstance(value, dict) and value.get("format") != BINARY_FORMAT:
+        option_type = _OPTION_TYPES[rule["type"]] if "type" in rule else {}
+        fields = option_type.get("keys", {})
+        for key in value if fields else ():
+            # fields hold HTML attributes but for these
+            if key not in fields and not str(key).startswith(("aria-", "data-")):
+                raise tl.TraitError(f"{label}: {_unknown('key', key, fields)}")
+        checked = {
+            key: checked_options(val, fields.get(key, items), f"{label}.{key}")
+            for key, val in value.items()
+        }
+        required = option_type.get("required", [[]])
+        if not any(value.keys() >= set(keys) for keys in required):
+            raise tl.TraitError(f"{label}: {_missing(value, required)}")
+        return checked
+    if isinstance(value, list | tuple):
+        if len(value) not in rule.get("lengths", [len(value)]):
+            lengths = " or ".join(map(str, rule["lengths"]))
+            raise tl.TraitError(
+                f"{label}: expected {lengths} items, got {reprlib.repr(value)}"
+            )
+        return [
+            checked_options(val, items, f"{label}[{idx}]")
+            for idx, val in enumerate(value)
+        ]
+    if "values" in rule and isinstance(value, str):
+        for word in rule["values"]:
+            if word.lower() == value.lower():
+                return word
+        raise tl.TraitError(f"{label}: {_unknown('value', value, rule['values'])}")
+    return value
+
+
+def _missing(given: dict[str, Any], required: list[list[str]]) -> str:
+    """Error naming what is left out of the key lists that share most with given."""
+    shared = [len(given.keys() & keys) for keys in required]
+    left_out = (
+        " and ".join(repr(key) for key in keys if key not in given)
+        for keys, n_shared in zip(required, shared, strict=True)
+        if n_shared == max(shared)
+    )
+    return f"missing {', or '.join(left_out)}"
+
+
+def _unknown(kind: str, given: Any, known: Iterable[str]) -> str:
+    """Error naming the known words close to the given one, else all of them."""
+    by_lower = {word.lower(): word for word in known}
+    close = difflib.get_close_matches(str(given).lower(), by_lower)
+    if close:
+        hint = f"did you mean {' or '.join(repr(by_lower[word]) for word in close)}?"
+    elif "accesskey" in known:
+        own = sorted(set(known) - _HTML_ATTRIBUTES)
+        hint = f"use one of {own} or an HTML attribute"
+    else:
+        hint = f"use one of {sorted(known)}"
+    return f"unknown {kind} {given!r}, {hint}"
+
+
 def _is_stored_value(trait: tl.TraitType, obj: Any, value: Any) -> bool:
     """Whether value is the trait's already validated value being set again:
     ``HasTraits.__init__`` re-sets every constructor kwarg after cross-validation,
@@ -125,9 +234,11 @@ class _JsonNormalized(tl.TraitType):
             return value
         value = materialize_iterator(value)  # raw traits too, before the List check
         mro = type(obj).__mro__
+        label = f"{type(obj).__name__}.{self.name}"
         if not any(self.name in vars(cls).get("_raw_json_traits", ()) for cls in mro):
-            label = f"{type(obj).__name__}.{self.name}"
             value = trait_errors(normalize_plot_json, value, label)
+        rule = self.metadata.get("options", {})
+        value = trait_errors(checked_options, value, rule, label)
         return super()._validate(obj, value)
 
 
@@ -153,15 +264,21 @@ _JSON_TRAITS = {
 }
 
 
-def optional_trait(trait_cls: Any, default_value: Any = None, **kwargs: Any) -> Any:
+def optional_trait(
+    trait_cls: Any,
+    default_value: Any = None,
+    options: dict[str, Any] | None = None,
+    **kwargs: Any,
+) -> Any:
     """Synced trait taking None, its default so the frontend component default
     applies (a prop whose None means off defaults to ``{}`` instead, e.g.
     ``color_bar``). Dict, List and Union traits JSON-normalize every assigned value,
     Float, Int and Bool traits take numpy scalars (Float rejects non-finite values).
+    ``options`` is the rule checked_options holds a Dict, List or Union value to.
     """
     trait_cls = _JSON_TRAITS.get(trait_cls, trait_cls)
     trait = trait_cls(allow_none=True, default_value=default_value, **kwargs)
-    return trait.tag(sync=True)
+    return trait.tag(sync=True, options=options or {})
 
 
 # JSON container traits a normalized value is checked against

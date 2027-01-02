@@ -23,7 +23,12 @@ export const cell_value_getter = (
   x_items: AxisItem[],
   y_items: AxisItem[],
 ): ((x_idx: number, y_idx: number) => CellValue) => {
-  if (Array.isArray(values)) return (x_idx, y_idx) => values[y_idx]?.[x_idx] ?? null
+  if (Array.isArray(values)) {
+    const [n_rows, n_cols] = [y_items.length, x_items.length]
+    if (values.length > n_rows || values.some((row) => row.length > n_cols))
+      throw new Error(`heatmap matrix values exceed ${n_rows} y_items x ${n_cols} x_items`)
+    return (x_idx, y_idx) => values[y_idx]?.[x_idx] ?? null
+  }
   const x_keys = x_items.map(axis_key)
   const y_keys = y_items.map(axis_key)
   return (x_idx, y_idx) => values[y_keys[y_idx]]?.[x_keys[x_idx]] ?? null

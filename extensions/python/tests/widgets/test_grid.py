@@ -66,7 +66,6 @@ def test_widget_grid_static_repr(monkeypatch: pytest.MonkeyPatch) -> None:
     )
     bundle = grid._repr_mimebundle_()
     assert bundle == {"image/png": (grid, {"width": 720, "dpi": 96})}
-    # used to crash with AttributeError: 'Label' object has no attribute 'to_img'
     mixed_grid = widget_grid({"plot": BarPlotWidget(), "note": ipw.Label("hi")})
     message = r"got \{\"<b style=.*>note</b>\": 'Label'\}"
     for export in (mixed_grid.to_html, mixed_grid.to_img):
@@ -119,7 +118,7 @@ def test_grid_shared_legend() -> None:
     """Every panel with a legend joins the one below the grid, keeping its other
     options, unless it hides its own.
     """
-    nested = BarPlotWidget(legend={"wrap": True})
+    nested = BarPlotWidget(legend={"responsive": True})
     hides = BarPlotWidget(show_legend=False)
     first = BarPlotWidget()
     plots = [first, widget_grid([nested], 1), hides, ipw.Label()]
@@ -127,7 +126,7 @@ def test_grid_shared_legend() -> None:
     assert grid.legend is not None
     name = grid.legend.name
     assert first.legend == {"shared": name}
-    assert nested.legend == {"wrap": True, "shared": name}
+    assert nested.legend == {"responsive": True, "shared": name}
     assert hides.legend is None
     assert (len(grid.children), grid.children[-1]) == (5, grid.legend)
     assert grid.legend.layout.grid_column == "1 / -1"

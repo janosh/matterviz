@@ -33,11 +33,18 @@ describe.runIf(has_build)(`anywidget bundle`, () => {
   })
 })
 
+type OptionRule = {
+  kinds?: string[]
+  type?: string
+  values?: string[]
+  lengths?: number[]
+  items?: OptionRule
+}
 type KeySchema = {
   format?: string
   type: string[]
   enum?: string[]
-  enum_keys?: Record<string, string[]>
+  options?: OptionRule
   minimum?: number
   default?: unknown
   output?: true
@@ -92,18 +99,40 @@ describe.runIf(has_build)(`widget-model-schema.json`, () => {
     [`trajectory`, `show_atoms`, { type: [`boolean`] }],
     [`convex_hull`, `show_stable`, { type: [`boolean`] }],
     // folded into x_axis.range
-    [`scatter_plot`, `x_range`, { type: [`array`] }],
+    [
+      `scatter_plot`,
+      `x_range`,
+      {
+        type: [`array`],
+        options: { kinds: [`array`], lengths: [2], items: { kinds: [`number`] } },
+      },
+    ],
     // nullable_prop: None hides the bar, so the wrapper's default is {} instead
-    [`scatter_plot`, `color_bar`, { type: [`object`, `null`], default: {} }],
-    [`scatter_plot`, `size_legend`, { type: [`object`, `null`], default: {} }],
-    // closed string sets also under the keys of the object form taking only them
+    [
+      `scatter_plot`,
+      `color_bar`,
+      {
+        type: [`object`, `null`],
+        default: {},
+        options: { kinds: [`object`], type: `scatter_plot.color_bar` },
+      },
+    ],
+    [
+      `scatter_plot`,
+      `size_legend`,
+      {
+        type: [`object`, `null`],
+        default: {},
+        options: { kinds: [`object`], type: `scatter_plot.size_legend` },
+      },
+    ],
     [
       `structure`,
       `show_controls`,
       {
         type: [`string`, `boolean`, `object`],
         enum: [`always`, `hover`, `never`],
-        enum_keys: { mode: [`string`] },
+        options: { kinds: [`string`, `boolean`, `object`], type: `structure.show_controls` },
       },
     ],
     // index and count keys are integers (TS has only number)
@@ -124,24 +153,56 @@ describe.runIf(has_build)(`widget-model-schema.json`, () => {
     [`eos_plot`, `fits`, { type: [`array`, `null`], output: true }],
     [`scatter_plot`, `hovered_point`, { type: [`object`, `null`], output: true }],
     [`scatter_plot`, `active_point`, { type: [`object`, `null`] }],
+    // rules for list items and the values of free keys
+    [
+      `scatter_plot`,
+      `series`,
+      {
+        type: [`array`],
+        options: {
+          kinds: [`array`],
+          items: { kinds: [`object`], type: `scatter_plot.series[]` },
+        },
+      },
+    ],
     // a list in JSON, the Set the component takes in the bundle
     [`structure`, `hidden_elements`, { type: [`array`] }],
   ])(`%s.%s is %j`, (widget_type, key, expected) => {
     expect(schema[widget_type].keys[key]).toStrictEqual(expected)
   })
 
-  test(`enum_keys are the scheme of color scales and the mode of show_controls`, () => {
-    const enum_keys = new Set<string>()
-    for (const { keys } of Object.values(schema)) {
-      for (const [key, spec] of Object.entries(keys)) {
-        if (spec.enum_keys) enum_keys.add(`${key}: ${JSON.stringify(spec.enum_keys)}`)
-      }
-    }
-    expect([...enum_keys].toSorted()).toStrictEqual([
-      `bond_color_scale: {"scheme":["string","array"]}`,
-      `color_scale: {"scheme":["string","array"]}`,
-      `show_controls: {"mode":["string"]}`,
+  // what Python rejects options by
+  test(`option types list the keys, words, kinds and lengths of nested options`, () => {
+    const types = read_json(`widget-option-types.json`) as Record<
+      string,
+      { keys: Record<string, OptionRule>; required?: string[][] }
+    >
+    expect(types[`scatter_plot.title.font`]).toStrictEqual({
+      keys: expect.objectContaining({ font_size: expect.any(Object) }),
+    })
+    // any one list of keys does, here of a region between curves or of a polygon
+    expect(types[`scatter_plot.fill_regions[]`].required).toStrictEqual([
+      [`lower`, `upper`],
+      [`polygon`],
     ])
+    // numbers of any count are data, checked where Python converts them
+    expect(types[`scatter_plot.series[]`].keys.y).toStrictEqual({ kinds: [`array`] })
+    expect(types[`box_plot.series[]`].keys.clip).toStrictEqual({
+      kinds: [`array`],
+      lengths: [2],
+      items: { kinds: [`number`] },
+    })
+    expect(types[`scatter_plot.x2_axis`].keys.scale_type.values).toContain(`log`)
+    expect(types[`structure.slice_settings`].keys.symmetric).toStrictEqual({
+      kinds: [`string`, `boolean`],
+      values: [`auto`],
+    })
+    expect(types[`structure.vector_configs[]`].keys).toHaveProperty(`color`)
+    // every rule names an existing type
+    for (let rule of Object.values(types).flatMap(({ keys }) => Object.values(keys))) {
+      while (rule.items) rule = rule.items
+      if (rule.type) expect(types).toHaveProperty([rule.type])
+    }
     expect(schema.heatmap_matrix.keys.color_scale.enum).toContain(`interpolateViridis`)
   })
 
@@ -179,7 +240,7 @@ describe.runIf(has_build)(`widget-model-schema.json`, () => {
         const {
           type,
           enum: values,
-          enum_keys,
+          options,
           minimum,
           default: _default,
           output,
@@ -189,9 +250,7 @@ describe.runIf(has_build)(`widget-model-schema.json`, () => {
         const where = `${widget_type}.${key}`
         expect(rest, where).toStrictEqual({})
         expect([undefined, true], where).toContain(output)
-        // keys of the object form take the string enum
-        if (enum_keys)
-          expect([type.includes(`object`), Boolean(values)], where).toStrictEqual([true, true])
+        if (options) expect(type.join(`,`), where).toMatch(/object|array/)
         // integer replaces number and always has a minimum
         expect(type.includes(`integer`), where).toBe(minimum !== undefined)
         expect(type.includes(`integer`) && type.includes(`number`), where).toBe(false)

@@ -100,9 +100,8 @@ describe(`Export functionality`, () => {
       )
     })
 
-    // Everything past `species x y z` used to vanish on export: no Properties= line was
-    // written at all, so a re-read saw only positions. Readers match column names
-    // case-insensitively and reject a repeat, so a case clash refuses the export.
+    // Readers match column names case-insensitively and reject a repeat, so a case clash
+    // refuses the export.
     it.each([
       [`forces`, { force: [-0.125, 0.25, 0.5] }],
       [`selective dynamics`, { selective_dynamics: [true, false, true] }],
@@ -224,7 +223,7 @@ describe(`Export functionality`, () => {
       }
     })
 
-    // The 4-component row is the regression: the check is xyz.length >= 3, not === 3
+    // 4-component rows pass too: the check is xyz.length >= 3, not === 3
     it.each([
       [`CIF`, structure_to_cif_str],
       [`POSCAR`, structure_to_poscar_str],
@@ -298,7 +297,7 @@ describe(`Export functionality`, () => {
     ])(
       `refuses a site with species %j in every format`,
       (species, problem) => {
-        const site = { ...make_site(`H`), species } as unknown as Site
+        const site = { ...make_site(`H`), species } as Site
         const structure: AnyStructure = {
           sites: [make_site(`H`), site],
           lattice: diag_lattice(2),
@@ -580,9 +579,9 @@ describe(`Export functionality`, () => {
     })
 
     // CIF keeps only cell parameters, which readers rebuild as a right-handed cell, so a
-    // left-handed lattice (det < 0) came back as its mirror image: the C->(H, F, Cl) triple
-    // product flipped from +1.68 to -1.68 (pymatgen's CifWriter does the same). POSCAR and
-    // XYZ keep the matrix and +1.68. The C moment's projection on C->H (1) must survive too.
+    // left-handed lattice (det < 0) must not come back as its mirror image, which flips the
+    // C->(H, F, Cl) triple product from +1.68 to -1.68 (as pymatgen's CifWriter does). POSCAR
+    // and XYZ keep the matrix. The C moment's projection on C->H (1) must survive too.
     it(`keeps the handedness of a left-handed lattice through CIF`, () => {
       const poscar = `left\n1.0\n0 6 0\n6 0 0\n0 0 6\nC H F Cl\n1 1 1 1\nCartesian\n0 0 0\n1 0 0\n0 1.2 0\n0 0 1.4`
       const original = parse_poscar(poscar)
@@ -607,7 +606,7 @@ describe(`Export functionality`, () => {
       const matrix_only = { ...original, lattice: { matrix: original.lattice.matrix } }
       expect(structure_to_cif_str(matrix_only as AnyStructure)).toBe(exported)
       const reparsed = parse_cif(exported)
-      expect(math.det_3x3(reparsed.lattice.matrix)).toBeGreaterThan(0)
+      expect(math.det_3x3(reparsed.lattice.matrix)).toBeCloseTo(216, 10)
       // 8-decimal fractional coords in a 6 Å cell leave ~1e-8 Å per coordinate
       expect(invariants(reparsed)).toStrictEqual(close_to(6))
     })
@@ -761,7 +760,6 @@ describe(`Export functionality`, () => {
         const coord_line = is_cif
           ? lines.find((line) => line.includes(`H1`))
           : lines.find((line) => /^0\.\d+ 0\.\d+ 0\.\d+$/.exec(line))
-        expect(coord_line).toBeDefined()
         expect(coord_line).toContain(expected)
       })
     })

@@ -125,7 +125,7 @@ describe(`scales`, () => {
       [[-1, 1e-30, 1e-20], `log`, 0.05],
       [[new Date(2023, 0, 1).getTime(), new Date(2023, 11, 1).getTime()], `time`, 0.1],
       [[42], `linear`, 0.1],
-      // one point in log10 (nice() collapsed it to [1e15, 1e15]), and on arcsinh
+      // one point in log10 (nice() alone gives [1e15, 1e15]), and on arcsinh
       [[1e15, 1e15 + 1], `log`, 0.05],
       [[1e15, 1e15 + 1], `arcsinh`, 0.05],
     ])(`pads %j on a %s scale`, (values, scale_type, padding) => {
@@ -137,7 +137,7 @@ describe(`scales`, () => {
       if (scale_type === `log`) expect(range[0]).toBeGreaterThan(0)
     })
 
-    // Unpadded (ScatterPlot's default) asinh/sinh round trips used to land an ulp inside these
+    // Unpadded (ScatterPlot's default) asinh/sinh round trips can land an ulp inside these
     test.each([
       [-17.1393039778679, 13049.493724387714],
       [14.555529952936858, -6042.3967554855035],
@@ -387,6 +387,12 @@ describe(`scales`, () => {
       },
       { values: [-0], error: 0, expected: { min: -0, max: -0, n_finite: 2 } },
       { values: [1, 2], error: undefined, expected: { n_finite: 0 } },
+      // NaN for one side arrives from Python as null: no bar there
+      {
+        values: [3],
+        error: { lower: 1, upper: null } as unknown as ErrorValues,
+        expected: { min: 2, max: 3, min_positive: 2, n_finite: 2 },
+      },
       // a null gap is no point, though null - 1 is a finite -1
       {
         values: [100, null, 102] as number[],
@@ -406,9 +412,9 @@ describe(`scales`, () => {
       })
     })
 
-    // untyped hosts can send one side of an asymmetric error, which crashed per point
+    // untyped hosts can send one side of an asymmetric error
     test(`rejects a one-sided asymmetric error`, () => {
-      const error = { upper: 1 } as unknown as ErrorValues
+      const error = { upper: 1 } as ErrorValues
       expect(() => accumulate_error_extent(empty_extent(), [1], error)).toThrow(
         `Asymmetric error needs both upper and lower, got {"upper":1}`,
       )
@@ -491,8 +497,8 @@ describe(`scales`, () => {
   })
 
   // A descending value_range asks for the largest value to draw the smallest marker. The
-  // arcsinh branch clamps by hand, not through d3's .clamp(true), so descending radius bounds
-  // collapsed it to a constant. 1000 is out of domain: it clamps to the end, not past it.
+  // arcsinh branch clamps by hand, not through d3's .clamp(true), so it must sort its bounds.
+  // 1000 is out of domain: it clamps to the end, not past it.
   const ends = [1, 100, 1000]
   test.each<[ScaleType, [number | null, number | null], Vec2, number[], number[]]>([
     [`log`, [1, 100], [2, 10], [1, 10, 100], [2, 6, 10]],
@@ -605,7 +611,7 @@ describe(`scales`, () => {
       { min: 0.2, max: 0.8, ticks: 5, expected: [0.2, 0.4, 0.6, 0.8] },
       { min: 1.5, max: 1.6, ticks: 5, expected: [1.5, 1.52, 1.54, 1.56, 1.58, 1.6] },
       // under two powers of ten in range, d3's fine ticks or their 1-2-5 mantissas, whichever
-      // is closer to the count (d3 alone gave 17 ticks on [0.0184, 0.993] for 6 or even 2)
+      // is closer to the count (d3 alone has 17 ticks on [0.0184, 0.993] for 6 or even 2)
       { min: 0.5, max: 5, ticks: 10, expected: [0.5, 0.6, 0.7, 0.8, 0.9, 1, 2, 3, 4, 5] },
       { min: 50, max: 500, ticks: 6, expected: [50, 100, 200, 500] },
       { min: 0.0184, max: 0.993, ticks: 6, expected: [0.02, 0.05, 0.1, 0.2, 0.5] },
@@ -636,8 +642,7 @@ describe(`scales`, () => {
       )
     })
 
-    // 1-2-5 mantissas only replace sparser ticks: [2, 8] with 10 ticks gave [2, 5] while 5
-    // gave [2..8], and [0.3, 3] with 10 gave [0.5, 1, 2]
+    // 1-2-5 mantissas only replace sparser ticks: alone they are [2, 5] on [2, 8]
     test.each([
       [2, 8],
       [0.3, 3],
@@ -1015,8 +1020,7 @@ describe(`scales`, () => {
     test(`forward transform maps domain ends to range ends and 0 to the symmetric midpoint`, () => {
       const positive = scale_arcsinh(1).domain([0, 100]).range([0, 100])
       expect([positive(0), positive(100)]).toStrictEqual([0, 100])
-      expect(positive(50)).toBeGreaterThan(0)
-      expect(positive(50)).toBeLessThan(100)
+      expect(positive(50)).toBeCloseTo((100 * Math.asinh(50)) / Math.asinh(100), 10)
       const symmetric = scale_arcsinh(1).domain([-100, 100]).range([0, 100])
       expect([symmetric(-100), symmetric(0), symmetric(100)]).toStrictEqual([0, 50, 100])
     })
@@ -1077,7 +1081,7 @@ describe(`scales`, () => {
       [`mixed range near zero shares one nice step across zero`, -1.3, 1.7, 1, 5, [-1, -0.5, 0, 0.5, 1, 1.5]],
       // a low count over a wide mixed range keeps the outermost decades, not every one
       [`small count keeps spread-out outer ticks`, -100, 100, 1, 4, [-100, -10, 0, 10, 100]],
-      // a view inside one decade holds at most one 1-2-5 multiple, which left the axis bare
+      // a view inside one decade holds at most one 1-2-5 multiple
       [`sub-decade view without a 1-2-5 multiple gets linear ticks`, 518, 663, 1, 5, [520, 540, 560, 580, 600, 620, 640, 660]],
       [`sub-decade view with one 1-2-5 multiple gets linear ticks`, 1272, 2100, 100, 5, [1400, 1600, 1800, 2000]],
       [`negative sub-decade view mirrors the linear ticks`, -47500, -33000, 1, 3, [-45000, -40000, -35000]],

@@ -102,15 +102,18 @@ def test_envelope_kind_mismatch_raises() -> None:
 _N_BIG = BINARY_SERIES_MIN_POINTS
 
 
-@pytest.mark.parametrize("widget_cls", [ScatterPlotWidget, BinnedScatterPlotWidget])
-def test_large_plot_series_sync_as_binary(widget_cls: type) -> None:
+@pytest.mark.parametrize(
+    ("widget_cls", "column"),
+    [(ScatterPlotWidget, "color_values"), (BinnedScatterPlotWidget, "size_values")],
+)
+def test_large_plot_series_sync_as_binary(widget_cls: type, column: str) -> None:
     """Large numeric series sync as plot-series envelopes, others as JSON."""
     x_vals = np.arange(_N_BIG, dtype=np.int32)
-    colors = np.full(_N_BIG, np.nan)
-    big = {"x": x_vals, "y": x_vals * 0.5, "color_values": colors, "label": "big"}
-    small = {"x": range(3), "y": [3.0, 4.0, 5.0], "color_values": [np.nan, np.inf, 1]}
-    # as lists, non-finite colors as the null gaps of JSON
-    small_json = small | {"x": [0, 1, 2], "color_values": [None, None, 1]}
+    gaps = np.full(_N_BIG, np.nan)
+    big = {"x": x_vals, "y": x_vals * 0.5, column: gaps, "label": "big"}
+    small = {"x": range(3), "y": [3.0, 4.0, 5.0], column: [np.nan, np.inf, 1]}
+    # as lists, non-finite values as the null gaps of JSON
+    small_json = small | {"x": [0, 1, 2], column: [None, None, 1]}
     categorical = {"x": ["a"] * _N_BIG, "y": np.ones(_N_BIG)}
     widget = widget_cls(series=[big, small, categorical])
     envelope, small_out, cat_out = widget.series
@@ -118,10 +121,10 @@ def test_large_plot_series_sync_as_binary(widget_cls: type) -> None:
     assert envelope["kind"] == "plot-series"
     assert envelope["label"] == "big"
     arrays = decode_envelope(envelope)
-    assert set(arrays) == {"x", "y", "color_values"}
+    assert set(arrays) == {"x", "y", column}
     assert all(arr.dtype == np.float64 for arr in arrays.values())
     np.testing.assert_array_equal(arrays["y"], x_vals * 0.5)
-    assert np.isnan(arrays["color_values"]).all()  # gaps allowed off x/y
+    assert np.isnan(arrays[column]).all()  # gaps allowed off x/y
     assert small_out == small_json
     assert cat_out["x"][0] == "a"
     widget.series = [envelope]  # ready envelopes pass through on reassignment
@@ -184,8 +187,7 @@ def _bad_series_cases(n_points: int) -> list[Any]:
         ("y short", {"y": np.zeros(short)}),
         ("x short", {"x": np.zeros(short)}),
         ("y long", {"x": np.arange(n_points), "y": np.arange(n_points + 1)}),
-        ("one color", {"color_values": [1.0]}),
-        ("colors with a None gap short", {"color_values": [None] * short}),
+        ("sizes with a None gap short", {"size_values": [None] * short}),
         ("two sizes", {"size_values": [1.0, 2.0]}),
     ):
         lengths = {"x": n_points, "y": n_points}
@@ -213,8 +215,8 @@ def _bad_series_cases(n_points: int) -> list[Any]:
     )
     add(
         "NaN in a JSON field",
-        f"{invalid}.point_style.radius contains non-finite float value: nan.",
-        point_style={"radius": np.nan},
+        f"{invalid}.id contains non-finite float value: nan.",
+        id=np.nan,
     )
 
     not_numeric = "TypeError: Plot series values must be numeric. Got"
@@ -251,10 +253,12 @@ def test_bad_plot_series_raise_alike_at_any_size(
 def test_large_box_samples_sync_as_binary() -> None:
     """Box/raincloud samples (y only) of large series sync as binary arrays."""
     samples = np.random.default_rng(seed=0).normal(size=_N_BIG)
-    (envelope, small) = BoxPlotWidget(
-        series=[{"y": samples, "label": "a"}, {"y": [1, 2]}]
-    ).series
-    assert envelope["kind"] == "plot-series"
+    widget = BoxPlotWidget(
+        series=[{"y": samples, "label": "a", "kind": "violin"}, {"y": [1, 2]}]
+    )
+    widget.series = list(widget.series)  # ready envelopes stay valid
+    (envelope, small) = widget.series
+    assert (envelope["kind"], envelope["series_kind"]) == ("plot-series", "violin")
     assert envelope["label"] == "a"
     np.testing.assert_array_equal(decode_envelope(envelope)["y"], samples)
     assert small == {"y": [1, 2]}

@@ -74,13 +74,16 @@ describe(`BoxPlot`, () => {
     `renders with %s`,
     async (_label, props) => {
       const plot = await mount_sized_box_plot(props)
-      const expected = rendered_box_count(props.series)
+      const { series = [] } = props
+      const expected = rendered_box_count(series)
       expect(plot.querySelectorAll(`.box-series`)).toHaveLength(expected)
       expect(plot.querySelectorAll(`g.box-series[role="button"]`)).toHaveLength(expected)
       expect(plot.querySelectorAll(`.value-label`)).toHaveLength(
         props.show_value_labels ? expected : 0,
       )
-      expect(plot.querySelectorAll(`g.x-axis g.tick`).length).toBeGreaterThan(0)
+      expect(plot.querySelectorAll(`g.x-axis g.tick`)).toHaveLength(
+        series.length === 0 ? 6 : series.length,
+      )
     },
   )
 
@@ -134,7 +137,7 @@ describe(`BoxPlot`, () => {
           .filter((attr) => attr.value.includes(`NaN`))
           .map((attr) => attr.name),
       )
-      expect(plot.querySelectorAll(`g.box-series`).length).toBeGreaterThan(0)
+      expect(plot.querySelectorAll(`g.box-series`)).toHaveLength(1)
       expect(nan_attrs).toStrictEqual([])
     },
   )
@@ -234,7 +237,7 @@ describe(`BoxPlot`, () => {
         [vertical ? `y_axis` : `x_axis`]: { range: [-8, 9] },
       })
       const outlier_circles = [...tukey.querySelectorAll(`.box-series circle`)]
-      expect(outlier_circles.length).toBeGreaterThan(0)
+      expect(outlier_circles).toHaveLength(4) // all but 100
       const clip = svg_rect(query(tukey, `clipPath rect`))
       const [clip_start, clip_size] = vertical ? [clip.y, clip.height] : [clip.x, clip.width]
       const centers = outlier_circles.map((circle) =>
@@ -280,7 +283,7 @@ describe(`BoxPlot`, () => {
         )
         const pts = sample_points(plot)
         expect(pts).toHaveLength(82)
-        // Outliers are among the samples now, not drawn a second time
+        // Outliers are among the samples, not drawn a second time
         expect(plot.querySelectorAll(`.box-series circle:not(.sample-point)`)).toHaveLength(0)
         const [value_of, cross_of] =
           orientation === `vertical` ? ([`y`, `x`] as const) : ([`x`, `y`] as const)
@@ -393,8 +396,7 @@ describe(`BoxPlot`, () => {
       observer.disconnect()
       expect(added_circles).toBe(0)
       const n_markers = 1101
-      expect(vi.mocked(ctx.arc).mock.calls.length % n_markers).toBe(0)
-      expect(ctx.arc).toHaveBeenCalled()
+      expect(ctx.arc).toHaveBeenCalledTimes(n_markers)
       expect(new Set(strokes)).toStrictEqual(new Set([`teal`]))
       // box A's hover target reaches up to its far outlier (100 tops the value axis), not
       // just its whisker box around 10
@@ -981,10 +983,7 @@ describe(`BoxPlot`, () => {
       throw new TypeError(`Show mean/outliers are not checkboxes`)
     }
     expect([mean.checked, outliers.checked]).toStrictEqual([false, true])
-    const [kde_calls, summary_calls] = [kde_spy, summary_spy].map(
-      (spy) => spy.mock.calls.length,
-    )
-    expect(Math.min(kde_calls, summary_calls)).toBeGreaterThan(0)
+    for (const spy of [kde_spy, summary_spy]) expect(spy).toHaveBeenCalledOnce()
     // no outliers drawn once they're toggled off; the mean line appears, without re-estimating
     mean.click()
     outliers.click()
@@ -995,19 +994,15 @@ describe(`BoxPlot`, () => {
     // dropping the box keeps every violin, and so their density estimates
     await set_value(`Glyph`, `violin`)
     expect(plot.querySelectorAll(`.iqr-box`)).toHaveLength(0)
-    expect([kde_spy, summary_spy].map((spy) => spy.mock.calls.length)).toStrictEqual([
-      kde_calls,
-      summary_calls,
-    ])
+    for (const spy of [kde_spy, summary_spy]) expect(spy).toHaveBeenCalledOnce()
     await reset_section(`box / violin`, plot)
     expect([mean.checked, outliers.checked]).toStrictEqual([false, true])
     expect(plot.querySelectorAll(`.box-series line[stroke-dasharray="3 2"]`)).toHaveLength(0)
   })
 })
 
-// The tick of an unlabeled box used to read its 0-based index while legend and CSV said
-// `Box 1`, and its aria-label read `box 1: , median`. The CSV has one row per visible box
-// with its five-number summary and outliers, the JSON the same with outliers as a list
+// The CSV has one row per visible box with its five-number summary and outliers, the JSON the
+// same with outliers as a list
 test(`unlabeled boxes are numbered from 1 in ticks, legend, aria-labels and exports`, async () => {
   const on_export = vi.fn()
   const plot = await mount_sized_box_plot({

@@ -132,8 +132,8 @@ END_BLOCK_BANDGRID_3D
       else expect(parse_grid(content, `test.bxsf`).fermi_energy).toBe(expected)
     })
 
-    // a non-zero origin: it was parsed and never read, while extract_fermi_surface re-centres
-    // on Γ unconditionally, so a header encoding that shift would apply it twice
+    // a non-zero origin: extract_fermi_surface re-centres on Γ unconditionally, so a header
+    // encoding that shift would apply it twice
     // oxfmt-ignore
     test.each([
       [`a non-zero grid origin`, `0.0 0.0 0.0`, `-0.5 -0.5 -0.5`, /origin \[-0.5, -0.5, -0.5\] is not supported/],
@@ -393,8 +393,8 @@ END_BLOCK_BANDGRID_3D
       ])
     })
 
-    // left undefined, n_spins labelled both channels' sheets spin null (colliding sheet keys)
-    // and counted 2 electrons per state in each channel's DOS
+    // left undefined, n_spins labels both channels' sheets spin null (colliding sheet keys)
+    // and counts 2 electrons per state in each channel's DOS
     test(`infers n_spins and n_bands left out of BandGridData JSON from its energies`, () => {
       const band = [[[0, 1]], [[2, 3]]]
       const json = {
@@ -418,7 +418,7 @@ END_BLOCK_BANDGRID_3D
         { energies: [[[[[0, 1, 2]], [[3, 4, 5]]]]], k_grid: [3, 1, 2] },
         /energies\[0\]\[0\] has shape 2×1×3 but k_grid is 3×1×2/,
       ],
-      // E_F + mu is the isovalue: without E_F no surface came out and no error said why
+      // E_F + mu is the isovalue, so a missing E_F must be reported
       [
         `no fermi_energy`,
         { energies: [[[[[1]]]]] },

@@ -2,13 +2,20 @@ import type { Vec3 } from '#lib/math.ts'
 import type { Crystal, Site } from '#lib/structure/index.ts'
 import { StructureDiff } from '#lib/structure-diff/index.ts'
 import { compute_structure_diff } from '#lib/structure-diff/compute.ts'
-import { type ComponentProps, mount, tick, unmount } from 'svelte'
+import { ArrowMesh } from '#lib/structure/arrow-mesh.ts'
+import { AtomInstances } from '#lib/structure/atom-instances.ts'
+import { type Component, type ComponentProps, flushSync, mount, tick, unmount } from 'svelte'
+import { Matrix4, Vector3 } from 'three/webgpu'
 import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
+import { threlte_stub } from '../isosurface/threlte-stub.ts'
 import { scene_stub } from '../structure/scene-stub.ts'
+import { flush_set } from '../setup.ts'
 import { make_crystal } from '../test-fixtures.ts'
 
 vi.mock(`@threlte/core`, async (import_original) => ({
-  ...(await import_original<Record<string, unknown>>()),
+  ...(await (
+    await import(`../isosurface/threlte-stub.ts`)
+  ).mock_threlte_core(import_original)),
   Canvas: (await import(`../structure/scene-stub.ts`)).Canvas,
 }))
 // passthrough spy: counts diff recomputes per interaction
@@ -154,6 +161,57 @@ describe(`StructureDiff`, () => {
     await tick()
     expect(props.arrow_scale).toBe(1)
     expect(reset()?.style.visibility).toBe(`hidden`)
+  })
+
+  test(`ghosts mark the reference sites, arrows run from each to its target atom`, async () => {
+    const options = { reference, target, remove_drift: false }
+    const props = $state<ComponentProps<typeof StructureDiff>>(options)
+    await mount_diff(props)
+    // what the scene renders inside the structure, with radii telling the sites apart
+    const scene_children = scene_stub.props?.scene_children as unknown as (
+      anchor: unknown,
+      args: () => { site_radius: (site: Site, site_idx: number) => number },
+    ) => Record<string, unknown>
+    const overlay: Component = (anchor) =>
+      scene_children(anchor, () => ({ site_radius: (_site, site_idx) => site_idx + 1 }))
+    mounted.push(mount(overlay, { target: document.body }))
+    flushSync()
+    const drawn = () => {
+      const objects = threlte_stub.nodes.map((node) => node.props.is)
+      const ghosts = objects.find((object) => object instanceof AtomInstances)
+      const [shafts, heads] = objects.filter((object) => object instanceof ArrowMesh)
+      const matrix = new Matrix4()
+      // a shaft's start and a head's tip, halfway along their unit-high geometries; an atom
+      // that didn't move has an arrow of no size
+      const arrow_end = (mesh: ArrowMesh, height: number) =>
+        target.sites.map((_site, idx) => {
+          mesh.getMatrixAt(idx, matrix)
+          if (matrix.determinant() === 0) return null
+          return new Vector3(0, height, 0).applyMatrix4(matrix).toArray()
+        })
+      return {
+        ghosts: ghosts && Array.from(ghosts.positions.array.slice(0, 4 * ghosts.count)),
+        starts: shafts && arrow_end(shafts, -0.5),
+        tips: heads && arrow_end(heads, 0.5),
+      }
+    }
+    const near = (values: number[]) => values.map((value) => expect.closeTo(value, 5))
+    // the Cl came from across the a face: its ghost is 0.2 Å away, not 4.8 Å
+    for (const [arrow_scale, na_x, cl_x] of [
+      [1, 0, -0.1],
+      [3, -0.1, -0.5],
+    ]) {
+      flush_set(props, { arrow_scale })
+      expect(drawn()).toStrictEqual({
+        ghosts: near([na_x, 0, 0, 1, cl_x, 2.5, 0, 2, 2.5, 2.5, 2.5, 3]),
+        starts: [near([na_x, 0, 0]), near([cl_x, 2.5, 0]), null],
+        tips: [near([0.05, 0, 0]), near([0.1, 2.5, 0]), null],
+      })
+    }
+    flush_set(props, { show_ghost: false })
+    expect(drawn()).toMatchObject({ ghosts: undefined, tips: expect.any(Array) })
+    flush_set(props, { show_ghost: true, show_arrows: false })
+    expect(drawn()).toMatchObject({ ghosts: expect.any(Array), tips: undefined })
   })
 
   test(`mismatched compositions show the error instead of a viewer`, async () => {

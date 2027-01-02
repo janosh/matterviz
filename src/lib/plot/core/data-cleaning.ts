@@ -305,7 +305,8 @@ export function detect_instability(
 class SlidingSum {
   private partials: number[] = []
 
-  add(value: number): void {
+  add(term: number): void {
+    let value = term
     let write_idx = 0
     for (const partial of this.partials) {
       const high = value + partial

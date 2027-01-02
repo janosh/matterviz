@@ -30,7 +30,7 @@ describe(`PhaseDiagramControls`, () => {
     ].find((input) => input.closest(`label`)?.textContent?.includes(`X-axis ticks`))
     if (!tick_input) throw new Error(`X-axis tick input not found`)
 
-    // typing 12 passes through 1: it used to commit as 2 and rewrite the field, giving 22 -> 15
+    // typing 12 passes through 1, which must not commit as 2 and rewrite the field
     for (const [input, expected] of [
       [``, 5],
       [`99`, 5],

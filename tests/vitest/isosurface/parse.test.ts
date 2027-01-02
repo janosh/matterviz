@@ -120,7 +120,6 @@ describe(`parse_float_block`, () => {
 // === CHGCAR Tests ===
 
 describe(`parse_chgcar`, () => {
-  // An unknown symbol used to be drawn as He (the index-1 fallback): a wrong, plausible cell
   test(`strips potential suffixes and rejects a symbol naming no element`, () => {
     const result = parse_chgcar(make_chgcar({ elements: `Fe_pv O/abc123`, counts: `1 1` }))
     expect(elements_of(result)).toStrictEqual([`Fe`, `O`])
@@ -173,16 +172,15 @@ describe(`parse_chgcar`, () => {
     )
   })
 
-  // Both forms come from the header grammar parse_poscar has always implemented and
-  // parse_chgcar used to ignore: three per-axis Cartesian factors, and a negative single
-  // factor that is a TARGET CELL VOLUME rather than a multiplier
+  // Same header grammar as parse_poscar: three per-axis Cartesian factors, and a negative
+  // single factor that is a TARGET CELL VOLUME rather than a multiplier
   const unit_cube = [`1.0  0.0  0.0`, `0.0  1.0  0.0`, `0.0  0.0  1.0`]
   // rows read as lattice vectors, not columns: a transposed matrix gives a = 2.795
   const hexagonal = [`2.5  0.0  0.0`, `1.25  2.1651  0.0`, `0.0  0.0  6.66`]
   test.each([
     [`three per-axis factors`, `2 1 3`, unit_cube, [2, 1, 3], 6],
     [`negative factor = target volume`, `-27.0`, unit_cube, [3, 3, 3], 27],
-    // 0.5 * 6 = 3 per axis; parseFloat used to stop at the `D` and read this as 5.0
+    // 0.5 * 6 = 3 per axis
     [`Fortran exponent factor`, `5.0D-01`, [`6 0 0`, `0 6 0`, `0 0 6`], [3, 3, 3], 27],
     // a trailing comment is ignored, as parseFloat did
     [`commented factor`, `2.0 ! scale`, unit_cube, [2, 2, 2], 8],
@@ -278,8 +276,7 @@ describe(`parse_chgcar`, () => {
   })
 
   // Real VASP CHGCARs follow each block with augmentation occupancies (and a spin-polarized
-  // one may carry a per-atom moment line); the parser used to stop there and silently drop
-  // the magnetization block
+  // one may carry a per-atom moment line), also before the magnetization block
   const aug = `augmentation occupancies   1   8\n  0.1234E+00  0.2345E+00 -0.3456E-01`
   test.each([
     [`no augmentation`, ``],
@@ -318,13 +315,11 @@ describe(`parse_chgcar`, () => {
     [`non-finite atom count`, make_chgcar({ counts: `nan` }), /CHGCAR/],
     [`fractional atom count`, make_chgcar({ counts: `1.5` }), /CHGCAR/],
     [`negative atom count`, make_chgcar({ counts: `-1` }), /CHGCAR/],
-    // used to parse two sites and silently drop the third symbol, leaving the volumetric
-    // block to be read from the wrong offset
+    // dropping the third symbol would read the volumetric block from the wrong offset
     [`symbol and count lines of different length`, make_chgcar({ elements: `H O Na`, counts: `1 1`, positions: [`0 0 0`, `0.5 0.5 0.5`] }), /CHGCAR/],
     [`singular lattice`, make_chgcar({ lattice: [`5.0  0.0  0.0`, `0.0  0.0  0.0`, `0.0  0.0  5.0`], coord_mode: `Cartesian`, positions: [`0.0  0.0  0.0`, `1.0  0.0  1.0`] }), /singular/],
     // a truncated first block throws instead of zero-padding the grid
     [`truncated first block`, make_chgcar({ data: `1.0  2.0  3.0` }), /block 1 .*expected 8 values, got 3/],
-    // used to yield a site at NaN coordinates
     [`short atom line`, make_chgcar({ counts: `1`, positions: [`0.0 0.5`] }), /CHGCAR atom 1 coordinates: expected 3 coordinates, got 2/],
     [`non-numeric atom line`, make_chgcar({ counts: `1`, positions: [`0.0 0.5 abc`] }), /expected 3 finite coordinates, got \[0, 0.5, NaN\]/],
     // a charge file holds 1, 2 (collinear spin) or 4 (noncollinear) blocks
@@ -394,10 +389,9 @@ function make_cube({
 }
 
 describe(`parse_cube`, () => {
-  // A .cube header declares its atom count and grid size, and both used to be trusted before
-  // any data was read. At EOF `read_text_line` returns an empty line without advancing, so an
-  // inflated atom count just span (4e6 took 847 ms, 1e9 would never return), and the grid size
-  // sized a Float64Array outright: a 110-byte file claiming 600x600x600 allocated 1.7 GB.
+  // A .cube header's atom count and grid size must not be trusted before any data is read: at
+  // EOF `read_text_line` returns an empty line without advancing, so 1e9 atoms would spin
+  // forever, and a 110-byte file claiming 600x600x600 points would allocate 1.7 GB.
   const tiny_header = (n_atoms: number, dims: [number, number, number]) =>
     [
       `comment`,
@@ -425,7 +419,7 @@ describe(`parse_cube`, () => {
     const warn = vi.spyOn(console, `warn`).mockImplementation(() => {})
     const alloc = vi.spyOn(globalThis, `Float64Array`)
     expect(() => parse_cube(content)).toThrow(message)
-    // the atom loop used to spin once per declared atom, warning each time (847 ms)
+    // not one warning per declared atom
     expect(warn.mock.calls.length).toBeLessThanOrEqual(1)
     expect(alloc).not.toHaveBeenCalled()
   })
@@ -467,8 +461,7 @@ describe(`parse_cube`, () => {
     expect(result.structure.sites[0].species[0].element).toBe(expected)
   })
 
-  // 119 is off the table and -1 is not an element at all; both used to render as hydrogen,
-  // with real radii and real bonds
+  // 119 is off the table and -1 is not an element at all
   test.each([119, -1])(`rejects atomic number %i`, (z_num) => {
     expect(() => parse_cube(make_cube({ n_atoms: 1, atoms: [[z_num, 0, 0, 0, 0]] }))).toThrow(
       `Cube file has atomic number ${z_num}, which is not a chemical element`,
@@ -498,8 +491,7 @@ describe(`parse_cube`, () => {
   })
 
   // A cube with N values per grid point interleaves N fields in one data block (as ASE reads
-  // them): one volume per field. Reading nx·ny·nz values off the front returned one volume
-  // alternating MO1/MO2 over half the grid; Gaussian wraps the orbital header at 10 integers.
+  // them): one volume per field. Gaussian wraps the orbital header at 10 integers.
   test.each([
     [
       `orbital header`,
@@ -551,7 +543,6 @@ describe(`parse_cube`, () => {
     [`too-short file`, `title\ncomment\n`, /too short/],
     [`malformed header (NaN n_atoms)`, make_cube({ n_atoms: `abc` }), /header line 3 malformed/],
     [`truncated data block (no zero-padding)`, make_cube({ data: `1.0  2.0  3.0  4.0` }), /expected 8 data values, got 4/],
-    // coplanar voxel vectors used to fall back to an identity cell for atom placement
     [`coplanar voxel vectors`, make_cube({ voxels: [[1, 0, 0], [0, 1, 0], [1, 1, 0]] }), /singular/],
   ])(`throws for %s`, (_label, content, pattern) => {
     expect(() => parse_cube(content)).toThrow(pattern)
@@ -611,8 +602,8 @@ describe(`parse_cube geometry`, () => {
 
   test(`finite grid geometry: sampling at an atom position returns the field there`, () => {
     // Field f(x, y, z) = x + 2y + 3z in Bohr at each grid point origin + i*voxel. With the
-    // (N-1)*voxel extent the sampler maps Cartesian atom positions onto the right voxels;
-    // the old N*voxel extent shifted samples by up to one voxel at the far corner.
+    // (N-1)*voxel extent the sampler maps Cartesian atom positions onto the right voxels; an
+    // N*voxel extent shifts samples by up to one voxel at the far corner.
     const n_pts = 6
     const voxel = 0.5
     const origin: Vec3 = [-1.25, -1.25, -1.25]
@@ -809,8 +800,7 @@ describe(`parse_volumetric_file`, () => {
     ])
   })
 
-  // Read without a LOCPOT name, a potential used to count as a density and shrink by V_cell
-  // (-15 eV read as -0.085)
+  // Counted as a density it would shrink by V_cell (-15 eV to -0.085)
   test(`an unnamed LOCPOT is a local potential, not a density`, () => {
     const content = read_maybe_gz(`src/site/isosurfaces/Al-slab-LOCPOT.gz`)
     const named = parse_volumetric_file(content, `LOCPOT`)?.volumes[0]
@@ -820,8 +810,8 @@ describe(`parse_volumetric_file`, () => {
   })
 
   // A signed density written by pymatgen's Chgcar.write_file under a name that says nothing
-  // (an AFM magnetization block saved alone) stays a density divided by V_cell. Its min/max is
-  // ~ -1, so it used to read as a local potential, 36x too large (m_z max 153.92, not 4.245).
+  // (an AFM magnetization block saved alone) stays a density divided by V_cell, though its
+  // min/max of ~ -1 resembles a local potential's (36x too large: m_z max 153.92, not 4.245).
   test.each([
     [`m_x`, 1],
     [`m_z`, 3],

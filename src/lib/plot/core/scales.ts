@@ -639,7 +639,7 @@ export const edge_range_padding = (edge_px: number, axis_px: number): number =>
   edge_px <= 0 ? 0 : axis_px > 2 * edge_px ? edge_px / (axis_px - 2 * edge_px) : 0.05
 
 export function nice_range_from_extent(
-  { min: min_ext, max: max_ext, min_positive, n_finite }: RunningExtent,
+  { min: data_min_ext, max: max_ext, min_positive, n_finite }: RunningExtent,
   limits: RangeLimit,
   scale_type: ScaleType,
   padding_factor: number,
@@ -662,7 +662,7 @@ export function nice_range_from_extent(
   const type_name = get_scale_type_name(scale_type)
   const [is_time, is_log] = [type_name === `time`, type_name === `log`]
   // Invalid log samples must not hide a smaller positive sample in the same series.
-  if (is_log) min_ext = min_positive ?? min_ext
+  const min_ext = (is_log ? min_positive : undefined) ?? data_min_ext
   let [data_min, data_max] = resolve_axis_range({ range: [min, max], scale_type }, [
     min_ext ?? 0,
     max_ext ?? 1,
@@ -788,8 +788,8 @@ const thin_log_ticks = (ticks: number[], count: number): number[] => {
 // Log ticks: powers of 10 (with an explicit count, every n-th past count + 1 of them, at
 // least two); 1-2-5 mantissas under three decades when > 5 ticks are asked; d3's mantissa
 // ticks (thinned toward the count) where fewer than two powers fit.
-export function generate_log_ticks(min: number, max: number, count?: number): number[] {
-  ;[min, max] = positive_log_domain(Math.min(min, max), Math.max(min, max), 1)
+export function generate_log_ticks(start: number, end: number, count?: number): number[] {
+  const [min, max] = positive_log_domain(Math.min(start, end), Math.max(start, end), 1)
   const min_power = Math.floor(Math.log10(min))
   const max_power = Math.ceil(Math.log10(max))
   const in_range = (tick: number): boolean => tick >= min && tick <= max

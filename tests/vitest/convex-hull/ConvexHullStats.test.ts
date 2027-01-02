@@ -434,7 +434,7 @@ describe(`ConvexHullStats`, () => {
       for (const row of rows_after) expect(rows_before.has(row)).toBe(true)
     })
 
-    // Math.max(1, ...arities) threw RangeError past ~125k entries in a browser tab
+    // Math.max(1, ...arities) throws RangeError past ~125k entries in a browser tab
     test(`dropdown options span the max arity of entries past the spread argument limit`, () => {
       limit_math_spread(1000)
       const binaries = Array.from({ length: 2000 }, () => binary)
@@ -480,8 +480,7 @@ describe(`ConvexHullStats`, () => {
       expect((create.mock.calls[0][0] as Blob).type).toBe(mime_type)
       expect(anchor_click).toHaveBeenCalledTimes(1)
       // download() revokes the URL in a setTimeout(0) after the click
-      await vi.waitFor(() => expect(revoke).toHaveBeenCalled())
-      expect(revoke).toHaveBeenCalledExactlyOnceWith(`blob:test-url`)
+      await vi.waitFor(() => expect(revoke).toHaveBeenCalledExactlyOnceWith(`blob:test-url`))
       expect(downloaded_as).toBe(`li-fe-p-o.${ext}`)
     })
   })
@@ -580,7 +579,7 @@ describe(`ConvexHullStats`, () => {
     )
   })
 
-  // pseudo-component keys are no elements: blank formulas made every entry one polymorph group
+  // pseudo-component keys are no elements: blank formulas would merge every polymorph group
   test(`entries of a pseudo-component hull go by their own formula`, () => {
     const pseudo = (composition: Record<string, number>, reduced_formula: string) =>
       mock_entry({ composition, reduced_formula })
@@ -604,7 +603,6 @@ describe(`ConvexHullStats`, () => {
       }
       mount_table_with_single_entry({ entry_id: `mp-123` }, { entry_href })
       // Callback received the correct entry
-      expect(received_entries.length).toBeGreaterThanOrEqual(1)
       expect(received_entries[0].entry_id).toBe(`mp-123`)
       const link = doc_query(`td a[href]`)
       const attrs = [`href`, `target`, `rel`].map((attr) => link.getAttribute(attr))

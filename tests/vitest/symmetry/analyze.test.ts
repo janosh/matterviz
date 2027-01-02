@@ -159,8 +159,7 @@ describe(`transform_cell`, () => {
     )
   })
 
-  // charge is per cell, scaled by the site count ratio to the 1-site original: it used to be
-  // copied unchanged, then divided by orbits.length (Infinity for the mock's empty orbits)
+  // charge is per cell, scaled by the site count ratio to the 1-site original
   test.each([
     [`conventional`, 5, 2],
     [`primitive`, 3, 1],

@@ -42,8 +42,7 @@ vi.mock(`@threlte/core`, async (original) =>
   (await import(`../isosurface/threlte-stub.ts`)).mock_threlte_core(original),
 )
 
-// a bond mesh first drawn with no bond shown had no instanceColor, so its shader drew later
-// bonds white
+// a bond mesh first drawn without instanceColor gets a shader that draws later bonds white
 test(`the overlay's bond mesh has instance colors before any bond shows`, () => {
   const data: TopologyOverlayData = {
     site_idxs: Int32Array.of(0, 1),

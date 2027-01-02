@@ -9,6 +9,7 @@ and each model key's JSON kinds (``{"type": [...], "enum": [...], "minimum": ...
 typed from the component props it drives, ``integer`` for index and count keys).
 ``matterviz/widgets/_generate.py`` writes the widget classes from it; these tests
 check that the committed ones are current and that hand-written overrides still fit.
+``widget-option-types.json`` lists the keys of each option's dict the same way.
 """
 
 from __future__ import annotations
@@ -22,8 +23,10 @@ from pymatgen.core import Lattice, Molecule, Structure
 
 from matterviz.widgets import _schema_traits
 from matterviz.widgets._generate import (
+    OPTION_TYPES_PATH,
     SCHEMA_TRAITS_PATH,
     load_schema,
+    option_types_source,
     schema_traits_source,
 )
 from matterviz.widgets._normalize import structure_to_dict
@@ -46,15 +49,15 @@ def js_schema() -> dict[str, dict[str, Any]]:
 
 
 def test_generated_widget_classes_are_current(js_schema: dict[str, Any]) -> None:
-    """The committed _schema_traits.py is what the generator writes for the bundle."""
+    """The committed files are what the generator writes for the bundle."""
     assert widget_classes().keys() == js_schema.keys()
-    with open(SCHEMA_TRAITS_PATH, encoding="utf-8") as file:
-        committed = file.read()
-    stale = (
-        "_schema_traits.py is stale: run "
-        "`uv run --no-project matterviz/widgets/_generate.py`"
-    )
-    assert committed == schema_traits_source(js_schema), stale
+    for file_path, source in (
+        (SCHEMA_TRAITS_PATH, schema_traits_source(js_schema)),
+        (OPTION_TYPES_PATH, option_types_source(load_schema("widget-option-types"))),
+    ):
+        with open(file_path, encoding="utf-8") as file:
+            stale = "run `uv run --no-project matterviz/widgets/_generate.py`"
+            assert file.read() == source, f"{file_path} is stale: {stale}"
 
 
 H2 = Molecule("H2", [[0, 0, 0], [0, 0, 0.74]])

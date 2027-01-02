@@ -1,3 +1,4 @@
+import { stub } from '../stub.ts'
 import { stub_reduced_motion } from '../setup.ts'
 import { create_placed_tween } from '#lib/plot/core/placed-tween.svelte.ts'
 import { flushSync } from 'svelte'
@@ -32,8 +33,8 @@ afterEach(() => {
 })
 
 // Default 400 ms tween: moves snap until the element was painted at its first placement (its
-// re-solve from the measured size slid decorations across the plot on every load), then
-// glide unless reduce motion is on
+// re-solve from the measured size must not slide it across the plot on load), then glide
+// unless reduce motion is on
 test.each([false, true])(`create_placed_tween snaps moves when reduced=%s`, (reduced) => {
   stub_reduced_motion(() => reduced)
   install_animation_frame_mock()
@@ -128,7 +129,7 @@ test(`create_placed_tween refreshes frozen placements when decorations change`, 
 
   flushSync()
   expect(observed_targets).toStrictEqual(new Set([decoration, tick_label]))
-  const resize_entry = { target: tick_label } as unknown as ResizeObserverEntry
+  const resize_entry = stub<ResizeObserverEntry>({ target: tick_label })
   const resize = (): void =>
     flushSync(() => resize_callback?.([resize_entry], {} as ResizeObserver))
   resize()

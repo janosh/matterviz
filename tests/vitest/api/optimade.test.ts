@@ -66,7 +66,9 @@ test.each([
     const component = mount(Viewer, { target: document.body, props: { structure_id: `mp-1` } })
     const heading = () => document.querySelector(`.structure-column h2`)
     try {
-      await vi.waitFor(() => expect(fetch_structure).toHaveBeenCalled())
+      await vi.waitFor(() =>
+        expect(fetch_structure).toHaveBeenCalledWith(`mp-1`, `mp`, MOCK_PROVIDERS),
+      )
       if (settled) {
         pending.resolve(MOCK_STRUCTURES[`mp-1`])
         await vi.waitFor(() => expect(heading()).not.toBeNull())
@@ -115,9 +117,8 @@ describe(`OPTIMADE requests`, () => {
   })
 
   // A miss can come back as `data: null` or as an empty `data: []`, depending on whether the
-  // provider treats the single-entry endpoint as a filtered query. `[]` is truthy, so it used
-  // to slip past the not-found check and resolve to `undefined` typed as a structure — the
-  // viewer then kept the previously loaded structure on screen with no error.
+  // provider treats the single-entry endpoint as a filtered query. `[]` is truthy, so a falsy
+  // check alone would resolve to `undefined` typed as a structure.
   test.each([
     [`null data`, null],
     [`an empty data array`, []],
@@ -160,7 +161,7 @@ describe(`OPTIMADE requests`, () => {
     },
   )
 
-  // base_url may also be a JSON:API link object, on which `.replace` threw a TypeError
+  // base_url may also be a JSON:API link object
   test.each([`https://child.example.org/v1.2/`, { href: `https://child.example.org/v1.2/` }])(
     `discovery failures reject and can be retried; child %j keeps its version`,
     async (base_url) => {

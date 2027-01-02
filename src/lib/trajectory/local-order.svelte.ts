@@ -15,6 +15,7 @@ import type {
   SteinhardtDegree,
 } from '#lib/structure-id/compute-local-order.ts'
 import { color_interpolator } from '#lib/plot/core/scales.ts'
+import { DEFAULTS } from '#lib/settings.ts'
 import type { ColorScaleConfig } from '#lib/plot/core/types.ts'
 import { getAbortSignal } from 'svelte'
 import { to_error } from 'svelte-widgets/utils'
@@ -139,7 +140,7 @@ export function local_order_color_config(
 
 // The two colors of a solid/liquid config, for a legend
 export function solid_liquid_colors({ color_scale }: AtomColorConfig) {
-  const interpolate = color_interpolator(color_scale)
+  const interpolate = color_interpolator(color_scale ?? DEFAULTS.structure.atom_color_scale)
   return { liquid: interpolate(0), solid: interpolate(1) }
 }
 

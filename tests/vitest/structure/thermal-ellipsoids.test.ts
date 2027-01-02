@@ -53,7 +53,7 @@ describe(`site tensors`, () => {
     // At most eight f64 eps per unit for one Jacobi rotation and the two products.
     const errors = values.map((val, idx) => Math.abs(val - [-4, 1, 3][idx]))
     expect(Math.max(...errors)).toBeLessThan(32 * Number.EPSILON)
-    expect(math.det_3x3(transform)).toBeGreaterThan(0)
+    expect(math.det_3x3(transform)).toBeCloseTo(0.5 ** 3 * 4 * 1 * 3, 12)
     const shape_matrix = math.dot(transform, math.transpose_3x3(transform))
     const expected: Matrix3x3 = [[2.65, 1.8, 0], [1.8, 1.6, 0], [0, 0, 2.25]]
     expect(max_abs_diff(shape_matrix, expected)).toBeLessThan(24 * Number.EPSILON)

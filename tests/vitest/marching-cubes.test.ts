@@ -321,7 +321,7 @@ describe(`marching_cubes`, () => {
       marching_cubes(corner_grid, 1, IDENTITY, NON_PERIODIC).faces.length,
     )
 
-    // Gaussian at frac (0,0,0): regression for edge-cache keys merging opposite faces
+    // Gaussian at frac (0,0,0): edge-cache keys must not merge opposite faces
     const min_frac = (idx: number) => Math.min(idx / 8, 1 - idx / 8)
     const wrap_grid = make_grid(8, 8, 8, (idx_x, idx_y, idx_z) =>
       Math.exp(-(min_frac(idx_x) ** 2 + min_frac(idx_y) ** 2 + min_frac(idx_z) ** 2) / 0.045),
@@ -371,7 +371,7 @@ describe(`marching_cubes`, () => {
     (scale) => {
       const grid = make_grid(4, 4, 4, (idx_x) => idx_x * idx_x)
       const { vertices } = marching_cubes(grid, 2, cubic_matrix(scale), NON_PERIODIC)
-      expect(vertices.length).toBeGreaterThan(0)
+      expect(vertices).toHaveLength(4 * 4) // one per x-row
       for (const vertex of vertices) {
         expect(vertex[0]).toBeCloseTo((scale * (1 + 1 / 3)) / 3, 6)
         for (const coord of vertex) {
@@ -449,8 +449,8 @@ describe(`marching_cubes`, () => {
       ]
       const grid = make_grid(4, 4, 4, (idx_x) => idx_x)
       const result = marching_cubes(grid, 1.5, singular_lattice, { ...NON_PERIODIC, normals })
-      expect(result.vertices.length).toBeGreaterThan(0)
-      expect(result.faces.length).toBeGreaterThan(0)
+      expect(result.vertices).toHaveLength(4 * 4)
+      expect(result.faces).toHaveLength(3 * 3 * 2)
       if (!normals) {
         expect(result.normals).toStrictEqual([])
         return
@@ -540,7 +540,7 @@ describe(`marching_cubes`, () => {
           (Math.acos(Math.min(1, cos_angle)) * 180) / Math.PI,
         )
       }
-      // Edge-interpolated gradients: measured 0.03°; lower-endpoint-only gradients gave 2.6°
+      // Edge-interpolated gradients: measured 0.03°; lower-endpoint-only gradients give 2.6°
       expect(max_normal_error_deg).toBeLessThan(0.1)
     },
   )

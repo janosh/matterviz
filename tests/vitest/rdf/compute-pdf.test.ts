@@ -174,7 +174,7 @@ describe(`reduced PDF G(r)`, () => {
       .filter(({ radius }) => radius < 2.7)
     expect(excluded.length).toBeGreaterThan(100)
     for (const { radius, value } of excluded) {
-      // pure arithmetic on g(r) = 0, so anything above f64 round-off would be a real bug
+      // pure arithmetic on g(r) = 0, so only f64 round-off
       expect(value).toBeCloseTo(-4 * Math.PI * radius * rho_0, 12)
     }
   })
@@ -283,7 +283,7 @@ describe(`reduced PDF G(r)`, () => {
   // fail to exist has to say so rather than return NaN or Infinity.
   // oxfmt-ignore
   test.each([
-    [`no lattice`, { sites: cubic_cell(`Cu`, FCC_FACE_CENTRES).sites } as unknown as Crystal, /must have a lattice/],
+    [`no lattice`, { sites: cubic_cell(`Cu`, FCC_FACE_CENTRES).sites } as Crystal, /must have a lattice/],
     [`zero cell volume`, make_crystal([[1, 0, 0], [2, 0, 0], [0, 0, 1]], [[`Cu`, [0, 0, 0]]]), /volume is 0 Å³/],
     [`no sites`, make_crystal(4, []), /has 0 atoms/],
   ])(`number_density rejects a crystal with %s`, (_name, structure, pattern) => {
@@ -475,7 +475,6 @@ describe(`total scattering-weighted PDF`, () => {
       const [xray, neutron] = [nih_pdf(`xray`), nih_pdf(`neutron`)]
       const cross_bin = bin_at(xray, NIH_A / 2)
       const like_bin = bin_at(xray, NIH_A / Math.SQRT2)
-      expect(cross_bin).toBeGreaterThan(0)
       expect(like_bin).toBeGreaterThan(cross_bin)
 
       // Only the Ni-H partial is nonzero at a/2, so its weight alone sets the sign there.

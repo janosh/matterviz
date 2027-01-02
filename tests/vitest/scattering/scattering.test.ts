@@ -226,8 +226,9 @@ describe(`pdf_scattering_weights`, () => {
     const { pair_weight } = pdf_scattering_weights({ Ti: 1 / 3, O: 2 / 3 }, `neutron`)
     // b_Ti < 0 < b_O, so the cross term is negative while like-pair terms stay positive
     expect(pair_weight(`Ti`, `O`)).toBeLessThan(0)
-    expect(pair_weight(`Ti`, `Ti`)).toBeGreaterThan(0)
-    expect(pair_weight(`O`, `O`)).toBeGreaterThan(0)
+    const [b_ti, b_o] = ([`Ti`, `O`] as const).map((el) => neutron_scattering_length(el))
+    expect(pair_weight(`Ti`, `Ti`)).toBeCloseTo((b_ti / (b_ti + 2 * b_o)) ** 2, 12)
+    expect(pair_weight(`O`, `O`)).toBeCloseTo(((2 * b_o) / (b_ti + 2 * b_o)) ** 2, 12)
   })
 
   test(`throws on a null-matrix composition instead of returning Infinity`, () => {
@@ -239,9 +240,8 @@ describe(`pdf_scattering_weights`, () => {
       /null-matrix/,
     )
     // the same alloy is perfectly well defined for X-rays, where all f are positive
-    expect(() =>
-      pdf_scattering_weights({ Ti: frac_ti, Zr: 1 - frac_ti }, `xray`),
-    ).not.toThrow()
+    const xray = pdf_scattering_weights({ Ti: frac_ti, Zr: 1 - frac_ti }, `xray`)
+    expect(xray.pair_weight(`Ti`, `Zr`)).toBeGreaterThan(0)
   })
 
   const invalid_compositions: [Record<string, number>, RegExp][] = [
@@ -280,7 +280,7 @@ describe(`scattering_length dispatch`, () => {
   })
 
   test(`unknown radiation type throws`, () => {
-    expect(() => scattering_length(`Fe`, `muon` as unknown as RadiationType)).toThrow(
+    expect(() => scattering_length(`Fe`, `muon` as RadiationType)).toThrow(
       /Unknown radiation type muon/,
     )
   })

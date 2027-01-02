@@ -179,8 +179,8 @@ test(`padding floor only rises at one size, ignores sub-pixel creep and undefine
   expect(floor.value).toStrictEqual({})
 })
 
-// Both panels get PlotAxis' tick-size formula evaluated once for the pair's smaller side: each
-// plot's own cqmin put a narrow side DOS at the 12px floor beside 0.8em bands ticks
+// Both panels get PlotAxis' tick-size formula evaluated once for the pair's smaller side: by
+// its own cqmin a narrow side DOS would sit at the 12px floor beside 0.8em bands ticks
 test.each([
   [[800, 600], `clamp(min(12px, 8.6px + 0.57vw), calc(0.03 * 600px), 0.8em)`],
   [[1000, 250], `clamp(min(12px, 8.6px + 0.57vw), calc(0.03 * 250px), 0.8em)`],

@@ -9,6 +9,7 @@ import PeriodicTableControls from '#site/PeriodicTableControls.svelte'
 import PeriodicTableDemo from '#site/PeriodicTableDemo.svelte'
 import { rgb } from 'd3-color'
 import { type ComponentProps, createRawSnippet, flushSync, mount, tick, unmount } from 'svelte'
+import { SvelteSet } from 'svelte/reactivity'
 import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
 import {
   type_into,
@@ -26,8 +27,12 @@ import {
 } from '../setup.ts'
 import { CATEGORY_COUNTS } from '../test-fixtures.ts'
 
-// the demo's page URL, as the address bar shows it
-const page_url = (): string => location.href.slice(location.origin.length)
+// The demo's page URL, as the address bar shows it once its delayed write is due (fake timers)
+const written_url = async (): Promise<string> => {
+  await tick()
+  vi.advanceTimersByTime(300)
+  return location.href.slice(location.origin.length)
+}
 
 const mouseenter = new MouseEvent(`mouseenter`)
 const mouseleave = new MouseEvent(`mouseleave`)
@@ -73,6 +78,7 @@ describe(`PeriodicTable`, () => {
     history.replaceState(null, ``, `/periodic-table`)
     selected.category = null
     Object.assign(colors.category, DEFAULT_CATEGORY_COLORS)
+    vi.useRealTimers()
   })
   // hiding tile symbols also drops the default La-Lu/Ac-Lr inset tiles
   const hidden_content = { show_symbol: false, show_name: false, show_number: false }
@@ -86,7 +92,7 @@ describe(`PeriodicTable`, () => {
     expect(Boolean(doc_query(`.periodic-table`).textContent?.trim())).toBe(has_text)
   })
 
-  // regression: a tile_props style overwrote each tile's grid placement
+  // a tile_props style must not overwrite each tile's grid placement
   test(`tile_props style and text color merge into main and inset tiles`, () => {
     mount_table({ tile_props: { text_color: `red`, style: `cursor: pointer` } })
     const tiles = all_tiles()
@@ -110,13 +116,29 @@ describe(`PeriodicTable`, () => {
   })
 
   test.each([
-    [true, undefined],
-    [false, `H`],
-  ])(`disabled=%s -> hover binds active_element %s`, (disabled, expected) => {
-    const state = mount_bound({ disabled })
-    doc_query(`.element-tile`).dispatchEvent(mouseenter)
-    expect(state.active_element?.symbol).toBe(expected)
-  })
+    [true, undefined, 0],
+    [false, `H`, CATEGORY_COUNTS.lanthanide],
+  ])(
+    `disabled=%s -> hover binds active_element %s and La-Lu highlights %i tiles`,
+    async (disabled, expected, n_active) => {
+      const flags = new SvelteSet(disabled ? [`disabled`] : [])
+      const state = mount_bound({
+        get disabled() {
+          return flags.has(`disabled`)
+        },
+      })
+      const [hydrogen, la_lu] = [all_tiles()[0], all_tiles().at(-2)]
+      await fire(hydrogen, mouseenter)
+      expect(state.active_element?.symbol).toBe(expected)
+      await fire(hydrogen, mouseleave)
+      if (la_lu) await fire(la_lu, mouseenter)
+      expect(document.querySelectorAll(`.element-tile.active`)).toHaveLength(n_active)
+      // leaving a table disabled mid-hover clears the highlight
+      flags.add(`disabled`)
+      if (la_lu) await fire(la_lu, mouseleave)
+      expect(document.querySelectorAll(`.element-tile.active`)).toHaveLength(0)
+    },
+  )
 
   // also: the root CSS tokens the controls write (e.g. --plot-tooltip-bg) must leave on unmount
   test(`row and section resets restore defaults; root CSS vars clear on unmount`, async () => {
@@ -348,10 +370,11 @@ describe(`PeriodicTable`, () => {
   })
 
   test(`demo rejects an unsupported heatmap key and uses automatic tile contrast`, async () => {
+    vi.useFakeTimers({ toFake: [`setTimeout`, `clearTimeout`] })
     // URL rewrites must not drop the fragment
     history.replaceState(null, ``, `/periodic-table?heatmap=phase#test-anchor`)
     mount(PeriodicTableDemo, { target: document.body })
-    await vi.waitFor(() => expect(page_url()).toBe(`/periodic-table#test-anchor`))
+    expect(await written_url()).toBe(`/periodic-table#test-anchor`)
     expect(document.querySelector(`.periodic-table .value`)).toBeNull()
 
     doc_query(`ul.options > li`).click()
@@ -370,12 +393,11 @@ describe(`PeriodicTable`, () => {
     expect(new Set([...tiles].map((tile) => tile.style.color))).toStrictEqual(
       new Set([`white`, `black`]),
     )
-    await vi.waitFor(() =>
-      expect(page_url()).toBe(`/periodic-table?heatmap=${heatmap_key}#test-anchor`),
-    )
+    expect(await written_url()).toBe(`/periodic-table?heatmap=${heatmap_key}#test-anchor`)
   })
 
   test(`demo preserves missing element properties instead of coloring them as zero`, async () => {
+    vi.useFakeTimers({ toFake: [`setTimeout`, `clearTimeout`] })
     history.replaceState(null, ``, `/periodic-table?heatmap=electronegativity`)
     mount(PeriodicTableDemo, { target: document.body })
     await tick()
@@ -390,7 +412,7 @@ describe(`PeriodicTable`, () => {
     doc_query(`form .multiselect ul.selected button.remove`).click()
     await tick()
     expect(doc_query(`form .multiselect ul.selected`).textContent?.trim()).toBe(``)
-    await vi.waitFor(() => expect(page_url()).toBe(`/periodic-table`))
+    expect(await written_url()).toBe(`/periodic-table`)
   })
 
   test(`gap prop overrides --ptable-gap and the f-block spacer sits in grid row 8`, () => {
@@ -820,7 +842,7 @@ describe(`PeriodicTable`, () => {
   // a multi-value tile is missing only when ALL segments are missing (order-independent)
   test.each([
     [[5, null], false, ``, [`5`]],
-    [[null, 5], false, ``, [`5`]], // regression: only segment[0] was checked
+    [[null, 5], false, ``, [`5`]], // every segment is checked
     [[NaN, 5], false, ``, [`5`]],
     [[Infinity, 5], false, ``, [`5`]],
     [[`pending`, 5], false, ``, [`5`]],
@@ -1021,6 +1043,7 @@ describe(`PeriodicTable`, () => {
           42,
           [4, 5, 6],
           [1, 2, 3, 4, 0.1 + 0.2],
+          [0, null, NaN, ``, -Infinity],
         ] as never,
       })
       const tiles = all_tiles()
@@ -1042,6 +1065,7 @@ describe(`PeriodicTable`, () => {
         [3, `Beryllium`, `Value: 42`],
         [4, `Boron`, null],
         [5, `Carbon`, `Values: 1, 2, 3, 4, 0.3`],
+        [6, `Nitrogen`, `Values: 0, n/a, n/a, n/a, n/a`],
       ] as const) {
         await fire(tiles[idx], mouseenter)
         const tooltip_text = doc_query(`.plot-tooltip`).textContent?.trim()
@@ -1056,8 +1080,7 @@ describe(`PeriodicTable`, () => {
 
   // the legend's label rows run top to bottom by segment centroid (top, then left); each
   // segment's dot sits at its centroid x (dot_xs, in row order) and its row's y, so every
-  // leader runs level to its label (a centroid start ran vertical's middle leader through the
-  // right segment's dot)
+  // leader runs level to its label, clear of the other segments' dots
   const third = 100 / 3
   test.each<[string[], TableProps[`split_layout`], string, number[], number[]]>([
     [[`A`, `B`], undefined, `diagonal`, [0, 1], [third, 2 * third]],
@@ -1184,9 +1207,8 @@ describe(`PeriodicTable`, () => {
     })
   })
 
-  // the auto color bar spans the heat range (no flat end colors past it, as d3's nice() of
-  // [14, 3823] to [0, 4000] or of ±549 to ±1000 at 3 ticks gave), so its ends are the colors
-  // of the extreme tiles and its ticks lie inside
+  // the auto color bar spans the heat range (no flat end colors past it, as d3's nice()
+  // gives), so its ends are the colors of the extreme tiles and its ticks lie inside
   test.each<[string, TableProps[`color_scale`], number[]]>([
     [`sequential`, { scheme: red_scale }, [14, 3823]],
     [`symmetric`, { scheme: red_scale, symmetric: true }, [-549, 300]],

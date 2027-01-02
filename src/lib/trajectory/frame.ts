@@ -462,8 +462,8 @@ export class FrameView {
     this.topology = undefined
   }
 
-  update(data: NumericFrame): TrajectoryFrame {
-    data = wrap_frame_coordinates(data)
+  update(unwrapped: NumericFrame): TrajectoryFrame {
+    const data = wrap_frame_coordinates(unwrapped)
     const { sites } = data
     const fixed =
       data.topology?.kind === `fixed-order` && sites instanceof Uint8Array

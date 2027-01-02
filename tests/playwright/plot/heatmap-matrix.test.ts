@@ -189,8 +189,8 @@ test(`labels follow the rendered tile size and the color bar sits beside the gri
     expect(layout.ticks_top).toBeGreaterThanOrEqual(layout.toolbar_bottom)
     expect(layout.icon_gap).toBeGreaterThanOrEqual(0)
     expect(layout.icon_gap).toBeLessThan(10)
-    // clamp(10px, tile * 0.5, 14px). The CSS estimates the tile as width / (n_cols + 1), within
-    // 0.5px of the rendered cell here, while the old min-tile_size sizing was 2px off
+    // clamp(10px, tile * 0.5, 14px). The CSS estimates the tile as width / (n_cols + 1),
+    // within 0.5px of the rendered cell here
     const expected_px = Math.min(14, Math.max(10, layout.cell_width * 0.5))
     if (!Number.isNaN(layout.label_px)) {
       expect(Math.abs(layout.label_px - expected_px)).toBeLessThan(1)
@@ -244,8 +244,7 @@ test.describe(`HeatmapMatrix virtualization`, () => {
 
   // Coverage, not just cell count: a window that is too small still renders a tidy block of
   // cells, it just leaves visible grid area blank. Measuring how far the rendered cells reach
-  // is what catches that — the stride is tile size plus gap, and a `0px` gap once fell back
-  // to 12px, shrinking the window to a third of the visible columns.
+  // is what catches that — the stride is tile size plus gap, also for a `0px` gap.
   const coverage = (page: Page) =>
     page.evaluate((selector) => {
       const grid = document.querySelector(selector)

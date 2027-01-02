@@ -86,8 +86,7 @@ test.each([
 // Canonical symbols are pinned by spacegroup_symbol_html plus the all-230 round trip, so only
 // full-setting aliases need listing
 describe(`SPACEGROUP_SYMBOL_TO_NUM`, () => {
-  // Full symbols are pymatgen's SpaceGroup.full_symbol with spaces dropped. The last six were
-  // stored malformed (`I2/b2/c2/a`, `P4/m2_1/bm`, ...), so their real full symbols were null.
+  // Full symbols are pymatgen's SpaceGroup.full_symbol with spaces dropped.
   test.each([
     [`P121`, 3],
     [`P12_11`, 4],

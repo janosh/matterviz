@@ -109,8 +109,8 @@ describe(`band_grid_dos`, () => {
   })
 
   // FRMSF names no energy unit and FermiSurfer's samples come in whatever their producer wrote
-  // (MgB2's 3 bands span 0.91, SrVO3's t2g 0.09): the DOS stays of unknown unit, and the default
-  // smearing follows the bandwidth where a fixed 0.1 "eV" was 11% of MgB2's and wider than SrVO3's
+  // (MgB2's 3 bands span 0.91, SrVO3's t2g 0.09): the DOS stays of unknown unit, and the
+  // default smearing follows the bandwidth (0.1 is wider than SrVO3's)
   test.each([
     [`mgb2_b2pz.frmsf`, 0.914],
     [`srvo3_orb.frmsf`, 0.0918],

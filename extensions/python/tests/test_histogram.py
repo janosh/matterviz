@@ -239,16 +239,13 @@ def test_python_histogram_rules_and_log_axis() -> None:
     assert widget.bins == n_fd
     np.testing.assert_array_equal(merged, np.histogram(values, "fd")[0])
     with_zeros = np.concatenate([values, [0, -1]])
-    for scale_type in ("log", {"type": "log"}):
-        log_widget = histogram(with_zeros, bins="fd", x_axis={"scale_type": scale_type})
-        assert (
-            log_widget.bins == len(np.histogram_bin_edges(np.log10(values), "fd")) - 1
-        )
-        edges = np.asarray(log_widget.series[0]["edges"])
-        assert edges[0] == values.min()
-        log_steps = np.diff(np.log10(edges))
-        np.testing.assert_allclose(log_steps, log_steps[0], rtol=1e-9, atol=0)
-        assert sum(log_widget.series[0]["counts"]) == len(values)
+    log_widget = histogram(with_zeros, bins="fd", x_axis={"scale_type": "LOG"})
+    assert log_widget.bins == len(np.histogram_bin_edges(np.log10(values), "fd")) - 1
+    edges = np.asarray(log_widget.series[0]["edges"])
+    assert edges[0] == values.min()
+    log_steps = np.diff(np.log10(edges))
+    np.testing.assert_allclose(log_steps, log_steps[0], rtol=1e-9, atol=0)
+    assert sum(log_widget.series[0]["counts"]) == len(values)
 
     log_x: dict[str, Any] = {"x_axis": {"scale_type": "log"}}
     const_edges = histogram(np.full(5, 0.3), bins=10, **log_x).series[0]["edges"]
@@ -334,7 +331,7 @@ def test_log_axis_rule_ignores_browser_cutoff(
         ([{"edges": [0, 1], "counts": [1], "values": [1]}], "can't mix"),
         ([{"edges": [[0, 1], [2, 3]], "counts": [1]}], "edges must be a 1D numeric"),
         ([{"edges": ["a", "b"], "counts": [1]}], "edges must be a 1D numeric"),
-        ([{"edges": 5, "counts": [1]}], "edges must be a 1D numeric"),
+        ([{"edges": 5, "counts": [1]}], "edges: expected array, got 5"),
         ([{"edges": [0, 1, 2], "counts": [1, "a"]}], "counts must be a 1D numeric"),
         ([{"edges": [0, 1, 2], "counts": [1, None]}], "counts must be numbers >= 0"),
         ([{"edges": [0, 1, 2], "counts": [1, -5]}], "counts must be numbers >= 0"),
@@ -357,7 +354,7 @@ def test_prebinned_widget_rejects_bin_edges() -> None:
     edges_widget = HistogramWidget([{"values": [1, 2]}], bins=[0, 2])
     with pytest.raises(tl.TraitError, match="take a bin count, not bin edges"):
         edges_widget.series = series
-    log_x = {"scale_type": {"type": "log"}}
+    log_x = {"scale_type": "log"}
     for bad_widget in (widget, edges_widget):
         with pytest.raises(tl.TraitError, match=r"positive bin edges, got 0\.0"):
             bad_widget.x_axis = log_x

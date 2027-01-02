@@ -323,7 +323,6 @@ describe(`PhaseDiagramTooltip`, () => {
     ] as const)(`renders %s %s`, (key, value, expected) => {
       mount_tooltip({ hover_info: create_hover_info(), tooltip: { [key]: value } })
       expect(document.querySelector(`.tooltip-${key}`)?.innerHTML).toBe(expected)
-      expect(document.querySelector(`.phase-diagram-tooltip`)).not.toBeNull()
     })
 
     test.each([

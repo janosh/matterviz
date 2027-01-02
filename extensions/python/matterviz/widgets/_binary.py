@@ -209,6 +209,8 @@ def numeric_series_wire(
     fields = normalize_plot_json(
         {key: val for key, val in entry.items() if key not in arrays}, name
     )
+    if "kind" in fields:  # of a violin, beside the envelope's
+        fields["series_kind"] = fields.pop("kind")
     return {"format": BINARY_FORMAT, "kind": "plot-series", "arrays": arrays, **fields}
 
 

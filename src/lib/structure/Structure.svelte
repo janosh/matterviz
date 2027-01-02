@@ -46,6 +46,7 @@
   import { create_volume_slice_settings } from '#lib/isosurface/slice-settings.ts'
   import type { VolumeSliceSettings } from '#lib/isosurface/slice-settings.ts'
   import {
+    type IsosurfaceInput,
     type IsosurfaceLayer,
     type IsosurfaceSettings,
     type VolumeProvider,
@@ -251,7 +252,7 @@
     symmetry_settings = $bindable(symmetry.default_sym_settings),
     volumetric_data = $bindable<VolumeSource[] | undefined>(),
     volume_provider,
-    isosurface_settings = $bindable<Partial<IsosurfaceSettings>>({}),
+    isosurface_settings = $bindable<IsosurfaceInput>({}),
     slice_settings = $bindable<Partial<VolumeSliceSettings>>({}),
     display_mode = $bindable<StructureDisplayMode>(`structure`),
     active_volume_id = $bindable<string | undefined>(),
@@ -427,8 +428,8 @@
     // enables their 2D and split views.
     volume_provider?: VolumeProvider
     // Isosurface rendering settings (iso value, opacity, ...) for `volumetric_data`; missing
-    // keys take DEFAULT_ISOSURFACE_SETTINGS.
-    isosurface_settings?: Partial<IsosurfaceSettings>
+    // keys take DEFAULT_ISOSURFACE_SETTINGS, a layer needs only `volume_id` and `isovalue`.
+    isosurface_settings?: IsosurfaceInput
     // Sampling and rendering settings of the 2D cross-section of `volumetric_data`.
     slice_settings?: Partial<VolumeSliceSettings>
     display_mode?: StructureDisplayMode // 3D structure/isosurface, 2D cross-section or both side by side
@@ -750,8 +751,10 @@
       ? `Finite and partially periodic prediction density is shown only in the input cell. Set supercell scaling to 1x1x1.`
       : `Prediction density is hidden in standardized cells. Select the original cell to align it with the atoms.`
   })
-  const pane_isosurfaces = (overrides?: Partial<IsosurfaceSettings>): IsosurfaceSettings => {
-    const settings = overrides ? { ...iso_settings, ...overrides } : iso_settings
+  const pane_isosurfaces = (overrides?: IsosurfaceInput): IsosurfaceSettings => {
+    const settings = overrides
+      ? with_isosurface_defaults({ ...iso_settings, ...overrides })
+      : iso_settings
     return hidden_volume_ids.size > 0
       ? {
           ...settings,

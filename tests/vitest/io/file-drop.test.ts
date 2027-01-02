@@ -117,7 +117,7 @@ describe(`create_file_drop_handler`, () => {
     },
   )
 
-  // URL drops skipped the empty check files get, handing on_drop a 0-byte payload
+  // URL drops get the same empty check as files
   test.each([``, new ArrayBuffer(0)])(
     `an empty URL payload %j is reported`,
     async (content) => {

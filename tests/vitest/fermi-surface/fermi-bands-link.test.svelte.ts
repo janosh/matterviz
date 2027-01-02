@@ -12,6 +12,7 @@ import { flushSync } from 'svelte'
 import { expect, onTestFinished, test } from 'vite-plus/test'
 import { IDENTITY_MATRIX3 } from '../test-fixtures.ts'
 import { make_band_grid_data } from './band-grid.ts'
+import { stub } from '../stub.ts'
 
 const grid_band = (values: number[]): BandEnergyGrid => ({
   values: Float64Array.from(values),
@@ -26,9 +27,9 @@ const rising = grid_band([0, 0.3, 0.6, 0.9, 1.2, 1.5, 1.8, 2.1])
 const band_data = make_band_grid_data([[flat, rising], [flat, flat]], { fermi_energy: 1 })
 // a Bands hover or click on `band_idx` (in `spin`) at energy `y`
 const band_event = (band_idx: number, y: number, spin: `up` | `down` = `up`) =>
-  ({
+  stub<ScatterHandlerEvent>({
     point: { x: 0, y, metadata: { band_idx, qpoint_idx: 0, spin } },
-  }) as unknown as ScatterHandlerEvent
+  })
 
 type Host = { mu: number; selected_bands?: number[]; band_data: BandGridData } & {
   [key in `bands_props` | `fermi_props`]: ReturnType<FermiBandsLinkInputs[key]>

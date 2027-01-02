@@ -29,7 +29,6 @@ import { widget_css } from './widget-css.ts'
 import {
   derived_prop,
   drive_prop,
-  drive_props,
   get_prop,
   next_event_id,
   nullable_prop,
@@ -41,7 +40,7 @@ import {
 } from './reactive.svelte.ts'
 
 // Workers ship inline and run from blob: URLs (see vite.config.ts), which a page CSP may refuse
-await check_blob_workers(`MatterViz`)
+await check_blob_workers(`MatterViz`, `classic`)
 // Notebook cells clip their output: fixed panes overflow the cell instead of being cut off
 host.pane_position = `fixed`
 
@@ -57,6 +56,17 @@ const lobster_io = lazy_module(() => import(`./preprocessors/lobster.ts`))
 const pourbaix_io = lazy_module(() => import(`./preprocessors/pourbaix.ts`))
 const wulff_io = lazy_module(() => import(`./preprocessors/wulff.ts`))
 const pseudopotential_io = lazy_module(() => import(`./preprocessors/pseudopotential.ts`))
+// by file name
+const PREPROCESSORS = {
+  trajectory: trajectory_io,
+  structures: structures_io,
+  volume: volume_io,
+  spectral: spectral_io,
+  lobster: lobster_io,
+  pourbaix: pourbaix_io,
+  wulff: wulff_io,
+  pseudopotential: pseudopotential_io,
+}
 
 // Per-element teardown of the mounted widget: theme observer, model listeners + writeback
 // effects, interaction throttles and the Svelte instance itself
@@ -72,6 +82,19 @@ const cleanup_element = (element: HTMLElement): void => {
 // Build an object of { key: model.get(key) } for each key in the list
 const pick_props = (model: AnyModel, keys: readonly string[]) =>
   Object.fromEntries(keys.map((key) => [key, get_prop(model, key)]))
+
+// The props taking structures, which reach the component as structures_io reads them
+const STRUCTURE_PROPS = new Set(words(`structure structures reference target paths`))
+const drive_props = (keys: string): DrivenProp[] =>
+  words(keys).map((key) =>
+    STRUCTURE_PROPS.has(key)
+      ? {
+          ...drive_prop(key),
+          compute: (model) => structures_io().read_structures(get_prop(model, key)),
+          load: structures_io.load,
+        }
+      : drive_prop(key),
+  )
 
 // Each key lands unchanged under the prop path `path` (targets of a picked prop)
 const nested_targets = (
@@ -126,7 +149,7 @@ const series_prop = derived_prop(
       ? series.map((srs: unknown) => (is_binary_envelope(srs) ? series_from_binary(srs) : srs))
       : series
   },
-  { series: { type: [`array`] } },
+  { series: [`series`] },
 )
 
 // The text above a plot and its display, legend and padding objects: every cartesian plot takes
@@ -1158,12 +1181,7 @@ export const WIDGETS: Record<string, WidgetSpec> = {
       derived_prop(
         `structures`,
         [`structures`],
-        (model) => {
-          const value = get_prop(model, `structures`) ?? []
-          return is_binary_envelope(value)
-            ? structures_io().structures_from_binary(value)
-            : value
-        },
+        (model) => structures_io().read_structures(get_prop(model, `structures`) ?? []),
         { structures: { type: [`object`, `array`] } },
         structures_io.load,
       ),
@@ -1269,7 +1287,13 @@ export const WIDGET_MODEL_KEYS: Record<string, readonly string[]> = {}
 export const WIDGET_MODEL_TARGETS: Record<string, Record<string, ModelKeyTarget[]>> = {}
 export const WIDGET_MODEL_META: Record<
   string,
-  { doc?: string; data_keys: string[]; defaults: Record<string, unknown>; outputs: string[] }
+  {
+    doc?: string
+    data_keys: string[]
+    defaults: Record<string, unknown>
+    outputs: string[]
+    preprocessors: string[]
+  }
 > = {}
 
 for (const [widget_type, spec] of Object.entries(WIDGETS)) {
@@ -1302,6 +1326,9 @@ for (const [widget_type, spec] of Object.entries(WIDGETS)) {
     data_keys: words(spec.data_keys),
     defaults,
     outputs,
+    preprocessors: Object.entries(PREPROCESSORS).flatMap(([name, { load }]) =>
+      spec.drive.some((prop) => prop.load === load) ? [name] : [],
+    ),
   }
 }
 

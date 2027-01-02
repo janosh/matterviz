@@ -669,7 +669,7 @@ describe(`bucket_sankey_data`, () => {
   })
 
   // An id-less node is keyed by its index, so another node's explicit id equal to it is
-  // ambiguous: folding used to turn B -> A into the cycle A -> A. Like series keys, such data
+  // ambiguous: folding would turn B -> A into the cycle A -> A. Like series keys, such data
   // fails early in both steps, and the chart shows the error; with A given an id it folds.
   test(`an id-less node whose index is another node's id is rejected`, async () => {
     const nodes: SankeyNode[] = [

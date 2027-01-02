@@ -186,7 +186,7 @@ test.each([
 )
 
 // The plot fills the diagram, which CSS sizes (the caller's style on the root), whatever the
-// container's width: a height computed from pixel props ignored the box a host gave it
+// container's width
 test.each([300, 1000])(`the plot fills a %ipx wide diagram`, async (container_width) => {
   await mount_2d({ entries: binary_temp_entries, style: `height: 420px` })
   await resolve_latest()
@@ -232,7 +232,7 @@ test(`the previous diagram stays drawn while the worker computes new axes; proje
       (path) => path.getAttribute(`d`) ?? ``,
     )
   const li_o_paths = line_paths()
-  expect(li_o_paths.length).toBeGreaterThan(0)
+  expect(li_o_paths).toHaveLength(3) // one per entry
   // the Li-O system has no Co axis: sectioning it on Co-O would throw
   Object.assign(props, { entries: co_li_o, config: { elements: [`Co`, `O`] } })
   flushSync()
@@ -244,7 +244,7 @@ test(`the previous diagram stays drawn while the worker computes new axes; proje
   const co_o_paths = line_paths()
   expect(co_o_paths).not.toStrictEqual(li_o_paths)
   // projected domains are polygons: each closed (ends where it starts), no spline (C)
-  // segments, labeled at their vertex mean (the repeated closing vertex used to skew it)
+  // segments, labeled at their vertex mean (the repeated closing vertex counts once)
   const labels = [...document.querySelectorAll(`.domain-label`)].map((label) =>
     [`x`, `y`].map((key) => Number(label.getAttribute(key))),
   )
@@ -395,7 +395,7 @@ test.each([
 })
 
 // A non-finite slice is a config error shown in place of the diagram; the other slices' ranges
-// stay computable (a NaN clamped into the first range used to throw from the second's)
+// stay computable
 test(`a non-finite slice value is reported, not thrown`, async () => {
   const chempot = await chempot_state(() => quinary_entries, {
     elements: [`La`, `Ni`, `O`],

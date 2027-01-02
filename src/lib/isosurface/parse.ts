@@ -53,7 +53,7 @@ const parse_token_slow = (text: string, start: number, end: number): number => {
 const nan_token_at = (text: string, start: number): boolean =>
   /^[+-]?nan(?:\s|$)/i.test(text.slice(start, start + 5))
 
-// Parse whitespace-separated numbers from `pos` into `data`, stopping at `max_count` values, the
+// Parse whitespace-separated numbers from `start_pos` into `data`, stopping at `max_count` values, the
 // end, or a line starting with a letter ("augmentation" in CHGCAR, "BAND:" in BXSF).
 // `allow_nan` reads `nan` tokens (also line-leading) as NaN; otherwise they throw.
 // Each decimal token (digits, one `.`, e/E/d/D exponent) is parsed in one inline pass over its
@@ -62,13 +62,13 @@ const nan_token_at = (text: string, start: number): boolean =>
 // mantissas, `*^`, unicode minus, NaN) takes the string path.
 export function parse_float_block(
   text: string,
-  pos: number,
+  start_pos: number,
   max_count: number,
   data: Float64Array,
   data_offset = 0,
   allow_nan = false,
 ): { count: number; end_pos: number } {
-  let idx = data_offset
+  let [idx, pos] = [data_offset, start_pos]
   const target = data_offset + max_count
   const len = text.length
 

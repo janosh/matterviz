@@ -225,7 +225,7 @@ export function copy_prediction_input(value: unknown): AnyStructure {
       if (typeof lattice[key] !== `number` || lattice[key] <= 0)
         invalid(`input.lattice.${key}`, `expected a positive finite number`)
   }
-  return input as unknown as AnyStructure
+  return input as AnyStructure
 }
 
 export function copy_prediction_provenance(value: unknown): StructureToolProvenance {

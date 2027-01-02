@@ -31,7 +31,7 @@ function make_input(elements: ElementSymbol[], coords: Vec3[], edges: Vec2[]) {
     xyz: coords[idx],
     abc: [0, 0, 0],
     label: `${element}${idx}`,
-  })) as unknown as Site[]
+  })) as Site[]
   const bonds: BondPair[] = edges.map(([idx_1, idx_2]) => ({
     pos_1: coords[idx_1],
     pos_2: coords[idx_2],
@@ -115,10 +115,9 @@ describe(`perceive_bond_orders on small molecules`, () => {
       edges: Array.from({ length: 19 }, (_, idx) => [idx, idx + 1] as Vec2),
       expected: Array(19).fill(1), perceived: false,
       warns: `skipped fragment 0 (20 atoms, 19 bonds)` },
-    // 3^8 = 6561 combinations put S8, the standard form of elemental sulfur, outside the old
-    // COMBINATION cap, so it fell back to single bonds instead of solving to them. `perceived`
-    // is the only thing that differs, so tightening the budget breaks this row and nothing else.
-    // Radius 2.7 gives a 2*2.7*sin(pi/8) = 2.07 A bond against a real 2.05.
+    // 3^8 = 6561 combinations: a smaller budget leaves S8 at single bonds, where only
+    // `perceived` differs. Radius 2.7 gives a 2*2.7*sin(pi/8) = 2.07 A bond against a real
+    // 2.05.
     { name: `cyclooctasulfur S8`, elements: Array.from({ length: 8 }, (): ElementSymbol => `S`),
       coords: Array.from({ length: 8 }, (_, idx): Vec3 =>
         [Math.cos(idx * Math.PI / 4) * 2.7, Math.sin(idx * Math.PI / 4) * 2.7, 0]),
@@ -194,8 +193,8 @@ describe(`aromaticity`, () => {
     [0, 1, 1, 1, 1, 0, 0, 1, 1, 1, 1, 0, 2],
   )
 
-  // p-benzoquinone: ring 0-5 with C0=O6 and C3=O7, cross-conjugated so not aromatic (the
-  // exocyclic C=O once counted as a ring pi electron, flagging all six ring bonds)
+  // p-benzoquinone: ring 0-5 with C0=O6 and C3=O7, cross-conjugated so not aromatic (an
+  // exocyclic C=O adds no ring pi electron)
   const benzoquinone = with_hydrogens(
     [...carbons(6), `O`, `O`],
     [...ring(0, 6), [0, 6], [3, 7]],

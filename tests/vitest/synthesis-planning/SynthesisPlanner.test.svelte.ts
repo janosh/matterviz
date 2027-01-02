@@ -24,7 +24,7 @@ const mount_planner = (props: Partial<ComponentProps<typeof SynthesisPlanner>> =
   onTestFinished(() => unmount(component))
 }
 // Stubbed clipboard; `deny` clicks `button` with writeText rejected, which must show on the
-// button instead of rejecting unhandled (it used to keep reading `Copied`)
+// button instead of rejecting unhandled
 const stub_clipboard = () => {
   const write_text = vi.fn().mockResolvedValue(undefined)
   vi.stubGlobal(`navigator`, { clipboard: { writeText: write_text } })
@@ -227,8 +227,7 @@ test(`condition changes queue behind one plan; target changes abort stale work`,
   reply(1)
   await vi.waitFor(() => expect(plan?.conditions.temperature).toBe(1075))
   expect(state.planning).toBe(false)
-  // plain data, so a host can post or store it (the plan used to carry $state proxies, which
-  // structuredClone rejects)
+  // plain data, so a host can post or store it (structuredClone rejects $state proxies)
   expect(structuredClone(plan)).toStrictEqual(plan)
 
   state.conditions = { ...state.conditions, temperature: 1100 }

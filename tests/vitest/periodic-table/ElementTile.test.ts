@@ -308,8 +308,10 @@ describe(`ElementTile`, () => {
   ] as const)(`%s segments with split_layout=%s`, (n_segments, split_layout, valid) => {
     const render_tile = () =>
       mount_tile({ segments: colored_segments(n_segments), split_layout })
-    if (valid === null) expect(render_tile).not.toThrow()
-    else
+    if (valid === null) {
+      render_tile()
+      expect(document.querySelectorAll(`.segment`)).toHaveLength(0)
+    } else
       expect(render_tile).toThrow(
         `ElementTile split_layout "${split_layout}" is not valid for ${n_segments} segments of H ${valid}`,
       )

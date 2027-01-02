@@ -177,10 +177,9 @@ describe(`display pipeline`, () => {
       expect(session.displayed_structure?.sites.length).toBeGreaterThanOrEqual(4) // derives the frame
       return search.mock.calls.length
     }
-    const searches_wrapped = searches_per_frame(0.001)
-    expect(searches_wrapped).toBeGreaterThan(0)
+    expect(searches_per_frame(0.001)).toBe(1)
     flush_set(host, { keep_molecules_whole: true })
-    expect(searches_per_frame(0.002)).toBe(searches_wrapped)
+    expect(searches_per_frame(0.002)).toBe(1)
     // the carried bonds (memo hit, no search) equal a fresh search of the unwrapped cell
     flush_set(host, { show_image_atoms: false })
     const unwrapped = session.displayed_structure
@@ -191,7 +190,7 @@ describe(`display pipeline`, () => {
     expect(search).not.toHaveBeenCalled()
     const fresh_copy = { ...unwrapped, sites: unwrapped.sites.map((site) => ({ ...site })) }
     const fresh = bond_records(get_bond_data(fresh_copy, `electroneg_ratio`, options))
-    expect(search).toHaveBeenCalled()
+    expect(search.mock.lastCall?.[0]).toBe(fresh_copy)
     expect(fresh).toHaveLength(2)
     expect(bond_records(carried).some(({ cell_shift }) => cell_shift)).toBe(false) // both whole
     expect_same_bonds(carried, fresh)
@@ -267,9 +266,8 @@ describe(`display pipeline`, () => {
     expect(session.supercell_matrix).toStrictEqual(diagonal(1, 1, 1))
   })
 
-  // A large supercell builds in the same update as its input, as each trajectory frame's must
-  // (a deferred build flashed a spinner and held the cell tiling at 1 every frame), and
-  // edit-atoms keeps the input's sites selected: they lead the supercell
+  // A large supercell builds in the same update as its input, as each trajectory frame's must,
+  // and edit-atoms keeps the input's sites selected: they lead the supercell
   it(`builds large supercells in the same update and keeps the selection`, () => {
     const { host, session } = make_session({
       structure: crystal(200),
@@ -882,9 +880,9 @@ describe(`edit-atoms`, () => {
     expect(session.history.undo_stack).toHaveLength(3)
   })
 
-  // Edits renumber supercell tiles and image copies: state on a copy must stay on its atom (a
-  // 2x1x1 tile Cl at x=8.46 Å once turned into one at 5.64) or go. A measurement losing a member
-  // goes whole: the angle [0, 1, copy] read on as the distance [0, 1].
+  // Edits renumber supercell tiles and image copies: state on a copy must stay on its atom or
+  // go. A measurement losing a member goes whole: the angle [0, 1, copy] must not read on as
+  // the distance [0, 1].
   const add = (session: StructureSession) => session.add_atom([1.3, 1.1, 0.7], `C`)
   const edits: Record<string, (session: StructureSession, host: SessionHost) => unknown> = {
     add,
@@ -1051,14 +1049,14 @@ describe(`edit-atoms`, () => {
     const notice = `Cannot edit fractional coordinates: lattice is singular`
     const notice_count = () => notices.filter((msg) => msg === notice).length
     for (let step = 0; step < 10; step++) {
-      expect(() => session.move_sites([0], [0.1, 0, 0])).not.toThrow()
+      session.move_sites([0], [0.1, 0, 0])
       flushSync()
     }
     expect(host.structure?.sites[0].xyz).toStrictEqual([expect.closeTo(1.5, 9), 1, 0])
     expect(host.structure?.sites[0].abc).toStrictEqual([0.1, 0.2, 0])
     expect(notice_count(), `10 drag moves -> 1 notice`).toBe(1)
 
-    expect(() => session.add_atom([2, 2, 0], `O`)).not.toThrow()
+    session.add_atom([2, 2, 0], `O`)
     flushSync()
     const added = host.structure?.sites[2]
     expect(added?.species[0].element).toBe(`O`)

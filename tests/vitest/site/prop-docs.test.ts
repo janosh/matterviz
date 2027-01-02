@@ -26,7 +26,7 @@ describe(`PropsTable page mapping`, () => {
     for (const name of expected) expect(prop_docs).toHaveProperty(name)
   })
 
-  // pages whose last segment named no component (/plot, /guides) rendered an empty table
+  // a page whose last segment names no component (/plot, /guides) has no props to list
   test(`every demo page documents real components, every PAGE_COMPONENTS key is a page`, () => {
     const route_ids = globSync(`src/routes/**/+page.{svelte,md}`, { cwd: repo_root })
       .filter((file) => file.includes(`(demos)`))
@@ -101,11 +101,7 @@ test(
       element,
     ])
     expect(links(`isosurface_settings`)).toStrictEqual([
-      [
-        `Partial`,
-        `https://www.typescriptlang.org/docs/handbook/utility-types.html#partialtype`,
-      ],
-      [`IsosurfaceSettings`, source_href(`IsosurfaceSettings`)],
+      [`IsosurfaceInput`, source_href(`IsosurfaceInput`)],
     ])
     expect(links(`site_table_props`).map(([name]) => name)).toStrictEqual([
       `Partial`,

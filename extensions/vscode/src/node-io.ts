@@ -116,19 +116,20 @@ export const read_indexed_trajectory_file = async (
   }
   const is_text_trajectory = indexed_trajectory_format(normalized_filename) === `text`
   let buffer = await stream_file_to_buffer(file_path)
+  let name = filename
   for (
-    let format = detect_compression_format(filename);
+    let format = detect_compression_format(name);
     format;
-    format = detect_compression_format(filename)
+    format = detect_compression_format(name)
   ) {
     if (!is_stream_compression_format(format))
-      throw new Error(`Unsupported compression for indexed trajectory: ${filename}`)
-    filename = filename.replace(COMPRESSION_EXTENSIONS_REGEX, ``)
+      throw new Error(`Unsupported compression for indexed trajectory: ${name}`)
+    name = name.replace(COMPRESSION_EXTENSIONS_REGEX, ``)
     buffer = await decompress_host_buffer(
       buffer,
       format,
       MAX_STREAMING_FILE_SIZE,
-      is_text_trajectory && filename === normalized_filename,
+      is_text_trajectory && name === normalized_filename,
     )
   }
   return { data: buffer, filename: normalized_filename }

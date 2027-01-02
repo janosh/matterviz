@@ -125,7 +125,7 @@ describe(`get_energy_per_atom`, () => {
     expect(get_energy_per_atom(entry)).toBeCloseTo(expected, 10)
   })
 
-  // each used to come out finite: 0 eV for missing energies, energy / 1e-12 for no atoms
+  // missing energies are not 0 eV, and no atoms are not 1e-12 atoms
   // oxfmt-ignore
   test.each([
     [`E_form only`, { composition: { Li: 1, O: 1 }, e_form_per_atom: -1.2 }],
@@ -148,7 +148,7 @@ describe(`compute_e_form_per_atom`, () => {
     [`corrections`, make_phase({ Fe: 2 }, -4.5, { correction: 1.0 }), fe_corrected, 0],
     [`missing reference element`, make_phase({ Fe: 1, Li: 1 }, -5.0), el_refs, null],
     [`empty composition`, make_phase({}, -5.0), el_refs, null],
-    // no absolute energy used to read as 0 eV, giving E_form = -Σ x_e E_e = 3 eV/atom
+    // not read as 0 eV, i.e. E_form = -Σ x_e E_e = 3 eV/atom
     [`entry without energy`, { composition: { Fe: 1, O: 1 } }, el_refs, null],
     [
       `reference without energy`,
@@ -163,8 +163,8 @@ describe(`compute_e_form_per_atom`, () => {
   })
 })
 
-// energy: 0 next to a nonzero E_form used to read as an E_form-only placeholder, though a
-// real total (e.g. on a shifted energy scale) can be exactly 0 eV
+// energy: 0 next to a nonzero E_form is no E_form-only placeholder: a real total (e.g. on a
+// shifted energy scale) can be exactly 0 eV
 test.each([
   [{ energy: 0, e_form_per_atom: 0 }, true],
   [{ energy: 0, e_form_per_atom: -0.5 }, true],
@@ -194,9 +194,8 @@ describe(`find_lowest_energy_unary_refs`, () => {
     },
   )
 
-  // an excluded entry is still drawn, but shifting the formation-energy zero by it moved
-  // every plotted E_form (FeO -0.8 instead of -0.9 eV/atom), so it is never a reference,
-  // not even for an element that has nothing else
+  // an excluded entry is still drawn, but shifting the formation-energy zero by it would move
+  // every plotted E_form, so it is never a reference, even for an element without others
   test(`an exclude_from_hull unary is never a reference`, () => {
     const entries = [
       make_phase({ Fe: 1 }, -8.5, { exclude_from_hull: true }),
@@ -510,8 +509,8 @@ describe(`compute_e_above_hull`, () => {
       expect(results[idx]).toBeCloseTo(expected, 10)
   })
 
-  // results are positional, so entries that used to share a result key (same entry_id, or
-  // no id with equal composition, energy and structure) each keep their own distance
+  // results are positional, so entries with the same entry_id, or no id and equal composition,
+  // energy and structure, each keep their own distance
   test(`returns one distance per entry in input order, duplicates included`, () => {
     const structure = { sites: [] }
     const twin = make_phase({ Fe: 1, O: 1 }, -6.5, { structure })
@@ -525,7 +524,7 @@ describe(`compute_e_above_hull`, () => {
   })
 
   // Near-coplanar entries leave quickhull sliver facets whose planes overshoot the covering
-  // facet by more than HULL_EPS away from them, which used to make stable Li2Fe read NaN
+  // facet by more than HULL_EPS away from them
   test(`near-coplanar ternary entries all get finite hull distances`, () => {
     const entries = [
       ...[`Li`, `Fe`, `O`].map((el) => make_phase({ [el]: 1 }, 0, { entry_id: el })),
@@ -1090,7 +1089,7 @@ describe(`hull decomposition`, () => {
   })
 
   // hover probes solve on the lowest polymorph per composition (thousands of same-composition
-  // polymorphs in descending energy made Bland's rule pivot through each), built once per entries
+  // polymorphs in descending energy make Bland's rule pivot through each), built once
   test(`the probe solves on one candidate per composition, cached per entries array`, () => {
     const elements = [`Li`, `Fe`] as const
     let reads = 0

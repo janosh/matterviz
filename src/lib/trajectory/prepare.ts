@@ -83,8 +83,8 @@ export class FramePreparer {
   private readonly view = new FrameView()
   private readonly search = new BondSearch()
 
-  prepare(frame: NumericFrame, preparation: FramePreparation): DisplayFrame {
-    frame = wrap_frame_coordinates(frame)
+  prepare(data: NumericFrame, preparation: FramePreparation): DisplayFrame {
+    const frame = wrap_frame_coordinates(data)
     const { structure } = this.view.update(frame)
     const metrics = compute_display_metrics(structure)
     const columns = numeric_sites.get(structure)

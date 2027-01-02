@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import gzip
 import inspect
+import itertools
 import json
 from typing import TYPE_CHECKING, Any
 from unittest.mock import Mock
@@ -35,6 +36,15 @@ if TYPE_CHECKING:
 
 
 FE = make_structure(np.eye(3) * 3, ["Fe"], [[0, 0, 0]])
+BZ_DATA = {
+    "order": 1,
+    "volume": 1,
+    "vertices": [],
+    "faces": [],
+    "edges": [],
+    "k_lattice": np.eye(3).tolist(),
+}
+LINK = {"source": 0, "target": 0}
 
 
 @pytest.mark.parametrize(
@@ -47,7 +57,7 @@ FE = make_structure(np.eye(3) * 3, ["Fe"], [[0, 0, 0]])
         ("fermi_surface", {"fermi_data": {"isosurfaces": []}}),
         ("fermi_surface", {"band_data": {"energies": []}}),
         ("brillouin_zone", {"structure": {"lattice": {}, "sites": []}}),
-        ("phase_diagram", {"data": {"components": ["A", "B"]}}),
+        ("phase_diagram", {"data": None}),
         ("xrd", {"patterns": {"x": [10], "y": [100], "kind": "profile"}}),
         ("scatter_plot", {"series": [{"x": [0, 1], "y": [1, 2], "label": "curve"}]}),
         ("bar_plot", {"series": [{"x": [0, 1], "y": [2, 3], "label": "bars"}]}),
@@ -66,7 +76,7 @@ FE = make_structure(np.eye(3) * 3, ["Fe"], [[0, 0, 0]])
         ),
         (
             "heatmap_matrix",
-            {"values": {"Fe": {"Fe": 1.0, "O": 0.5}, "O": {"Fe": 0.5, "O": 1.0}}},
+            {"x_items": "Fe", "y_items": ["A", "B"], "values": {"B": {"Fe": 1.0}}},
         ),
         (
             "heatmap_matrix",
@@ -205,6 +215,27 @@ def test_widget_traitlet_defaults(widget_cls: type, attr: str, expected: Any) ->
             {"heatmap_values": {"Fe": [1.0, np.float32("nan")], "O": pd.NA}},
             {"Fe": [1.0, None], "O": None},
         ),
+        (  # empty heatmap cells
+            mv.scatter_plot,
+            {"heatmap": {"x": [0, 1], "y": [0], "values": np.array([[np.nan, 3]])}},
+            {"x": [0, 1], "y": [0], "values": [[None, 3.0]]},
+        ),
+        (  # points without an error bar
+            mv.scatter_plot,
+            {"series": [{"x": [0, 1], "y": [1, 2], "y_error": np.r_[0.2, np.nan]}]},
+            [{"x": [0, 1], "y": [1, 2], "y_error": [0.2, None]}],
+        ),
+        # words in any case, ranges
+        (mv.scatter_plot, {"x_axis": {"scale_type": "LOG"}}, {"scale_type": "log"}),
+        (mv.scatter_plot, {"x_axis": {"ticks": range(2)}}, {"ticks": [0, 1]}),
+        *[  # HTML, aria-* and data-* attributes, free keys
+            (widget_cls, {name: value}, value)
+            for widget_cls, name, value in (
+                (mv.scatter_plot, "color_bar", {"id": "a", "aria-label": "b"}),
+                (mv.scatter_plot, "color_bar", {"title": "a", "data-x": 1}),
+                (mv.structure, "vector_configs", {"any": {"color": "red"}}),
+            )
+        ],
         (
             mv.rdf_plot,
             {"patterns": [{"r": np.array([1.0, 2.0]), "g_r": np.ones(2)}]},
@@ -235,8 +266,8 @@ def test_widget_traitlet_defaults(widget_cls: type, attr: str, expected: Any) ->
         ),
         (
             mv.brillouin_zone,
-            {"bz_data": {"vertices": np.eye(3)}},
-            {"vertices": np.eye(3).tolist()},
+            {"bz_data": BZ_DATA | {"vertices": np.eye(3)}},
+            BZ_DATA | {"vertices": np.eye(3).tolist()},
         ),
         (
             mv.fermi_surface,
@@ -417,6 +448,13 @@ _ITERATOR_CASES = [
         "tile_plots",
         lambda lazy: {"Fe": _seq([{"values": _seq([1.0, 2.0])(lazy)}])(lazy)},
     ),
+    (  # the words in them are checked too
+        mv.scatter_plot,
+        "series",
+        lambda lazy: [
+            {"x": [1], "y": [2], "point_style": _seq([{"symbol_type": "STAR"}])(lazy)}
+        ],
+    ),
 ]
 
 
@@ -480,8 +518,8 @@ _BONDING_STRATEGY_CASES = [  # accepted names are pinned by test_js_prop_parity
         (
             mv.trajectory,
             "show_controls",
-            {"mode": "always", "hidden": ["export"]},
-            {"mode": "always", "hidden": ["export"]},
+            {"mode": "Always", "hidden": ["export-pane"]},
+            {"mode": "always", "hidden": ["export-pane"]},
         ),
         (mv.structure, "show_controls", "ALWAYS", "always"),
         (mv.structure, "show_controls", "sometimes", tl.TraitError),
@@ -511,7 +549,7 @@ def test_matterviz_name_enums(
     """Scheme/strategy/pane/controls traits accept exactly matterviz's values."""
     widget = widget_cls()
     if isinstance(expected, type):
-        with pytest.raises(expected, match=f"'{trait_name}' trait"):
+        with pytest.raises(expected, match=rf"'{trait_name}' trait|\.{trait_name}\."):
             setattr(widget, trait_name, value)
     else:
         setattr(widget, trait_name, value)
@@ -543,7 +581,7 @@ def test_color_scale_config_normalized_and_validated(widget_cls: type) -> None:
         "palette_range": [0.25, 1],
     }
     assert type(synced["value_range"][0]) is float
-    with pytest.raises(tl.TraitError, match="'color_scale' trait"):
+    with pytest.raises(tl.TraitError, match="color_scale: expected string or object"):
         widget_cls(color_scale=1)
 
 
@@ -581,7 +619,7 @@ def test_unknown_kwargs_raise(make_widget: Any, option: str) -> None:
 
 def test_positional_traits() -> None:
     """Constructors take their _positional_traits in order, each once."""
-    assert mv.brillouin_zone(None, {"vertices": []}).bz_data == {"vertices": []}
+    assert mv.brillouin_zone(None, BZ_DATA).bz_data == BZ_DATA
     # a class generated whole from the bundle schema, data keys in its order
     assert mv.eos_plot([36, 40], [-8.1, -8.4]).energies == [-8.1, -8.4]
     with pytest.raises(
@@ -696,7 +734,7 @@ def test_constructor_converts_once_to_plain_json(
     monkeypatch.setattr(_traits, "normalize_plot_json", counting_normalize)
     struct = structure_dict(SI_STRUCT)
     struct["sites"][0]["properties"] = {"magmom": np.float32(1.5)}
-    widget = mv.structure(struct, slice_settings={"thickness": np.float32(0.5)})
+    widget = mv.structure(struct, slice_settings={"position": np.float32(0.5)})
     assert len(struct_calls) == 1
     assert json_labels.count("StructureWidget.slice_settings") == 1
     assert _is_plain_json(widget.get_state(["structure", "slice_settings"]))
@@ -704,7 +742,7 @@ def test_constructor_converts_once_to_plain_json(
     # the skip holds only while constructing: reassigning the stored value after
     # editing it in place converts it again
     widget.structure["sites"][0]["properties"]["magmom"] = np.float32(2.5)
-    widget.slice_settings["thickness"] = np.float32(0.25)
+    widget.slice_settings["position"] = np.float32(0.25)
     widget.structure, widget.slice_settings = widget.structure, widget.slice_settings
     assert len(struct_calls) == 2
     assert json_labels.count("StructureWidget.slice_settings") == 2
@@ -741,6 +779,14 @@ def test_validator_raises_trait_errors(error: Exception, expected_msg: str) -> N
         assert exc_info.value.__cause__ is error
 
 
+def test_unknown_attributes_raise() -> None:
+    """A misspelled trait set on a widget raises, private attributes don't."""
+    widget = mv.scatter_plot()
+    with pytest.raises(AttributeError, match="ScatterPlotWidget option: 'x_axs'"):
+        widget.x_axs = {"label": "a"}
+    widget._note = "a"
+
+
 def _is_plain_json(value: Any) -> bool:
     """Whether value holds only exact JSON types (no numpy scalars or arrays)."""
     if isinstance(value, dict):
@@ -751,6 +797,32 @@ def _is_plain_json(value: Any) -> bool:
     return type(value) in (type(None), bool, int, float, str)
 
 
+def _sample(rule: dict[str, Any], kind: str) -> tuple[Any, Any]:
+    """A numpy value of the JSON kind, as the rule takes it, and its plain JSON."""
+    if kind == "string":
+        word = rule.get("values", ["a"])[0]
+        return np.str_(word), word
+    if kind == "boolean":
+        return np.True_, True
+    if kind == "number":
+        return np.float32(0.5), 0.5
+    items = rule.get("items", {})
+    raw, plain = _sample(items, items.get("kinds", ["number"])[0])
+    if kind == "object":  # data-* keys pass where the others are checked
+        option_type = _traits._OPTION_TYPES.get(rule.get("type", ""), {})
+        fields = {"data-a": (raw, plain)}
+        for key in option_type.get("required", [[]])[0]:
+            field = option_type["keys"][key]
+            fields[key] = _sample(field, field["kinds"][0])
+        raws, plains = zip(*fields.values(), strict=True)
+        return (
+            dict(zip(fields, raws, strict=True)),
+            dict(zip(fields, plains, strict=True)),
+        )
+    size = rule.get("lengths", [2])[0]
+    return np.array([raw] * size), [plain] * size
+
+
 @pytest.mark.parametrize("widget_cls", WIDGET_CASES, ids=lambda cls: cls.__name__)
 def test_config_traits_normalize_on_assignment(
     widget_cls: type[MatterVizWidget], request: pytest.FixtureRequest
@@ -759,33 +831,44 @@ def test_config_traits_normalize_on_assignment(
     widget = WIDGET_CASES[widget_cls][0](request)
     # values the validators of these traits accept
     valid_values: dict[str, tuple[Any, Any]] = {
-        "tile_props": ({"data-count": np.int64(2)}, {"data-count": 2}),
         "tile_plot_config": (
             {"x_range": np.array([0.0, 1.5]), "bins": np.int64(2)},
             {"x_range": [0.0, 1.5], "bins": 2},
         ),
         "data": (
-            {"nodes": [{"label": "a"}], "links": [{"value": np.float32(3)}]},
-            {"nodes": [{"label": "a"}], "links": [{"value": 3.0}]},
+            {"nodes": [], "links": [LINK | {"value": np.float32(3)}]},
+            {"nodes": [], "links": [LINK | {"value": 3.0}]},
         ),
         "selected_point": (
             {"series_idx": np.int64(0), "point_idx": np.int64(1)},
             {"series_idx": 0, "point_idx": 1},
         ),
+        "atom_type_mapping": ({1: np.str_("Fe")}, {"1": "Fe"}),
     }
+    band = {"series": {"type": "series", "series_idx": 0}}
+    valid_values["error_bands"] = (
+        [band | {"error": np.int64(1)}],
+        [band | {"error": 1}],
+    )
+    if widget.widget_type != "sankey":
+        del valid_values["data"]
     assigned: dict[str, Any] = {}
+    raw_traits = {
+        name
+        for cls in widget_cls.__mro__
+        for name in vars(cls).get("_raw_json_traits", ())
+    }
     for name in widget.public_trait_names():
         trait = widget.traits()[name]
         sub_traits = getattr(trait, "trait_types", [trait])
-        if name in widget._raw_json_traits or trait.read_only:
+        if name in raw_traits or trait.read_only:
             continue  # validators convert them (e.g. series to binary) or reject
-        if name in valid_values and any(isinstance(sub, tl.Dict) for sub in sub_traits):
-            value, expected = valid_values[name]
-        elif any(isinstance(sub, tl.Dict) for sub in sub_traits):
-            value = {"range": np.array([0.0, 1.5]), "count": np.int64(2)}
-            expected: Any = {"range": [0.0, 1.5], "count": 2}
+        rule = trait.metadata.get("options", {})
+        kinds = rule.get("kinds", ["object"])
+        if "object" in kinds and any(isinstance(sub, tl.Dict) for sub in sub_traits):
+            value, expected = valid_values.get(name) or _sample(rule, "object")
         elif any(isinstance(sub, tl.List) and sub._trait is None for sub in sub_traits):
-            value, expected = np.array([0.5, 1.0]), [0.5, 1.0]
+            value, expected = valid_values.get(name) or _sample(rule, "array")
         else:
             continue
         setattr(widget, name, value)
@@ -838,7 +921,7 @@ def test_scalar_traits_take_numpy_reject_non_finite(
     [
         (mv.trajectory, "trajectory", "bad", "Unsupported trajectory type"),
         (mv.treemap, "data", {"label": "a", "value": np.nan}, "non-finite"),
-        (mv.heatmap_matrix, "values", [[np.inf]], "non-finite"),
+        (mv.heatmap_matrix, "values", 1, "expected a dict or a list"),
         (
             lambda: mv.composition("Fe2O3"),
             "composition",
@@ -846,11 +929,99 @@ def test_scalar_traits_take_numpy_reject_non_finite(
             "Invalid element symbol",
         ),
         (mv.scatter_plot, "y_axis", {"label": np.nan}, "non-finite"),
+        (
+            mv.scatter_plot,
+            "heatmap",
+            {"x": [np.nan], "y": [], "values": []},
+            "non-finite",
+        ),
+        # keys and words no component reads raise with the known ones, at any depth
+        (
+            mv.scatter_plot,
+            "title",
+            {"font": {"size": 9}},
+            "font: .+'size', .+'font_size'",
+        ),
+        (
+            mv.scatter_plot,
+            "x_axis",
+            {"labl": 1},
+            "x_axis: unknown key 'labl', .+ 'label'",
+        ),
+        (
+            mv.scatter_plot,
+            "x_axis",
+            {"scale_type": "ln"},
+            r"scale_type: .+ \['arcsinh', ",
+        ),
+        (
+            mv.scatter_plot,
+            "color_scale",
+            {"scheme": 42},
+            "scheme: expected string or array, got 42",
+        ),
+        (mv.scatter_plot, "ref_lines", [{"type": "line2"}], r"s\[0\].type: .+ 'line'"),
+        (
+            mv.scatter_plot,
+            "series",
+            [{"x": [], "y": [], "z": 1}],
+            r"s\[0\]: .+ key 'z'",
+        ),
+        (
+            mv.scatter_plot,
+            "series",
+            [{"x": [0], "y": [1], "point_style": np.array([{"raduis": 4}])}],
+            r"point_style\[0\]: .+ 'raduis', .+ 'radius'",
+        ),
+        (  # an iterator failing inside an option
+            mv.scatter_plot,
+            "series",
+            [{"x": [0], "y": [1], "point_style": map(int, itertools.repeat("a"))}],
+            "ValueError: invalid literal",
+        ),
+        (mv.structure, "vector_configs", {"a": {"colour": 1}}, r"s\.a: .+ 'color'"),
+        (
+            mv.scatter_plot,
+            "title",
+            {"font": 14},
+            r"title\.font: expected object, got 14",
+        ),
+        *(
+            (mv.scatter_plot, "x_axis", x_axis, rf"x_axis\.{message}")
+            for x_axis, message in (
+                ({"label": ["a"]}, r"label: expected string, got \['a'\]"),
+                ({"range": "auto"}, "range: expected array, got 'auto'"),
+                ({"range": [0, 1, 2]}, r"range: expected 2 items, got \[0, 1, 2\]"),
+                ({"range": [0, "5"]}, r"range\[1\]: expected number, got '5'"),
+            )
+        ),
+        *(
+            (
+                lambda: mv.scatter_plot([{"x": [1], "y": [1], "id": "a"}]),
+                trait,
+                [{side: {"type": "series"} | ref, other: value}],
+                rf"{trait}\[0\]\.{side} names no series: .*{next(iter(ref))}",
+            )
+            for trait, side, ref, other, value in (
+                ("error_bands", "series", {"series_idx": 1}, "error", 1),
+                ("error_bands", "series", {"series_id": "b"}, "error", 1),
+                ("fill_regions", "lower", {"series_idx": -1}, "upper", 0),
+            )
+        ),
+        *(
+            (
+                lambda: mv.heatmap_matrix(["Fe"], ["O"]),
+                "values",
+                values,
+                rf"values of no {axis}_items: \['Cu'\]",
+            )
+            for axis, values in (("y", {"Cu": {"Fe": 1}}), ("x", {"O": {"Cu": 1}}))
+        ),
         (lambda: mv.xrd({"x": [1], "y": [1]}), "patterns", {"x": [1], "y": []}, "x"),
         (mv.structure, "structure", 5, "Expected a pymatgen Structure"),
         (mv.band_structure, "fermi_level", np.nan, "must be finite"),
         (lambda: mv.spacegroup_bar_plot([225]), "data", [0], r"in \[1, 230\]"),
-        # counts and cutoffs need positive values (0 bins or radii used to sync)
+        # counts and cutoffs need positive values
         (
             HistogramWidget,
             "bins",
@@ -888,7 +1059,7 @@ def test_scalar_traits_take_numpy_reject_non_finite(
             None,
             "exactly one of fermi_data or band_data",
         ),
-        # converter errors left the raw value synced
+        # converter errors
         (mv.trajectory, "trajectory", {"foo": 1}, "need a 'frames' list"),
         (
             mv.trajectory,
@@ -897,7 +1068,7 @@ def test_scalar_traits_take_numpy_reject_non_finite(
             "TypeError: Expected a pymatgen Structure.*got str",
         ),
         (mv.dos, "doses", "missing/vasprun.xml", "Unsupported type for DOS"),
-        # band and DOS labels were checked in the constructor only
+        # band and DOS labels
         (
             lambda: mv.bands_and_dos(
                 doses={"a": {"frequencies": [0], "densities": [1]}}
@@ -914,12 +1085,19 @@ def test_scalar_traits_take_numpy_reject_non_finite(
             {"b": {"frequencies": [0], "densities": [1]}},
             r"band_keys=\{'a'\} and dos_keys=\{'b'\} must be identical",
         ),
-        # labels equal as strings merged two structures into one
+        # labels equal as strings
         *(
             (widget_cls, "structures", {1: SI_STRUCT, "1": SI_STRUCT}, "unique as str")
             for widget_cls in (CoordinationBarPlotWidget, mv.rdf_plot)
         ),
-        # None skipped the validator outside batches, then broke isosurface checks
+        # all of one list of keys, the closest named
+        (mv.scatter_plot, "fill_regions", [{"lower": 0}], r"\[0\]: missing 'upper'$"),
+        (
+            mv.scatter_plot,
+            "ref_lines",
+            [{"type": "horizontal"}],
+            "missing 'y', or 'x', or 'intercept' and 'slope', or 'p1' and 'p2'$",
+        ),
         (mv.structure, "volumetric_data", None, "list of volumes or a {prefix"),
         (mv.treemap, "zoom_root_id", True, "string or number, got True"),
     ],

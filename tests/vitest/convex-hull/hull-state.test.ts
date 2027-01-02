@@ -82,13 +82,12 @@ describe(`compute_hull_model`, () => {
       )?.e_above_hull
       if (unstable_distance === undefined) throw new Error(`Missing hull distance`)
       expect(Math.abs(unstable_distance - 1.25)).toBeLessThanOrEqual(4 * Number.EPSILON)
-      expect(model.facets.length).toBeGreaterThan(0)
       const facet_entries = model.facets.flatMap((facet) =>
         facet.vertex_indices.map((idx) => model.entries[idx]),
       )
       expect(facet_entries.every((entry) => !entry.exclude_from_hull)).toBe(true)
       const stable_vertices = facet_entries.filter((entry) => entry.entry_id === `stable`)
-      expect(stable_vertices.length).toBeGreaterThan(0)
+      expect(stable_vertices).toHaveLength(dim) // one facet per corner it replaces
       for (const entry of stable_vertices) {
         expect(entry).toMatchObject({ e_above_hull: 0, is_stable: true })
         expect(entry).toBe(model.entries.find((candidate) => candidate.entry_id === `stable`))
@@ -98,8 +97,7 @@ describe(`compute_hull_model`, () => {
   )
 
   // Precomputed E_form builds the hull when E_form can't be recomputed (no Fe/O entries) and
-  // when quickhull finds no facets: too few points used to fall back to the plane E_form = 0,
-  // putting a lone off-zero unary 0.1 eV above the hull it alone defines
+  // when quickhull finds no facets: a lone off-zero unary is on the hull it alone defines
   test(`precomputed E_form without unary references or facets gets hull distances`, () => {
     const entries = [
       make_phase({ Fe: 1, O: 1 }, -5, { e_form_per_atom: -1.5 }),
@@ -131,7 +129,7 @@ describe(`compute_hull_model`, () => {
   })
 
   // Temperature filtering drops the 0 K E_form of entries with free energies; with Na only
-  // E_form-only, precomputed mode left LiO without one and it vanished from the hull
+  // E_form-only, precomputed mode has to recompute LiO's
   test(`precomputed mode computes a dropped E_form where references allow`, () => {
     const entries: PhaseData[] = [
       { composition: { Na: 1 }, e_form_per_atom: 0 },
@@ -152,8 +150,8 @@ describe(`compute_hull_model`, () => {
     expect([e_form_of(`LiO`), e_form_of(`NaO`)]).toStrictEqual([-3, -1])
   })
 
-  // E_form-only data keeps its E_form in either mode: recomputing it from 0 eV energies put
-  // every entry at E_form = 0 on a flat stable hull
+  // E_form-only data keeps its E_form in either mode: recomputing it from 0 eV energies would
+  // put every entry at E_form = 0
   test.each([`precomputed`, `on-the-fly`] as const)(
     `E_form-only entries keep their E_form (%s)`,
     (energy_source_mode) => {
@@ -176,7 +174,6 @@ describe(`compute_hull_model`, () => {
     },
   )
 
-  // Entries with energies but no reference to place them used to vanish without a word
   test.each([
     [`no O entry`, [make_phase({ Fe: 1 }, -8)], `O`],
     [`no unary at all`, [], `Fe, O`],

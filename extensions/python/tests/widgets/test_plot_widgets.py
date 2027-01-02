@@ -45,12 +45,12 @@ def test_histogram_series_updates_normalize(
     samples: Any, hold_notifications: bool
 ) -> None:
     """Updated samples match constructor normalization and produce JSON-safe state."""
-    series: Any = ({"values": samples, "label": "updated", "opacity": np.float32(0.5)},)
+    series: Any = ({"values": samples, "label": "updated", "x_axis": "x2"},)
     widget = HistogramWidget(series=[{"values": [0]}])
     with widget.hold_trait_notifications() if hold_notifications else nullcontext():
         widget.series = series
 
-    expected = [{"values": [2.0, 1.0], "label": "updated", "opacity": 0.5}]
+    expected = [{"values": [2.0, 1.0], "label": "updated", "x_axis": "x2"}]
     assert widget.series == HistogramWidget(series=series).series == expected
     dict_json = json.dumps(widget.to_dict(), allow_nan=False)
     state_json = json.dumps(widget.get_state(), allow_nan=False)
@@ -62,9 +62,9 @@ def test_histogram_series_updates_normalize(
     ("series", "match"),
     # a ValueError and a TypeError of normalize_plot_series (see test_normalize.py)
     [
-        ([{"x": [0, 1], "y": [2, 3]}], "must include key 'values'"),
+        ([{"label": "a"}], "missing 'counts' and 'edges', or 'values'"),
         ([{"values": [float("nan")]}], "non-finite"),
-        ([1], "entries must be dicts"),
+        ([1], r"series\[0\]: expected object, got 1"),
     ],
 )
 @pytest.mark.parametrize("hold_notifications", [False, True])
@@ -95,7 +95,7 @@ def test_histogram_series_updates_reject_invalid(
             [{"x": [1, 2], "y": [3.0, 4.0], "label": "b"}],
         ),
         ([{"x": [1, 2], "y": np.array([np.nan, 2.0])}], "non-finite"),
-        ([{"x": [1, 2]}], "must include keys 'x' and 'y'"),
+        ([{"x": [1, 2]}], "missing 'y'"),
     ],
 )
 def test_bar_plot_series_updates_normalize(series: Any, expected: Any) -> None:
@@ -124,8 +124,8 @@ def test_histogram_series_updates_clear(series: Any) -> None:
 @pytest.mark.parametrize(
     ("series", "match"),
     [
-        ([{"x": [1], "y": [2], "label": "no-z"}], "keys 'x' and 'y' and 'z'"),
-        ([{1: [0], "y": [1], "z": [2]}], "keys 'x' and 'y' and 'z'"),
+        ([{"x": [1], "y": [2], "label": "no-z"}], "missing 'z'"),
+        ([{1: [0], "y": [1], "z": [2]}], "unknown key 1"),
         ([{"x": np.array([1, np.nan]), "y": [2, 3], "z": [3, 4]}], "non-finite"),
         ([{"x": [1], "y": [2], "z": ["a"]}], "must be numeric"),
     ],
@@ -229,6 +229,8 @@ def test_heatmap_matrix_takes_dataframe() -> None:
     assert widget.values == [[1.0], [None]]  # ruff: ignore[pandas-use-of-dot-values]
     # reassigned items and values normalize like constructor ones
     widget.x_items, widget.y_items = "Fe", np.array(["O", "Li"])
+    widget.values = np.array([[1, np.nan], [np.inf, 0]])  # empty cells in arrays too
+    assert widget.values == [[1, None], [None, 0]]  # ruff: ignore[pandas-use-of-dot-values]
     widget.values = np.eye(2)
     assert widget.x_items == [{"key": "Fe", "label": "Fe"}]
     assert [item["key"] for item in widget.y_items] == ["O", "Li"]

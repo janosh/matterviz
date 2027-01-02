@@ -194,9 +194,9 @@ test.each([
   expect(completion_problems(structure, `polyhedra`, options)).toStrictEqual(NO_PROBLEMS)
 })
 
-// Regression: in small cells every displayed copy of a center can be truncated. Ac in mp-1183089
-// Ac4Mg2 has 13 periodic neighbors, so bonded mode capped at 12 draws no Ac polyhedron, yet 14
-// truncated CN 5-8 copies drew while the full count was the max over the displayed copies.
+// In small cells every displayed copy of a center can be truncated. Ac in mp-1183089 Ac4Mg2
+// has 13 periodic neighbors, so bonded mode capped at 12 draws no Ac polyhedron, nor its 14
+// truncated CN 5-8 copies.
 test.each(
   [...structure_map].filter(
     ([, structure]) => `lattice` in structure && structure.sites.length < 3000,
@@ -207,8 +207,8 @@ test.each(
       expect(completion_problems(structure, completion, options)).toStrictEqual(NO_PROBLEMS)
 })
 
-// Regression: a heavily sheared basis of cubic SrTiO3 bonds Ti to O two cells out, past a
-// fixed -1..1 neighbor shell, so completion drew no octahedron at all
+// A heavily sheared basis of cubic SrTiO3 bonds Ti to O two cells out, past a fixed -1..1
+// neighbor shell
 test.each([`polyhedra`, `boundary`] as const)(
   `sheared SrTiO3 cell completes octahedra (%s)`,
   (completion) => {
@@ -281,11 +281,10 @@ test(`completion images carry provenance, phase-1 face images do not`, () => {
   for (const { bond_length } of corner_bonds) expect(bond_length).toBeCloseTo(5.629, 3)
 })
 
-// Regression (Li4Fe3Mn1(PO4)4): spectator Li sits at every cell corner/edge. The composition
-// has framework cations (Fe/Mn/P), so Li renders no polyhedron, yet an earlier completion rule
-// pulled P (and its O) ~2 Å beyond the faces to "complete" the never-drawn Li shells, floating
-// whole PO4 groups outside the cell. Now only the O corners of the drawn FeO6/MnO6/PO4
-// polyhedra cross the faces, and face-atom completion skips the spectator Li (else 44 more O).
+// In Li4Fe3Mn1(PO4)4 spectator Li sits at every cell corner/edge. The composition has
+// framework cations (Fe/Mn/P), so Li renders no polyhedron and its shells need no completion:
+// only the O corners of the drawn FeO6/MnO6/PO4 polyhedra cross the faces, and face-atom
+// completion skips the spectator Li (else 44 more O).
 test.each([
   [`polyhedra`, { O: 14 }],
   [`boundary`, { O: 14 }],
@@ -298,11 +297,9 @@ test.each([
   },
 )
 
-// Regression: this cell's heights (~3 Å) are shorter than the radii sum + 0.7 Å reach the
-// completion pass used to accept, so every Sc and Ru copy one cell out passed: 46 completion
-// images, 32 of them bonded to nothing, drawn as rows of Sc/Ru atoms around the cell. Its Sc-H
-// shells form no polyhedra and the only face atom (the corner Ru) bonds nothing, so every mode
-// draws just the 7 Ru corner copies.
+// This cell's heights (~3 Å) are shorter than the radii sum + 0.7 Å, a reach that would
+// complete every Sc and Ru copy one cell out. Its Sc-H shells form no polyhedra and the only
+// face atom (the corner Ru) bonds nothing, so every mode draws just the 7 Ru corner copies.
 test.each(COMPLETIONS)(
   `%s completion in a small Sc2H2Ru cell adds only Ru corners`,
   (completion) => {
@@ -518,8 +515,8 @@ test.each([
   },
 )
 
-// Regression (mp-1204603): a 0.5 Å face tolerance imaged 114 of its 444 sites; 0.1 Å images the
-// 24 on its faces. Measured along the cell heights, polyhedra corners reach at most 0.75 Å
+// In mp-1204603 a 0.1 Å face tolerance images the 24 atoms on its faces (0.5 Å would image 114
+// of its 444 sites). Measured along the cell heights, polyhedra corners reach at most 0.75 Å
 // beyond the faces, face-atom bonds 1.11 Å.
 test.each([
   [`none`, 24, 0.07],
@@ -535,8 +532,8 @@ test.each([
   expect(Math.max(...overhangs)).toBeCloseTo(max_overhang, 2)
 })
 
-// Regression: the face tolerance is a physical 0.1 Å, so large cells (e.g. MOFs) don't
-// over-generate, measured along the cell height (0.87 |a| in a hexagonal cell)
+// The face tolerance is a physical 0.1 Å, so large cells (e.g. MOFs) don't over-generate,
+// measured along the cell height (0.87 |a| in a hexagonal cell)
 test(`find_image_atoms uses a 0.1 Å physical tolerance along the cell heights`, () => {
   const structure = make_crystal(100, [
     [`C`, [0.002, 0.5, 0.5]], // 0.2 Å from the face: no image
@@ -628,8 +625,8 @@ test(`find_image_atoms skips image generation along non-periodic axes (slab)`, (
 // far end: a face Ti octahedron whose -x corner O lies across the face draws that copy through
 // either its bond or its polyhedron corner. The +x corner copy beside the Ti face copy ends no
 // explicit bond (they only start at base Ti), so it stays hidden. The 3.009 Å cell puts the
-// copy at -0.75225 Å, where xyz + shift·L and frac_to_cart(abc + shift) differ by 1e-16: a
-// position key rounding to 0.1 mÅ split them and missed 6% of such ends.
+// copy at -0.75225 Å, where xyz + shift·L and frac_to_cart(abc + shift) differ by 1e-16,
+// enough to split a position key rounded to 0.1 mÅ.
 test.each([
   [6, 0.7],
   [3.009, 0.75],
@@ -848,11 +845,11 @@ describe(`unwrap_molecules`, () => {
 
   // network: one atom bonded to its own image along every axis (self-loop)
   test.each([
-    [`chain`, make_crystal(chain_lattice, chain)],
-    [`network`, make_crystal(1.5, [[`C`, [0.99, 0.99, 0.99]]])],
-  ])(`periodic %s stays wrapped`, (_, crystal) => {
+    [`chain`, 2, make_crystal(chain_lattice, chain)],
+    [`network`, 3, make_crystal(1.5, [[`C`, [0.99, 0.99, 0.99]]])],
+  ])(`periodic %s stays wrapped`, (_, n_bonds, crystal) => {
     const bonds = periodic_bonds(crystal)
-    expect(bonds.length).toBeGreaterThan(0)
+    expect(bonds).toHaveLength(n_bonds)
     expect(unwrap_molecules(crystal, bonds).structure).toBe(crystal)
   })
 

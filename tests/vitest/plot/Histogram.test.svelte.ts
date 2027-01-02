@@ -123,9 +123,9 @@ describe(`Histogram`, () => {
     [`spread-out values`, { series: [{ values: [1000, 2000, 3000, 4000, 5000], label: `B` }], bins: 5 }, 1, 20],
     [`two series`, { series: [{ values: [0, 0, 0, 0, 0], label: `A` }, { values: [1, 2, 3, 4, 5], label: `B` }], bins: 5 }, 5, 50],
     [`an explicit y range`, { series: [{ values: [1, 1, 1, 1, 1] }], bins: 5, y_axis: { range: [0, 3] } }, 1, 3],
-    // weighted counts are fractional: the raw-count `d` default rounded every tick to 0
+    // weighted counts are fractional: the raw-count `d` default would round every tick to 0
     [`fractional weights`, { series: [{ values: [1, 2, 3, 4], weights: [0.1, 0.2, 0.3, 0.4] }], bins: 4 }, 0.4, 0.5],
-    // integer-formatted half steps used to label small counts `0, 1, 1, 2, 2`
+    // integer-formatted half steps would label small counts `0, 1, 1, 2, 2`
     [`one sample`, { series: [{ values: [1] }] }, 1, 2],
     // pre-binned counts are integer weights: labels stay exact, not `1.2M`
     [`large pre-binned counts`, { series: [{ edges: [0, 1], counts: [1234567] }] }, 1e6, 1.5e6],
@@ -222,10 +222,10 @@ describe(`Histogram`, () => {
         y_axis: { scale_type: `log`, format: `.6~g`, ...(range ? { range } : {}) },
       })
     const valid_ticks = [await log_ticks(), await log_ticks([1, null])]
-    for (const ticks of valid_ticks) {
-      expect(ticks.length).toBeGreaterThan(0)
-      expect(Math.min(...ticks)).toBeGreaterThan(0)
-    }
+    expect(valid_ticks).toStrictEqual([
+      [5, 6, 7, 8, 9, 10],
+      [1, 10],
+    ])
     // oxfmt-ignore
     for (const invalid_range of [[0, null], [null, -5]] as const) {
       expect(await log_ticks([...invalid_range])).toStrictEqual(valid_ticks[0])
@@ -249,7 +249,7 @@ describe(`Histogram`, () => {
       y_axis: { scale_type: `log` },
     })
     const heights = bar_boxes().map(({ height }) => height)
-    expect(heights.length).toBeGreaterThan(0)
+    expect(heights).toHaveLength(2)
     expect(Math.min(...heights)).toBeGreaterThan(2)
   })
 
@@ -263,7 +263,6 @@ describe(`Histogram`, () => {
     await fire(window, new KeyboardEvent(`keydown`, { key: `Shift` }))
     await fire(plot, new WheelEvent(`wheel`, { deltaY: 2000, bubbles: true }))
     const pan_ticks = get_tick_numbers(`y`)
-    expect(pan_ticks.length).toBeGreaterThan(0)
     expect(Math.min(...pan_ticks)).toBeGreaterThan(100)
     expect(Math.max(...pan_ticks) / Math.min(...pan_ticks)).toBeGreaterThanOrEqual(10)
   })
@@ -342,8 +341,7 @@ describe(`Histogram`, () => {
     const scale_labels = scale_type_sections[0].querySelectorAll(`label > span:first-child`)
     expect([...scale_labels].map((label) => label.textContent)).toStrictEqual([`X`, `X2`, `Y`])
     const x_ticks = get_tick_numbers(`x`)
-    expect(x_ticks.length).toBeGreaterThan(0)
-    expect(Math.max(...x_ticks)).toBeLessThan(100)
+    expect(x_ticks).toStrictEqual([68, 69, 70, 71, 72])
     expect(Math.max(...get_tick_numbers(`y`))).toBeGreaterThanOrEqual(4)
   })
 
@@ -356,8 +354,7 @@ describe(`Histogram`, () => {
       mode: `overlay`,
     })
     const ticks = get_tick_numbers(`x`)
-    expect(ticks.length).toBeGreaterThan(0)
-    expect(Math.max(...ticks)).toBeLessThan(10)
+    expect(ticks).toStrictEqual([0, 1, 2])
     expect(document.querySelector(`g.x2-axis`)).toBeNull()
     expect(document.querySelector(`g.y2-axis`)).toBeNull()
   })
@@ -602,7 +599,7 @@ describe(`Histogram`, () => {
     }
     const refilled = [series_of([0, 1, 1, 9], { label: `A` })]
     expect(tooltip_after(refilled)).toContain(`Count: 3`)
-    // an emptied bin draws no bar: its tooltip showed `Count: 0` over nothing
+    // an emptied bin draws no bar to describe
     expect(tooltip_after([series_of([5, 9], { label: `A` })])).toBeNull()
     expect(on_bar_hover).toHaveBeenLastCalledWith(null)
     tooltip_after(refilled)
@@ -990,8 +987,7 @@ describe(`Histogram`, () => {
     // Repair below a tiny positive upper bound, keeping bin edges ascending like the axis.
     const tiny_recovered = bin_values([1e-20, 2e-19, 8e-19, 1e-18], [0, 1e-18], 2, `log`)
     expect(Array.from(tiny_recovered.counts)).toStrictEqual([1, 2])
-    expect(tiny_recovered.edges[0]).toBeGreaterThan(0)
-    expect(tiny_recovered.edges[0]).toBeLessThan(2e-19)
+    expect(tiny_recovered.edges[0] / 1e-19).toBeCloseTo(1, 12)
     expect(tiny_recovered.edges[2]).toBe(1e-18)
     const arcsinh = bin_values([-10, -1, 1, 10], [-10, 10], 2, `arcsinh`)
     expect(Math.abs(arcsinh.edges[1])).toBeLessThan(1e-12)

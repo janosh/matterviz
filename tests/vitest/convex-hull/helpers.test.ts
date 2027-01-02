@@ -81,7 +81,7 @@ describe(`helpers: energy color scale + point color`, () => {
   })
 
   // The energy color bar draws resolve_color_scale over hull_distance_range, so the points
-  // must take exactly its colors (a flat [0.3, 0.3] range once put them at the palette start)
+  // must take exactly its colors, also over a flat range
   test.each([[[0.3, 0.3]], [[0, 0.05]], [[0.2, 0.5]]])(
     `points match the energy bar over %j`,
     (dists) => {
@@ -213,7 +213,7 @@ describe(`canvas-draw: markers and hit testing`, () => {
   }
 
   // Where labels compete for room, hull phases claim it before phases above the hull, however
-  // deep the latter's E_form: ranking by E_form alone gave the space to an unstable LiO
+  // deep the latter's E_form
   test(`draw_hull_labels places stable phases' labels before unstable ones`, () => {
     const painted: string[] = []
     // Only the slot below the shared point fits the canvas, so one label can be placed
@@ -274,7 +274,7 @@ describe(`canvas-draw: markers and hit testing`, () => {
   test(`find_hull_entry_at_mouse uses the scaled marker radius plus 5px slack, front point first`, () => {
     const canvas = {
       getBoundingClientRect: () => ({ left: 10, top: 10 }),
-    } as unknown as HTMLCanvasElement
+    } as HTMLCanvasElement
     const entry = { x: 100, y: 100, z: 0, is_stable: false } as ConvexHullEntry
     const point = { entry, projected: { x: 100, y: 100, depth: 0 } }
     const hit = (client_x: number, scale = 1, points = [point]) =>
@@ -657,8 +657,7 @@ describe(`helpers: highlight_matcher`, () => {
     [`object structure_id no match`, both, [{ structure_id: `x` }], false],
     [`object entry_id fallback`, both, [{ entry_id: `mp-1` }], true],
     [`object entry_id no match`, both, [{ entry_id: `x` }], false],
-    // REGRESSION: structure_id takes precedence, ignores entry_id match
-    [`REGRESSION: structure_id priority`, both, [{ entry_id: `mp-1`, structure_id: `x` }], false],
+    [`structure_id takes precedence over entry_id`, both, [{ entry_id: `mp-1`, structure_id: `x` }], false],
     // Mixed list
     [`mixed list finds match`, both, [`no`, { structure_id: `s-1` }], true],
     // Null/undefined handling
@@ -787,8 +786,8 @@ describe(`helpers: temperature interpolation`, () => {
       },
     )
 
-    // `correction` and the 0 K hull cache (`e_form_per_atom` and friends) both silently
-    // outrank G(T) if left in the spread, so the temperature switch moves nothing.
+    // `correction` and the 0 K hull cache (`e_form_per_atom` and friends) both outrank G(T) if
+    // left in the spread.
     test(`drops correction and the cached hull quantities G(T) invalidates`, () => {
       const entry = make_entry([300, 600], [-9.8, -9.6], {
         composition: { Fe: 2, O: 3 },

@@ -155,8 +155,8 @@ describe(`StructureInfoPane`, () => {
     site_row.dispatchEvent(new MouseEvent(`mouseleave`, { bubbles: true }))
     expect(state.highlighted_sites).toStrictEqual([])
     expect(state.hovered_site_idx).toBeNull()
-    // closing the pane (Esc) under the pointer unmounts the card without a mouseleave, which
-    // used to leave its atom highlighted; a hover from the 3D scene survives the close
+    // closing the pane (Esc) under the pointer unmounts the card without a mouseleave; a hover
+    // from the 3D scene survives the close
     site_row.dispatchEvent(new MouseEvent(`mouseenter`, { bubbles: true }))
     flush_set(state, { pane_open: false })
     expect([state.highlighted_sites, state.hovered_site_idx]).toStrictEqual([[], null])
@@ -264,21 +264,22 @@ describe(`StructureInfoPane`, () => {
     for (const spy of [rdf_spy, cn_spy, angle_spy]) expect(spy).not.toHaveBeenCalled()
     doc_query(`.analysis summary`).click()
     // the plots load on opening: wait for the first one to mount
-    await vi.waitFor(() => expect(periodic ? rdf_spy : cn_spy).toHaveBeenCalled(), {
-      timeout: 8000, // first import compiles three plot modules: slow on CI, under testTimeout
-    })
+    const analyze = periodic
+      ? () =>
+          expect(rdf_spy).toHaveBeenCalledWith(
+            structure,
+            { cutoff: 8, n_bins: 80, pbc: undefined, mode: `full` },
+            expect.any(Function),
+          )
+      : () => expect(cn_spy).toHaveBeenCalledWith(structure, { strategy: `explicit_only` })
+    // the first import compiles three plot modules: slow on CI, under testTimeout
+    await vi.waitFor(analyze, { timeout: 8000 })
     const selector = doc_query<HTMLSelectElement>(
       `select[aria-label="Structure analysis plot"]`,
     )
     expect(selector.value).toBe(periodic ? `rdf` : `coordination`)
     expect([...selector.options].some((option) => option.value === `rdf`)).toBe(periodic)
-    if (periodic) {
-      expect(rdf_spy.mock.lastCall?.slice(0, 2)).toStrictEqual([
-        structure,
-        { cutoff: 8, n_bins: 80, pbc: undefined, mode: `full` },
-      ])
-      expect(cn_spy).not.toHaveBeenCalled()
-    }
+    if (periodic) expect(cn_spy).not.toHaveBeenCalled()
     selector.value = `coordination`
     // happy-dom does not match selected options with :checked; supply the native DOM result.
     const checked_option = vi
@@ -350,7 +351,7 @@ describe(`StructureInfoPane`, () => {
     )
   })
 
-  // a parsed frame's derived pressure showed its float noise (-4.806530916000001)
+  // a parsed frame's derived pressure carries float noise (-4.806530916000001)
   test(`shows scalar structure properties with numbers rounded, skipping arrays`, () => {
     // oxfmt-ignore
     const properties = { energy: -6.5, pressure: -4.806530916000001, config_type: `bulk`, stress: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] }

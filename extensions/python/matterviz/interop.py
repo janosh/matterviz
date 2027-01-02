@@ -268,7 +268,8 @@ def make_structure(
 def structure_dict(obj: Any) -> dict[str, Any]:
     """pymatgen-layout dict (MatterViz's JSON structure format) of a structure-like
     object: pymatgen's own ``as_dict()``, a conversion of ASE ``Atoms`` or
-    ``PhonopyAtoms``, or a structure dict as is.
+    ``PhonopyAtoms``, or a structure dict as is (widgets derive a left out ``pbc``,
+    ``abc`` or ``xyz`` in the browser).
 
     Raises:
         TypeError: If ``obj`` is not structure-like, e.g. a dict without a sites

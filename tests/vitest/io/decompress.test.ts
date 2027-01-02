@@ -247,7 +247,7 @@ describe(`decompress_file / decompress_trajectory_file`, () => {
     },
   )
 
-  // Self-reproducing archives (ZIP quine r.zip, gzip quines) used to unwrap forever
+  // Self-reproducing archives (ZIP quine r.zip, gzip quines) never end
   test.each([MAX_WRAPPER_LAYERS, MAX_WRAPPER_LAYERS + 1])(
     `%i gzip layers decode up to MAX_WRAPPER_LAYERS and reject past it instead of looping`,
     async (n_layers) => {
@@ -298,7 +298,6 @@ describe(`decompress_file / decompress_trajectory_file`, () => {
     expect(traj.content).toBeInstanceOf(ArrayBuffer)
   })
 
-  // Wrapping a caller's abort as a decompression failure hid its name and reason
   test(`propagates an abort instead of wrapping it as a decompression failure`, async () => {
     const controller = new AbortController()
     const reason = new DOMException(`Superseded by a newer load`, `AbortError`)
@@ -374,8 +373,7 @@ test.each([
   }
 })
 
-// Windows PowerShell 5.1 writes UTF-16 text whose every other byte is NUL, which a UTF-8
-// decode turned into binary-looking garbage
+// Windows PowerShell 5.1 writes UTF-16 text whose every other byte is NUL
 test.each([`utf-16le`, `utf-16be`] as const)(
   `classify_payload decodes %s text by its BOM`,
   async (encoding) => {

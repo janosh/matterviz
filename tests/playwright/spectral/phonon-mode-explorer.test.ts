@@ -197,8 +197,8 @@ test.describe(`PhononModeExplorer`, () => {
     const canvas = inset.locator(`canvas`)
     await expect(canvas).toHaveAttribute(`width`, /^[1-9]\d*$/)
     await inset.scrollIntoViewIfNeeded()
-    // on the Γ chip of the selected q-point: HTML over the canvas, whose pointer moves must not
-    // reach the scene's raycast (which hovered the zone behind it and dropped the tooltip)
+    // on the Γ chip of the selected q-point: HTML over the canvas, whose pointer moves must
+    // not reach the scene's raycast
     const box = await require_bbox(
       inset.locator(`.sym-label`, { hasText: /^\s*Γ\s*$/ }),
       `Γ label`,

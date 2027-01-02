@@ -33,8 +33,7 @@ test.each([
   [`relax/data.json`, false],
   [`notes.txt`, false],
   [`md_run.xtc`, false],
-  // a VASP name in a source, notebook, image or archive file names its subject, not its
-  // format; VS Code auto-render used to pop a failing viewer for these
+  // a VASP name in a source, notebook, image or archive file names its subject, not its format
   [`write_poscar.py`, false],
   [`test_xdatcar.ipynb`, false],
   [`contcar_reader.rs`, false],

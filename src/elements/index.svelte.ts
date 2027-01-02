@@ -83,7 +83,7 @@ for (const [tag, spec] of Object.entries(elements)) {
       super()
       // A framework may set props before this bundle defines the element; those own
       // properties would shadow the accessors, so move them into the props
-      const own = this as unknown as Record<string, unknown>
+      const own = this as Record<string, unknown>
       for (const name of prop_names) {
         if (!Object.hasOwn(this, name)) continue
         const value = own[name]

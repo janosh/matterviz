@@ -184,6 +184,7 @@
       trap_focus={false}
       placement="bottom"
       align="start"
+      show_arrow={false}
       aria-label={label}
       style="white-space: pre-line; max-height: min(60dvh, 30rem); overflow-y: auto">
       {#snippet trigger(props)}

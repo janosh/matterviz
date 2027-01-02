@@ -79,7 +79,7 @@ describe(`NebPlot`, () => {
     expect(plot.querySelectorAll(`path.marker`)).toHaveLength(n_images)
     expect(plot.querySelector(`svg[role="application"]`)).toBeInstanceOf(SVGSVGElement)
     expect(plot.querySelector(`.y-axis .axis-label`)?.textContent).toContain(`eV`)
-    // a unitless spline took y and pushed its own images onto an independently scaled y2
+    // images and spline share the y axis
     expect(plot.querySelector(`g.y2-axis`)).toBeNull()
   })
 
@@ -144,7 +144,6 @@ describe(`NebPlot`, () => {
         !line.getAttribute(`stroke-dasharray`),
     )
     expect(fit_cross.length).toBeGreaterThanOrEqual(2)
-    expect(e_act_line).toBeDefined()
     const peak_x =
       (Number(fit_cross[0].getAttribute(`x1`)) + Number(fit_cross[0].getAttribute(`x2`))) / 2
     expect(Number(e_act_line?.getAttribute(`x1`))).toBeCloseTo(peak_x, 5)
@@ -657,9 +656,9 @@ describe(`NebViewer`, () => {
     }
     const arc = await fitted_excess(`arc_length`)
     const index = await fitted_excess(`image_index`)
-    // dE/ds comes out of the forces in eV/Å. Grafting it unchanged onto the unitless bead
-    // number reported 0.0818 eV here — 12x the truth. Reparametrising 7 knots does move
-    // the interpolant a little, so allow 2 meV rather than demanding f64 agreement.
+    // dE/ds comes out of the forces in eV/Å: grafted unchanged onto the unitless bead number
+    // it gives 0.0818 eV, 12x the truth. Reparametrising 7 knots does move the interpolant a
+    // little, so allow 2 meV rather than demanding f64 agreement.
     expect(arc).toBeCloseTo(0.0069, 4)
     expect(Math.abs(index - arc)).toBeLessThan(2e-3)
   })
@@ -685,10 +684,7 @@ describe(`NebViewer`, () => {
 
   test(`passes path-wide vector maxima per key to Structure`, async () => {
     type StructProps = ComponentProps<typeof structure_index.Structure>
-    const spy = vi.spyOn(
-      structure_index as unknown as { Structure: Component<StructProps> },
-      `Structure`,
-    )
+    const spy = vi.spyOn(structure_index as { Structure: Component<StructProps> }, `Structure`)
     // forces peak at image 1, magmoms at image 2: each key keeps its own path max
     const paths = [
       [0.2, 1],

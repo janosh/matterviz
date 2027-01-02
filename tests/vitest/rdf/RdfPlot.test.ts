@@ -182,7 +182,7 @@ describe(`RdfPlot`, () => {
   // the right structure; a pattern has no structure to point into
   test(`mixed patterns and structures: hovers report the curve and the atoms behind it`, async () => {
     const scatter = vi.spyOn(
-      plot_module as unknown as {
+      plot_module as {
         ScatterPlot: Component<{
           series?: { label?: string; y: readonly number[] }[]
           on_point_hover?: (event: {
@@ -482,9 +482,8 @@ describe(`PdfPlot`, () => {
     },
   )
 
-  // Regression: computing the PDFs inside a $derived used to assign the error message to a
-  // bindable prop, which Svelte 5 rejects with state_unsafe_mutation and which tore down the
-  // whole page — a passing compute-pdf suite said nothing about it.
+  // The error message goes to a bindable prop: assigned inside the $derived computing the
+  // PDFs, Svelte 5 rejects it with state_unsafe_mutation and tears down the whole page.
   test.each([`xray`, `neutron`, `electron`] as const)(
     `mounts and draws for radiation=%s`,
     async (radiation: RadiationType) => {
@@ -545,7 +544,7 @@ describe(`PdfPlot`, () => {
       pdf_structure: {
         first: po_crystal(3.35),
         second: po_crystal(3.4),
-        third: { sites: po_crystal(3).sites } as unknown as Crystal, // fails before the search
+        third: { sites: po_crystal(3).sites } as Crystal, // fails before the search
       },
       pdf_error: `parent note`,
     })
@@ -568,8 +567,6 @@ describe(`PdfPlot`, () => {
     },
   )
 
-  // The control panel was previously reachable only through props, so none of its buttons,
-  // sliders or checkboxes were ever clicked.
   test(`quantity and radiation buttons redraw the plot`, async () => {
     const target = await mount_pdf_plot({ structures: { '&beta;-NiH': nih } })
     const click = (label: string): HTMLButtonElement => {

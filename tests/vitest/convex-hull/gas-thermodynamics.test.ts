@@ -197,10 +197,9 @@ describe(`gas-thermodynamics: apply_gas_corrections`, () => {
     expect([oxygen.e_form_per_atom, iron.e_form_per_atom]).toStrictEqual([0, 0])
   })
 
-  // E_form-only entries lost their cached E_form to the shifted O
-  // reference and were rebuilt from the placeholder (FeO at +0.55 instead of -0.95 eV/atom,
-  // Fe2O3 next to absolute energies at +6.94 instead of -1.04), or dropped out of the hull when
-  // another element had no reference to recompute against (no Si unary)
+  // E_form-only entries shift their cached E_form with the O reference, whether the other
+  // entries have absolute energies or an element has no reference to recompute against (no Si
+  // unary)
   const fe_ref: PhaseData = { composition: { Fe: 1 }, e_form_per_atom: 0 }
   const o_ref: PhaseData = { composition: { O: 2 }, e_form_per_atom: 0 }
   const e_form_only = (composition: Record<string, number>, e_form: number): PhaseData => ({
@@ -238,7 +237,7 @@ describe(`gas-thermodynamics: apply_gas_corrections`, () => {
       ],
     ],
     // the gas element itself has no unary entry: its reference is the hull's E_form = 0
-    // corner, which moves all the same (the atmosphere was silently ignored: FeO stayed at -1.5)
+    // corner, which moves all the same
     [
       `no O reference`,
       [fe_ref, e_form_only({ Fe: 1, O: 1 }, -1.5), e_form_only({ Fe: 2, O: 3 }, -1.7)],
@@ -275,8 +274,7 @@ describe(`gas-thermodynamics: apply_gas_corrections`, () => {
   })
 
   // A tabulated O polymorph only gets the pressure term, a 0 K one all of Δμ_O, so the O
-  // reference swaps; E_form-only Li2O was re-referenced to the pre-shift one (-2 kept instead
-  // of -1.8334 eV/atom)
+  // reference swaps, and E_form-only Li2O is re-referenced to the post-shift one
   test(`E_form-only entries follow the reference picked after shifting`, () => {
     const entries: PhaseData[] = [
       make_phase({ Li: 1 }, -2),
@@ -330,10 +328,9 @@ describe(`gas-thermodynamics: apply_gas_corrections`, () => {
   })
 })
 
-// A tabulated O2 G(T) already holds H(T) - H(0 K) - T*S, so the atmosphere only adds
-// k_B T ln(p/p0); the full mu(T, p) - mu(0 K, 1 bar) shift counted the thermal part twice: O at
-// -7.1686 instead of -6.0689 eV/atom and Li2O dG_f -1.2105 instead of -1.5770 = (1/3) * 1.0997
-// too high
+// A tabulated O2 G(T) already holds H(T) - H(0 K) - T*S, so the atmosphere only adds k_B T
+// ln(p/p0); the full mu(T, p) - mu(0 K, 1 bar) shift would count the thermal part twice: O at
+// -7.1686 instead of -6.0689 eV/atom
 test(`a tabulated O2 reference only gets the pressure term, matching the ternary model`, () => {
   const temperature = 1000
   const g_o2 = -4.9 - 1.0996 // G(1000 K) per atom: 0 K energy + JANAF H(T) - H(0 K) - T*S
@@ -363,10 +360,9 @@ test(`a tabulated O2 reference only gets the pressure term, matching the ternary
   expect(ternary.phases[2].dg_form(temperature)).toBeCloseTo(expected_dg, 12)
 })
 
-// Compound gases used to shift C as a "CO2 reservoir" by the CO2 molecule's (T, p) shift minus
-// 2 Δμ_O, which dropped CO2's formation enthalpy: CaCO3 stayed on the Ca-C-O hull in air at
-// every temperature while synthesis planning decomposed it from 800 K. A compound gas is now a
-// hull phase at μ(T, p), as in synthesis planning, and no solid element moves.
+// A compound gas is a hull phase at μ(T, p), as in synthesis planning, and moves no solid
+// element: shifting C by CO2's (T, p) shift minus 2 Δμ_O would drop CO2's formation enthalpy
+// and keep CaCO3 on the Ca-C-O hull in air at every temperature (it decomposes from 800 K).
 describe(`gas-thermodynamics: compound gases are hull phases`, () => {
   const pressures = { O2: 0.21, CO2: 4e-4 }
   const config: GasThermodynamicsConfig = { enabled_gases: [`O2`, `CO2`], pressures }

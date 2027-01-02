@@ -1,5 +1,6 @@
 import { BOHR_TO_ANGSTROM } from '#lib/constants.ts'
 import type { IsosurfaceSettings, VolumetricData } from '#lib/isosurface/types.ts'
+import * as radial from '#lib/pseudopotential/radial.ts'
 import {
   type LengthUnit,
   type Pseudopotential,
@@ -65,6 +66,13 @@ const click = (selector: string) => {
   doc_query(selector).click()
   flushSync()
 }
+// For tests of the file list, which read no volume: sampling 72³ points takes ~10 ms per file
+const sample_orbitals_coarsely = () => {
+  const { orbital_volume } = radial
+  vi.spyOn(radial, `orbital_volume`).mockImplementation((mesh, channel, options) =>
+    orbital_volume(mesh, channel, { ...options, n_grid: 12 }),
+  )
+}
 const drop = (...files: File[]) => viewer().dispatchEvent(create_drop_event(files))
 
 test(`compares the same orbital of each potential at one isovalue and scale`, () => {
@@ -111,6 +119,29 @@ test(`compares the same orbital of each potential at one isovalue and scale`, ()
   expect(first.isosurface_settings.layers).toHaveLength(1)
   expect(read_view_mode).toHaveBeenCalledOnce()
   stop()
+})
+
+test(`resamples only orbitals whose data or cube changed`, () => {
+  sample_orbitals_coarsely()
+  const state = $state({ pseudopotentials: [spin_orbit] })
+  mount_viewer(bind_props({ channel: `3P` }, state))
+  const samples = vi.mocked(radial.orbital_volume).mock.calls
+  const first_volume = () => (panes[0] as PaneProps).volumetric_data[0]
+  const kept = first_volume()
+  // another element also changes the pane titles
+  const carbon = { label: `C`, data: { ...scalar.data, element: `C` as const } }
+  flush_set(state, { pseudopotentials: [spin_orbit, carbon] })
+  flush_set(state, { pseudopotentials: [spin_orbit] })
+  expect(samples).toHaveLength(2)
+  // the isosurface caches its grid by volume, an equal copy would be marched again
+  expect(first_volume()).toBe(kept)
+  const wide = { label: `wide`, data: pseudo([`3P j=1/2`], 0.5, 2) }
+  flush_set(state, { pseudopotentials: [spin_orbit, wide] })
+  expect(samples).toHaveLength(4) // on the larger cube both share
+  expect(first_volume()).not.toBe(kept)
+  const shrunk = { ...spin_orbit.data, radii: radii.map((radius) => 0.98 * radius) }
+  flush_set(state, { pseudopotentials: [{ label: `so`, data: shrunk }, wide] })
+  expect(samples).toHaveLength(5)
 })
 
 test(`numbers projectors, keeps the 3D choice valid and writes bindings back`, () => {
@@ -175,6 +206,7 @@ test(`knows a file it was given when that is dropped`, async () => {
 })
 
 test(`leaves files beyond 12 to the picker`, () => {
+  sample_orbitals_coarsely()
   const labels = Array.from({ length: 14 }, (_, idx) => `file ${idx}`)
   mount_viewer({ pseudopotentials: labels.map((label) => ({ ...only_s, label })) })
   const all = labels.map((label) => `Si ${label}`)
@@ -336,6 +368,7 @@ test(`reports a drop without pseudopotentials`, async () => {
 })
 
 test(`tells dropped files of one name apart, reports broken ones and caps the pins`, async () => {
+  sample_orbitals_coarsely()
   const props = $state<ComponentProps<typeof PseudopotentialViewer>>({
     pseudopotentials: [only_s, { label: `empty`, data: { ...scalar.data, orbitals: [] } }],
     dropped: [],
@@ -381,6 +414,7 @@ test(`tells dropped files of one name apart, reports broken ones and caps the pi
 })
 
 test(`shows the files of a dropped folder that fit the other elements`, async () => {
+  sample_orbitals_coarsely()
   const props = $state<ComponentProps<typeof PseudopotentialViewer>>({
     pseudopotentials: [scalar],
     element: undefined,

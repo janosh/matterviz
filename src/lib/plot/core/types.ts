@@ -205,6 +205,9 @@ type AlignedSeries = {
   x_error?: ErrorValues
   y_error?: ErrorValues
   line_underlays?: readonly { x: ArrayLike<unknown>; y: ArrayLike<unknown> }[]
+  // of bars
+  labels?: unknown
+  bar_width?: unknown
 } & Partial<Record<(typeof PER_POINT_KEYS)[number], unknown>>
 
 export function assert_series_lengths(series: AlignedSeries, series_idx?: number): void {
@@ -218,7 +221,7 @@ export function assert_series_lengths(series: AlignedSeries, series_idx?: number
   // An asymmetric error contributes both sides separately - they are indexed
   // independently, so checking only one lets the other run short unnoticed.
   const aligned = Object.fromEntries([
-    ...PER_POINT_KEYS.flatMap((key) => {
+    ...([...PER_POINT_KEYS, `labels`, `bar_width`] as const).flatMap((key) => {
       const values = series[key]
       return Array.isArray(values) && values.length > 0 ? [[key, values] as const] : []
     }),

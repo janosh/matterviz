@@ -379,7 +379,7 @@ test(`a new frame leaves the shared viewport bundle alone`, async () => {
     expect(scene_stub.props?.active_sites).toStrictEqual([step])
   }
   expect(bundle_reads).toBe(reads_at_mount)
-  expect(scene_stub.props?.property_colors?.colors.length).toBeGreaterThan(0)
+  expect(scene_stub.props?.property_colors?.colors).toHaveLength(9) // bcc: 8 corners, 1 center
   expect(scene_stub.props?.show_cell_vectors).toBe(structure.sites.length <= 100)
   expect(scene_stub.props?.bond_thickness).toBe(0.3)
   expect(scene_stub.props?.trajectory_line_frame_stride).toBe(3)
@@ -1791,8 +1791,7 @@ test(`element remapping reaches the info pane's formula and density and the text
   expect(exported?.sites.map(({ species }) => species[0].element)).toStrictEqual([`Fe`])
 })
 
-// Any CSS color takes the opacity, multiplied into its own alpha: `white` + an alpha byte was
-// invalid CSS (the viewer went transparent) and add_alpha replaced a color's own alpha
+// Any CSS color takes the opacity, multiplied into its own alpha
 test.each([
   [`#ff0000`, 0.1, 0.1],
   [`white`, 0.5, 0.5],
@@ -1884,7 +1883,10 @@ test.each([`disabled`, `molecule`, `empty`, `vacant`, `unmounted`] as const)(
     const error = vi.spyOn(console, `error`).mockImplementation(() => {})
     const props = $state<StructureProps>({ structure, analyze_symmetry: true })
     const analysis = mount_structure(props)
-    await vi.waitFor(() => expect(analyze).toHaveBeenCalled())
+    const settings = { symprec: 1e-4, algo: `Moyo` }
+    await vi.waitFor(() =>
+      expect(analyze).toHaveBeenCalledWith(structure, settings, expect.any(AbortSignal)),
+    )
     if (transition === `disabled`) props.analyze_symmetry = false
     else if (transition === `molecule`) props.structure = { sites: structure.sites }
     else if (transition === `empty`) props.structure = undefined
@@ -2014,7 +2016,7 @@ test(`a failed symmetry prefetch stays quiet until something shows the result`, 
   )
 })
 
-// the quiet-failure latch outlived a retry that landed: closing the pane dropped its result
+// closing the pane must not drop the result of a retry that landed
 test(`a symmetry retry after a quiet failure outlives the pane that asked for it`, async () => {
   vi.stubEnv(`VITEST`, ``)
   await init_moyo_for_tests()
@@ -2632,7 +2634,6 @@ test(`displayed_structure keeps its identity across unrelated prop changes`, asy
   })
   await tick()
   const [displayed, runs_before] = [analysis.displayed_structure, runs]
-  expect(displayed?.sites.length).toBeGreaterThan(0)
   // every displayed site, image atoms included, names its source in the base cell
   const base_sites = analysis.base_structure?.sites ?? []
   expect(base_sites).toHaveLength(structure.sites.length)
@@ -3321,7 +3322,7 @@ test.each([
   // the loading overlay replaces both messages, which its label would overlap
   [`undefined structure while loading`, undefined, true, null],
   [`empty sites while loading`, { sites: [] }, true, null],
-  // so does an error card, whose blurred backdrop showed the empty-state text as a smudge
+  // so does an error card: its blurred backdrop would show the empty-state text as a smudge
   [`undefined structure with an error`, undefined, false, null, `Failed to fetch`],
 ])(
   `shows the expected message for %s`,
@@ -3455,8 +3456,8 @@ test(`scene_props owns the trail toggle in both directions`, async () => {
   expect(toggle.checked).toBe(true)
 })
 
-// Also a regression for bond-edit identity tokens (structure_identity) stored in deeply-proxied
-// $state: comparing them against the raw `structure` prop warned state_proxy_equality_mismatch.
+// Also covers bond-edit identity tokens (structure_identity) in deeply-proxied $state:
+// comparing them against the raw `structure` prop warns state_proxy_equality_mismatch.
 test.each([`literal`, `bound`] as const)(
   `control edits reach %s scene_props in place without ownership or proxy warnings`,
   async (mode) => {

@@ -142,8 +142,8 @@ test.each([0, 200])(
       expect(frame()).toStrictEqual([])
       expect(renderer.autoClear).toBe(true)
 
-      // A mid-frame setSize() while Threlte's `size` store still says 400x300: laying out
-      // from it put the scissor at y=225 on a 150 px attachment, which WebGPU rejects
+      // A mid-frame setSize() while Threlte's `size` store still says 400x300: laying out from
+      // it puts the scissor at y=225 on a 150 px attachment, which WebGPU rejects
       committed.height = 150
       renderer.setScissor.mockClear()
       renderer.setViewport.mockClear()
@@ -160,8 +160,8 @@ test.each([0, 200])(
   },
 )
 
-// Multi-view panes shrink their gizmo with the pane. Playwright used to assert this off the
-// gizmo's DOM box, but the WebGPU gizmo draws inside the canvas and has no element.
+// Multi-view panes shrink their gizmo with the pane. Tested here as the WebGPU gizmo draws
+// inside the canvas and has no element.
 describe(`responsive_gizmo_size`, () => {
   // one fifth of the short side, clamped to [34, 72]
   test.each([

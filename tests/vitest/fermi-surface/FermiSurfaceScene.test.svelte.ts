@@ -141,7 +141,7 @@ test(`opacity ticks and re-extracted sheets reuse the materials; crossing opaque
   // Same instances, written in place
   expect(mesh_materials()).toStrictEqual(transparent)
   expect(transparent.map((material) => material.opacity)).toStrictEqual([0.7, 0.7])
-  expect(invalidate).toHaveBeenCalled() // on-demand renderer repaints the new uniform
+  expect(invalidate).toHaveBeenCalledWith() // on-demand renderer repaints the new uniform
   for (const spy of dispose_spies) expect(spy).not.toHaveBeenCalled()
 
   // A re-extraction (new fermi_data, same bands, e.g. every frame of a band-plot hover) keeps
@@ -210,8 +210,6 @@ test(`tiling the BZ mounts one mesh set per point-group operation`, () => {
   expect(mesh_materials()).toHaveLength(48 * 2)
 })
 
-// A drag or wheel zoom used to keep raycasting the sheets on every pointermove, and the tooltip
-// popping in and out under the cursor flickered over the surface
 test(`orbiting disables hover raycasts and drops the tooltip until the gesture ends`, () => {
   // only nullness of the tooltip is asserted, so a stub stands in for the full hover record
   const props = $state({

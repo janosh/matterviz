@@ -46,8 +46,10 @@ test(`cell_vector_arrow_sizes are absolute and set by the shortest vector`, () =
   const cube = cubic_matrix(3.5)
   const sizes = cell_vector_arrow_sizes(slab, 0.5)
   expect(sizes).toStrictEqual(cell_vector_arrow_sizes(cube, 0.5))
-  expect(sizes.shaft_radius).toBeCloseTo(0.0175, 12) // 0.5 * 3.5 Å * 0.01
-  for (const size of Object.values(sizes)) expect(size).toBeGreaterThan(0)
+  const [shaft_radius, arrow_head_radius, arrow_head_length] = [0.01, 0.04, 0.1].map(
+    (factor) => expect.closeTo(0.5 * 3.5 * factor, 12),
+  )
+  expect(sizes).toStrictEqual({ shaft_radius, arrow_head_radius, arrow_head_length })
 })
 
 const RADIAL_MATRIX_COMPONENTS = [0, 2, 8, 9, 10] as const

@@ -21,6 +21,7 @@ import {
 import { describe, expect, test } from 'vite-plus/test'
 import { make_rng } from '../numeric-helpers.ts'
 import { index_read_counter } from '../setup.ts'
+import { stub } from '../stub.ts'
 
 const color_scale = (val: number) => `scale(${val})`
 const ranges: AxisRanges = { x: [0, 10], x2: [100, 200], y: [0, 10], y2: [-50, 50] }
@@ -114,7 +115,7 @@ describe(`filter_series_to_ranges`, () => {
       bad_val === null
         ? ranges
         : { x: [-Infinity, Infinity], x2: [0, 1], y: [-Infinity, Infinity], y2: [0, 1] }
-    const series = [{ x: [1, bad_val, 3], y: [2, 2, bad_val] }] as unknown as DataSeries[]
+    const series = [{ x: [1, bad_val, 3], y: [2, 2, bad_val] }] as DataSeries[]
     const [result] = filter_to_ranges(series, axis_ranges)
     expect(result.filtered_data.map((point) => point.x)).toStrictEqual([1])
   })
@@ -130,9 +131,9 @@ describe(`filter_series_to_ranges`, () => {
     expect(result).toHaveLength(1)
     expect(result[0].filtered_data.map((point) => [point.x, point.y])).toStrictEqual([[1, 4]])
     expect(result[0].orig_series_idx).toBe(1)
-    // a series missing x or y is a caller bug: skipping it silently hid the mistake
+    // a series missing x or y is a caller bug
     for (const broken of [{ y: [1] }, { x: [1] }]) {
-      expect(() => filter_to_ranges([broken] as unknown as DataSeries[], ranges)).toThrow(
+      expect(() => filter_to_ranges(stub<DataSeries[]>([broken]), ranges)).toThrow(
         `Series 0: x and y must be arrays or typed arrays, got`,
       )
     }
@@ -305,7 +306,7 @@ describe(`build_series_legend_items and build_fill_legend_items`, () => {
     ]
     const fills = [
       { idx: 0, source_type: `fill_region`, source_idx: 0, label: `band`, fill: `orange` },
-    ] as unknown as LegendFill[]
+    ] as LegendFill[]
     expect(legend_rows(series, fills)).toMatchObject([
       {
         series_idx: 0,
@@ -346,7 +347,7 @@ describe(`build_series_legend_items and build_fill_legend_items`, () => {
       { idx: 1, label: `hidden`, show_in_legend: false },
       { idx: 2, source_type: `error_band`, source_idx: 0 }, // no label -> dropped
       { idx: 3, source_type: `error_band`, source_idx: 1, label: `kept`, visible: false },
-    ] as unknown as LegendFill[]
+    ] as LegendFill[]
     const items = legend_rows(series, fills)
     expect(items.map((item) => item.label)).toStrictEqual([`dup`, `dup`, `dup`, `dup`, `kept`])
     expect(items[0]).toMatchObject({ series_idx: 0, display_style: { symbol_color: `red` } })
@@ -371,7 +372,7 @@ describe(`build_series_legend_items and build_fill_legend_items`, () => {
       label: `f`,
       fill: `teal`,
     }
-    const [item] = legend_rows([], [{ ...fill, ...edges }] as unknown as LegendFill[])
+    const [item] = legend_rows([], [{ ...fill, ...edges }] as LegendFill[])
     expect(item.display_style.edge_color).toBe(expected)
   })
 
@@ -443,7 +444,7 @@ describe(`build_series_legend_items and build_fill_legend_items`, () => {
       { x: [1], y: [1], label: `A` },
       null,
       { x: [3], y: [3], label: `B` },
-    ] as unknown as DataSeries[]
+    ] as DataSeries[]
     const items = legend_rows(series)
     // no phantom `Series 2` row, and B keeps index 2 so toggling it hits the right series
     expect(items.map((item) => [item.label, item.series_idx])).toStrictEqual([
@@ -580,7 +581,7 @@ describe(`viewport line projection`, () => {
                   lineTo: add,
                   bezierCurveTo: add,
                   closePath: () => {},
-                } as unknown as CanvasRenderingContext2D)(points)
+                } as CanvasRenderingContext2D)(points)
               return output
             }
             expect(segments(cropped)).toStrictEqual(segments(full.points))
@@ -601,12 +602,14 @@ describe(`viewport line projection`, () => {
     }
     line()
       .curve(line_curve_factory(curve))
-      .context({
-        moveTo: (...coords: number[]) => (start = coords),
-        lineTo: draw,
-        bezierCurveTo: draw,
-        closePath: () => {},
-      } as unknown as CanvasRenderingContext2D)(points)
+      .context(
+        stub<CanvasRenderingContext2D>({
+          moveTo: (...coords: number[]) => (start = coords),
+          lineTo: draw,
+          bezierCurveTo: draw,
+          closePath: () => {},
+        }),
+      )(points)
     return segments
   }
 

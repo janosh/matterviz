@@ -83,8 +83,7 @@ describe(`EosPlot`, () => {
     for (const unexpected of excludes) expect(text).not.toContain(unexpected)
   })
 
-  // ScatterPlot throws on x/y length mismatch, which used to take down the whole component
-  // before the fit error could be shown
+  // ScatterPlot throws on x/y length mismatch, which must not hide the fit error
   test.each([
     [{ energies: energies.slice(0, 5) }, /9 volumes but 5 energies/, 0],
     [{ volumes: [1, 2, 3, 4], energies: [1, 2, 3, 4] }, /must bracket/, 4],

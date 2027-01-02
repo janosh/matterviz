@@ -150,7 +150,9 @@ it(`disposal aborts pending reads and releases the camera without reviving old p
   const { session, timeline, controller, original, moved, active, playing } = setup()
   timeline.prepare = vi.fn(() => new Promise<void>(() => {}))
   const task = session.run(`seek`, ({ show }) => show(moved, 2))
-  await vi.waitFor(() => expect(timeline.prepare).toHaveBeenCalled())
+  await vi.waitFor(() =>
+    expect(timeline.prepare).toHaveBeenCalledWith(2, expect.any(AbortSignal)),
+  )
   session.dispose()
   expect(await task).toBe(false)
   expect(controller.capture()).toStrictEqual(original)

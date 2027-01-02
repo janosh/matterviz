@@ -128,7 +128,7 @@ describe(`tooltip decoration placement`, () => {
   })
 
   // beside_rect centers the chip along the side it sits on (a 30x10 chip around a 20x20 tile
-  // centered at (50, 50), gap 4); a corner placement put its edge at the tile's middle
+  // centered at (50, 50), gap 4), not its edge at the tile's middle
   const tile = { x: 40, y: 40, width: 20, height: 20 }
   const place_beside = (rect: typeof tile, side: Parameters<typeof beside_rect>[1]) => {
     const { x: coord_x, y: coord_y, ...rest } = beside_rect(rect, side, 4)

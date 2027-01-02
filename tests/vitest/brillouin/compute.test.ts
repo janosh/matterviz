@@ -98,8 +98,8 @@ const A_CUBIC = 4 // conventional cube edge shared by the cubic, fcc and bcc cel
 const HEX_A = 3
 const HEX_C = 5
 // Real-space lattices (rows) whose first Brillouin zones have known shapes. The non-reduced
-// row basis spans the same lattice as [[4,0,0],[-0.5,1,0],[0,0,4]] but its ±1 reciprocal
-// shell misses one ± pair of the zone's side faces, which used to inflate the volume by 3.5%.
+// row basis spans the same lattice as [[4,0,0],[-0.5,1,0],[0,0,4]] but its ±1 reciprocal shell
+// misses one ± pair of the zone's side faces (3.5% more volume).
 const REAL_LATTICES: Record<string, Matrix3x3> = {
   cubic: cubic_matrix(A_CUBIC),
   fcc: fcc_primitive_matrix(A_CUBIC),
@@ -402,8 +402,7 @@ describe(`BZ order`, () => {
 
   // The reciprocal lattice is centrosymmetric, so is every zone: the vertex mean sits on Γ to
   // round-off (measured ≤ 1e-16·R; 4 eps·R = 8.9e-16·R bounds a mean of eps·R-accurate
-  // vertices). Points inside hull faces or edges used to survive for only one of ±v (fcc order
-  // 2: centroid 0.29 1/A off Γ, which the scene's rotation target then orbited).
+  // vertices).
   test.each(
     [`fcc`, `hexagonal`, `triclinic`].flatMap((name) =>
       [1, 2, 3].map((order) => [name, order]),
@@ -419,7 +418,7 @@ describe(`BZ order`, () => {
     )
   })
 
-  // Orders arrive from settings and JSON untyped; out-of-range ones used to clamp silently to 3
+  // Orders arrive from settings and JSON untyped
   test.each([0, 4, 5, 1.5, Number.NaN])(`order %s throws instead of clamping`, (order) => {
     const k_lattice = recip_2pi(CUBIC_5)
     const pattern = /order must be 1, 2 or 3/
@@ -438,7 +437,7 @@ const C4_OPS = [IDENTITY_MAT, ROT_Z_90, ROT_Z_180, ROT_Z_270]
 // moyo-wasm serializes nalgebra Matrix3 rotations as flat 9-arrays in COLUMN-major order
 // (number[] substitutes for Float64Array in tests)
 const make_op = (rot: Matrix3x3, translation: Vec3 = [0, 0, 0]) =>
-  ({ rotation: col_major(rot), translation }) as unknown as MoyoDataset[`operations`][number]
+  ({ rotation: col_major(rot), translation }) as MoyoDataset[`operations`][number]
 
 describe(`point_group_rotations`, () => {
   const ops_of = (rots: Matrix3x3[]) => rots.map((rot) => make_op(rot))
@@ -452,8 +451,8 @@ describe(`point_group_rotations`, () => {
     expect(point_group_rotations(ops)).toHaveLength(expected)
   })
 
-  // Regression: moyo flat arrays are column-major, so a row-major read returns Wᵀ instead
-  // of W. Non-symmetric Ws (C4z, hex C3) catch the layout mix-up.
+  // moyo flat arrays are column-major, so a row-major read returns Wᵀ instead of W.
+  // Non-symmetric Ws (C4z, hex C3) catch the layout mix-up.
   test(`decodes column-major moyo rotations (round-trip)`, () => {
     for (const rot of [IDENTITY_MAT, ROT_Z_90, C3_HEX, C3_HEX_SQ]) {
       expect(point_group_rotations([make_op(rot)])).toStrictEqual([rot])
@@ -476,9 +475,8 @@ describe(`compute_ibz_clipping_planes`, () => {
     },
   )
 
-  // Regression: when every curated reference direction is fixed by some operation, the
-  // construction must fall back to a generic direction instead of silently reusing a
-  // fixed one (which dropped that op's plane and inflated the IBZ volume above V_BZ/|G|).
+  // When every curated reference direction is fixed by some operation, reusing a fixed one
+  // would drop that op's plane and inflate the IBZ volume above V_BZ/|G|.
   test(`finds a generic direction when all curated directions are fixed`, () => {
     // 180° rotation about unit axis u fixes u: R = 2·u·uᵀ − I. One per curated direction
     // fixes EVERY curated direction, forcing the random fallback path.
@@ -622,7 +620,6 @@ describe(`compute_irreducible_bz`, () => {
     [`bcc`, bcc_metric, [[2.179229, 0, -0.770474], [-1.089615, 1.887268, -0.770474], [0, 0, 2.311422]], 14],
     // the zone lacked 4.2% of its volume
     [`bcc`, bcc_metric, [[7.306011, 0, -2.583065], [-3.653006, 6.327191, -2.583065], [0, 0, 7.749195]], 14],
-    // the wedge was 10% off
     [`fcc`, fcc_metric, [[5.30437, 0, 3.06248], [1.76812, 5.00101, 3.06248], [0, 0, 6.12496]], 24],
   ]
   test.each(rounded_cells)(
@@ -665,8 +662,8 @@ describe(`compute_irreducible_bz`, () => {
 describe(`fractional_to_cartesian_rotation`, () => {
   const k_lattice = recip_2pi(REAL_LATTICES.hexagonal)
 
-  // The old convention R = B·W^{-T}·B^{-1} gave non-orthogonal "rotations" (row norm
-  // 1.1547 for hex C3) — assert physical invariants instead of hardcoded matrix elements
+  // Physical invariants instead of hardcoded matrix elements: the wrong convention R =
+  // B·W^{-T}·B^{-1} is not orthogonal (row norm 1.1547 for hex C3)
   test.each([
     [`hexagonal C3 (120°)`, C3_HEX, k_lattice, 0],
     [`hexagonal C3² (240°)`, C3_HEX_SQ, k_lattice, 0],
@@ -725,7 +722,7 @@ describe(`polyhedron_geometry`, () => {
     const geometry = polyhedron_geometry(UNIT_SQUARE, [[0, 1, 2, 3]])
     const normals = geometry?.getAttribute(`normal`)
     expect([normals?.getX(0), normals?.getY(0), normals?.getZ(5)]).toStrictEqual([0, 0, 1])
-    expect(geometry?.boundingSphere).not.toBeNull()
+    expect(geometry?.boundingSphere?.radius).toBeCloseTo(Math.SQRT1_2, 12)
     geometry?.dispose()
   })
 })
@@ -817,8 +814,8 @@ describe(`scene sizing helpers`, () => {
     expect(k_space_size(undefined)).toBe(10)
   })
 
-  // `size` is a mean |b| in 1/A, ~0.5 for a 12 A cell. It used to be floored at 1, parking the
-  // camera at a fixed real-space distance for every cell wider than 12 A instead of the zone.
+  // `size` is a mean |b| in 1/A, ~0.5 for a 12 A cell: flooring it at 1 would park the camera
+  // at a fixed real-space distance for every wider cell.
   test.each([
     [`scales [10, 3, 8] by the size`, 2, [20, 6, 16]],
     [`keeps scaling below 1`, 0.5, [5, 1.5, 4]],
@@ -827,8 +824,8 @@ describe(`scene sizing helpers`, () => {
     expect(default_camera_position(size)).toStrictEqual(expected)
   })
 
-  // regression: the cubic zone's half-width (2 for |b| = 4) is shorter than b, so a zone-only
-  // fit clipped the arrows and their labels at the default zoom
+  // the cubic zone's half-width (2 for |b| = 4) is shorter than b, so a zone-only fit would
+  // clip the arrows and their labels
   test.each([
     [`reaches the longest arrow's label`, diag(4, 2, 1), 1, 1, 2 * 4 * 1.15],
     [
@@ -867,8 +864,7 @@ describe(`scene sizing helpers`, () => {
       [`falls back on empty vertices too`, [], undefined, (4 * sqrt3) / 0.92],
       // so the view does not rescale the moment the vertices land: the same as the fallback
       [`frames the side-4 cube zone like the fallback`, cube_corners(2), undefined, (4 * sqrt3) / 0.92],
-      // Framing must stay scale-free: a zone 50x smaller is 50x smaller on screen. A 1 A floor
-      // exceeded the true extent below ~0.29 here and drew every such zone against a constant.
+      // Framing must stay scale-free: a zone 50x smaller is 50x smaller on screen.
       [`scales down to a 0.02 1/A zone`, tiny, 1, 2 * sqrt3 * 0.02],
       // coincident vertices leave nothing to frame, so the enclosing cell decides
       [`falls back on coincident vertices`, coincident, 1, 4 * sqrt3],
@@ -882,7 +878,7 @@ describe(`scene sizing helpers`, () => {
       // mean |b| is 34, so a k_space_size-based fallback would frame 100 units of cell at 68
       const stretched = diag(100, 1, 1)
       expect(k_cell_fit_extent(stretched, 1)).toBeCloseTo(Math.hypot(100, 1, 1), 10)
-      // and the same cell 1000x smaller, which a 1 A floor used to round up to a flat 1
+      // and the same cell 1000x smaller
       const shrunk = stretched.map((row) => math.scale(row, 1e-3)) as Matrix3x3
       expect(k_cell_fit_extent(shrunk, 1)).toBeCloseTo(Math.hypot(0.1, 1e-3, 1e-3), 10)
     })

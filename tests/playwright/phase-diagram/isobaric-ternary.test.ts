@@ -57,8 +57,8 @@ test.describe(`IsobaricTernaryPhaseDiagram smoke`, () => {
   })
 
   // The plane's pointerdown pauses OrbitControls, but the controls see the press first and
-  // dispatch `start`; hover raycasts switched off on that start used to starve the drag of the
-  // pointermoves it follows, so the plane never moved
+  // dispatch `start`, which must not starve the drag of its pointermoves by switching hover
+  // raycasts off
   test(`3D prism view swaps in, its cutting plane drags the temperature, 2D swaps back`, async ({
     page,
   }) => {
@@ -103,7 +103,7 @@ test.describe(`IsobaricTernaryPhaseDiagram smoke`, () => {
   })
 
   // The section's pinned probe sits on a second canvas and the prism's labels are HTML over
-  // the GPU canvas: a capture of the one main canvas lost both
+  // the GPU canvas
   test(`PNG export includes the pinned probe and the prism labels`, async ({ page }) => {
     const toggle_pane = async () => {
       await page.locator(`${DIAGRAM} .diagram-title`).hover() // header buttons reveal on hover

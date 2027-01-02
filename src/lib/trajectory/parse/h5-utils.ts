@@ -1,6 +1,6 @@
 import { is_finite_number, whole_percent_reporter } from '#lib/utils.ts'
 import { transpose_3x3, type Matrix3x3 } from '#lib/math.ts'
-import { mat3x3_from_rows } from '#lib/structure/parsers/shared.ts'
+import { is_array_like, mat3x3_from_rows } from '#lib/structure/parsers/shared.ts'
 import type {
   PositionStreamOptions,
   TrajectoryMetadata,
@@ -195,13 +195,6 @@ const requested_hyperslab_values = (
   }, 1)
 }
 
-const numeric_values = (data: unknown): ArrayLike<unknown> | null =>
-  Array.isArray(data)
-    ? data
-    : ArrayBuffer.isView(data)
-      ? (data as unknown as ArrayLike<unknown>)
-      : null
-
 // bigint counts only while it round-trips exactly (a 2^60 step index fails, not silently shifts)
 export const to_finite_number = (value: unknown): number | null => {
   const number = typeof value === `bigint` ? Number(value) : value
@@ -230,8 +223,8 @@ const validated_numeric_hyperslab = (
     )
   const requested = requested_hyperslab_values(dataset, path, ranges)
   assert_budget(path, requested, `hyperslab requests`, HDF5_MAX_LOGICAL_SLICE_BYTES)
-  const values = numeric_values(dataset.slice(ranges))
-  if (!values) return not_numeric(path)
+  const values = dataset.slice(ranges)
+  if (!is_array_like(values)) return not_numeric(path)
   // h5wasm returns raw bytes for a dtype it cannot decode: an undecoded 2-byte `masses` of
   // shape [n_atoms] yields 2*n_atoms plausible byte values that pass every value check
   if (values.length !== requested) {
@@ -354,18 +347,17 @@ const to_finite_or_bool_number = (value: unknown): number | null =>
 // `deep` flattens nesting and accepts a bare scalar: an HDF5 attribute comes back as any of
 // `[[1, 0, 0]]`, `[1, 0, 0]` or `1` depending on how it was written
 export const to_number_array = (data: unknown, deep = false): number[] | null => {
-  const values = numeric_values(data)
-  if (!values) {
+  if (!is_array_like(data)) {
     const scalar = deep ? to_finite_or_bool_number(data) : null
     return scalar === null ? null : [scalar]
   }
-  const numbers = Array.from(values, to_finite_or_bool_number)
+  const numbers = Array.from(data, to_finite_or_bool_number)
   if (numbers.every((item): item is number => item !== null)) return numbers
   if (!deep) return null
   const flattened: number[] = []
   for (const [idx, number] of numbers.entries()) {
     // what to_finite_number rejected may be a nested array
-    const child = number === null ? to_number_array(values[idx], deep) : [number]
+    const child = number === null ? to_number_array(data[idx], deep) : [number]
     if (!child) return null
     flattened.push(...child)
   }
@@ -574,12 +566,14 @@ export async function with_h5_file<T>(
 // Opens an in-memory (ArrayBuffer) or WORKERFS-mounted (Blob) HDF5 file. `close` is
 // idempotent and always releases both the h5wasm handle and the backing FS entry.
 export async function open_h5_source(
-  source: ArrayBuffer | Blob,
+  input: ArrayBuffer | Blob,
   filename?: string,
 ): Promise<{ h5_file: h5wasm.File; close: () => void }> {
   // WORKERFS reads through FileReaderSync, which only workers have
-  if (source instanceof Blob && !(`FileReaderSync` in globalThis))
-    source = await source.arrayBuffer()
+  const source =
+    input instanceof Blob && !(`FileReaderSync` in globalThis)
+      ? await input.arrayBuffer()
+      : input
   const hdf5_2 = await import(`h5wasm`)
   const { FS: file_system } = await hdf5_2.ready
   const file_basename =

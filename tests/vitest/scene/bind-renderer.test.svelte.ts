@@ -1,3 +1,4 @@
+import { stub } from '../stub.ts'
 import { globSync, readFileSync } from 'node:fs'
 import { renderer_registry, scene_registry } from '#lib/scene/capture.ts'
 import {
@@ -23,8 +24,8 @@ vi.mock(`@threlte/core`, async (original) => ({
   useThrelte: () => fake_threlte,
 }))
 
-const fake_camera = (identifier: number) => ({ id: identifier }) as unknown as Camera
-const fake_scene = { name: `scene` } as unknown as Scene
+const fake_camera = (identifier: number) => stub<Camera>({ id: identifier })
+const fake_scene = stub<Scene>({ name: `scene` })
 
 // WebGPURenderer falls back to WebGL2 without WebGPU, so a browser with only WebGL2 (Firefox
 // on Linux has no navigator.gpu, #525) must still mount the canvas
@@ -48,7 +49,7 @@ test.each([
 test(`bind_renderer registers the canvas and re-binds on every camera swap until teardown`, () => {
   const [cam1, cam2, cam3] = [fake_camera(1), fake_camera(2), fake_camera(3)]
   const dom_element = document.createElement(`canvas`)
-  const renderer = { domElement: dom_element } as unknown as WebGPURenderer
+  const renderer = stub<WebGPURenderer>({ domElement: dom_element })
   fake_threlte = { scene: fake_scene, camera: currentWritable(cam1), renderer }
   const on_bind = vi.fn()
 
@@ -98,8 +99,8 @@ test(`create_renderer styles the canvas at its drawing buffer size`, async () =>
   await vi.waitUntil(() => error_spy.mock.calls.length > 0)
 })
 
-// three's destroyAttribute calls data.buffer.destroy() unguarded, which threw for a refused
-// upload from an effect teardown, outside Svelte's error boundaries, and froze the page.
+// three's destroyAttribute calls data.buffer.destroy() unguarded, which throws for a refused
+// upload from an effect teardown, outside Svelte's error boundaries.
 describe(`destroyAttribute guard`, () => {
   beforeAll(async () => {
     // create_renderer installs the guard before constructing anything, so no GPU is needed;
@@ -122,7 +123,7 @@ describe(`destroyAttribute guard`, () => {
     attributeUtils: { destroyAttribute: vi.fn() },
   })
 
-  // no buffer: createBuffer threw before it assigned one. With one, three's own path deletes.
+  // no buffer: createBuffer threw before assigning one. With one, three's own path deletes.
   test.each([
     [`drops the entry instead of throwing when the upload was refused`, undefined],
     [`delegates to three untouched when the upload succeeded`, { destroy: vi.fn() }],

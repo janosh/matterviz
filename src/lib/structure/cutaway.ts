@@ -22,8 +22,10 @@ export interface StructureCutaway extends CutawaySettings {
   cartesian_to_fractional: Matrix4
 }
 
-// A cutaway as hosts pass it: JSON settings (e.g. movie configs) carry no transform
-export type CutawayInput = CutawaySettings & { cartesian_to_fractional?: Matrix4 }
+// A cutaway as hosts pass it, other settings default to DEFAULT_CUTAWAY's: JSON ones (e.g.
+// movie configs) carry no transform
+export type CutawayInput = Pick<CutawaySettings, `mode`> &
+  Partial<CutawaySettings> & { cartesian_to_fractional?: Matrix4 }
 
 // Cartesian -> fractional transform of a cell whose rows are the lattice vectors (columns
 // for Three's column-vector multiplication), with fractional 0 at `origin`
@@ -37,15 +39,16 @@ export function resolve_cutaway(
   cell: Matrix3x3 | undefined,
 ): StructureCutaway | undefined {
   if (!cutaway) return undefined
+  const settings = { ...DEFAULT_CUTAWAY, ...cutaway }
   const { cartesian_to_fractional } = cutaway
-  if (cartesian_to_fractional) return { ...cutaway, cartesian_to_fractional }
+  if (cartesian_to_fractional) return { ...settings, cartesian_to_fractional }
   if (cutaway.mode === `off`) return undefined
   if (!cell) {
     throw new Error(
       `A ${cutaway.mode} cutaway needs cartesian_to_fractional or a structure with a lattice`,
     )
   }
-  return { ...cutaway, cartesian_to_fractional: cell_to_fractional(cell) }
+  return { ...settings, cartesian_to_fractional: cell_to_fractional(cell) }
 }
 
 // Plane retains the lower side; slab retains a centered interval in fractional cell space.

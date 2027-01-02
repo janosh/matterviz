@@ -79,8 +79,8 @@ describe(`label placement`, () => {
     expect(above.x).toBeCloseTo(50)
     expect(Math.abs(above.y - 50)).toBeCloseTo(projected_radius + 4)
 
-    // offset along the view axis must yield the SAME clearance (regression: the radius
-    // used to be measured along the 3D offset, collapsing to ~0 for view-axis offsets)
+    // an offset along the view axis must yield the SAME clearance, not a radius projected to
+    // ~0
     const view_axis = place(projector, [0, 0, 0], [0, 0, 0.5], 0.5)
     expect(Math.abs(view_axis.y - 50)).toBeCloseTo(projected_radius + 4)
   })

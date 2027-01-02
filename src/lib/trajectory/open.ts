@@ -10,7 +10,7 @@ import { decode_text_chunks, MAX_STRING_CHARS, text_encoding_of } from '#lib/io/
 import { is_binary } from '#lib/io/is-binary.ts'
 import { is_plain_object, to_error } from 'svelte-widgets/utils'
 import type { AnyStructure } from '#lib/structure/index.ts'
-import { is_structure_like, structure_from_json } from '#lib/structure/parse.ts'
+import { is_structure_like, structure_from_json } from '#lib/structure/parsers/json.ts'
 import { FORMAT_PATTERNS, xyz_ext_hint } from './format-detect.ts'
 import {
   attach_frame_forces,
@@ -266,7 +266,7 @@ const BINARY_SNIFF_BYTES = 8192
 // Parse on the calling thread (Trajectory's `source` prop uses a worker). The caller owns the
 // returned run and must dispose() it.
 export async function open_trajectory(
-  source: TrajectorySource,
+  input: TrajectorySource,
   options: OpenTrajectoryOptions = {},
 ): Promise<TrajectoryRun> {
   const {
@@ -278,7 +278,8 @@ export async function open_trajectory(
   } = options
   signal?.throwIfAborted()
   // TextLines keeps a BOM, which hid a lone XYZ frame and frame 1 of a longer file
-  if (typeof source === `string` && source.startsWith(`\uFEFF`)) source = source.slice(1)
+  const source =
+    typeof input === `string` && input.startsWith(`\uFEFF`) ? input.slice(1) : input
   const report = (current: number, stage: string): void =>
     on_progress?.({ current, total: 100, stage })
   report(0, `Detecting format…`)

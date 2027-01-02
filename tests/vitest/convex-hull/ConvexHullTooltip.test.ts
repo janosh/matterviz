@@ -75,8 +75,8 @@ describe(`ConvexHullTooltip`, () => {
     )
   })
 
-  // the badge is a chip in the highlight colour with contrasted text: as plain text in that
-  // colour it vanished on a tooltip painted in a similar point colour (#ff4444 on #E69F00)
+  // the badge is a chip in the highlight colour with contrasted text: plain text in that
+  // colour vanishes on a tooltip in a similar point colour (#ff4444 on #E69F00)
   test(`highlight badge renders only with a highlight_style`, () => {
     mount_tooltip()
     expect(document.querySelector(`.highlight-badge`)).toBeNull()

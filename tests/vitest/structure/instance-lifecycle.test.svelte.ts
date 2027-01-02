@@ -961,8 +961,8 @@ test(`site label buttons select on press and on keyboard or assistive activation
   expect(state.selected_sites).toStrictEqual([0, 1])
 })
 
-// Every label promoted to its own compositor layer froze the tab for 13 s on hiding 47k labels:
-// past 1000 labels they share the overlay's. Label text follows the label toggles.
+// Past 1000, labels share the overlay's compositor layer: 47k layers of their own take 13 s to
+// hide. Label text follows the label toggles.
 test.each([
   { n_atoms: 3, layered: true },
   { n_atoms: 1001, layered: false },
@@ -986,7 +986,7 @@ test.each([
 })
 
 // The order menu of a bond to an image atom reads its order by the canonical key (base sites +
-// cell shift, as edits store it), not the rendered key, which matched no edit
+// cell shift, as edits store it), not the rendered key
 test(`bond order menu on an image atom's bond shows that bond's edited order`, () => {
   // O on the x = 0 face gets an image at x = 10, 1.6 A from Si: the perceived bond ends there
   const crystal = make_crystal(10, [
@@ -1020,8 +1020,8 @@ test.each<[string, number, StructureCutaway | undefined, Site[]?, number?]>([
   [`a cutaway keeping its middle`, 0, surface_slab(0, 1.5, 1)],
   [`a cutaway clipping it entirely`, 1, surface_slab(1, 0.3, 0.1)],
   // A whole-atom cutaway draws a center's whole shell, so its bonds past the slab stay
-  // editable (their hit cylinders were clipped): Cl in the slab is the center, the click lands
-  // on its bond to the Na 2 A above at z ~ 1, outside the slab.
+  // editable: Cl in the slab is the center, the click lands on its bond to the Na 2 A above at
+  // z ~ 1, outside the slab.
   [`a whole-atom slab past its shell bond`, 0, whole_atom_cutaway(),
     [make_site(`Na`, [0, 0, 0], [3, 0, 2], `Na`), make_site(`Cl`, [0, 0, 0], [0, 0, 0.05], `Cl`)], 0],
 ])(
@@ -1178,9 +1178,9 @@ const periodic_pair = () => {
   return structure
 }
 
-// A distance line as thick as the bond hid double and triple bonds: a measured drawn bond is
-// tinted strand by strand instead. Unbonded pairs, undrawn bonds and bonds that only reach the
-// other atom's image get a single thin line.
+// A measured drawn bond is tinted strand by strand, as a line as thick as the bond would hide
+// double and triple bonds. Unbonded pairs, undrawn bonds and bonds that only reach the other
+// atom's image get a single thin line.
 // oxfmt-ignore
 test.each<[string, number[], BondOrder, SceneProps, number]>([
   [`single bond`, [0, 1], 1, {}, 1],
@@ -1426,7 +1426,7 @@ test.each([
 
 test(`Scene resolves bond colors per mode and reuses them for matching inputs`, () => {
   // Vitest's TS loader sees the legacy *.svelte declaration; this is a Svelte 5 component.
-  const component_module = bond_component as unknown as {
+  const component_module = bond_component as {
     default: Component<ComponentProps<typeof Bond>>
   }
   const original_bond = component_module.default
@@ -2330,7 +2330,7 @@ test(`whole-atom cutaway unclips shells but keeps overlays clipped and endpoint 
   ]
   const polyhedra = polyhedra_faces(scene)
   expect([atoms.length, bonds.length]).toStrictEqual([1, 1])
-  expect(arrows.length).toBeGreaterThan(0) // shafts and heads
+  expect(arrows).toHaveLength(2) // shafts and heads
   expect(polyhedra).toBeDefined()
   expect([...atoms, ...bonds].map(clipped)).toStrictEqual([false, false])
   if (polyhedra) expect(clipped(polyhedra)).toBe(false)
@@ -2368,7 +2368,7 @@ test.each([
     show_bonds: `always`,
     show_polyhedra: `never`,
     cutaway: whole_atom_cutaway(),
-    // both drawn copies of one periodic bond get a hit cylinder (they once shared its key)
+    // both drawn copies of one periodic bond get a hit cylinder
     measure_mode: `edit-bonds`,
   })
   const [bond_mesh] = meshes_of(scene, BondMesh)
@@ -2846,7 +2846,7 @@ test.each([
   },
 )
 
-// THREE.Color cannot parse the default CSS-variable color: it warned and kept the old color
+// THREE.Color cannot parse the default CSS-variable color: it warns and keeps the old color
 test(`active-site highlights resolve the CSS color token where the canvas sits`, () => {
   const warn = vi.spyOn(console, `warn`)
   const state = $state({ active_sites: [] as number[] })
@@ -3005,7 +3005,7 @@ test.each<[string, FollowStep, Vec3 | `reframe`]>([
 })
 
 // An external supercell's unit_cell_idx points into a cell the scene never sees, while
-// displacements index base_structure: following it drew no arrow for the moved atom
+// displacements index base_structure
 test.each([
   [`following unit_cell_idx`, undefined, 0],
   [`the host's base-index rule`, (_site: Site, site_idx: number) => site_idx, 1],
@@ -3048,8 +3048,8 @@ test.each([`orthographic`, `perspective`] as const)(
   },
 )
 
-// The far plane is sized from the cell edges (15 A for a 10 A cube -> far 1500). A lattice
-// passed without a/b/c made it NaN, clipping every vertex to a blank canvas.
+// The far plane is sized from the cell edges (15 A for a 10 A cube -> far 1500), also for a
+// lattice without a/b/c: a NaN would clip every vertex.
 test.each([`full lattice params`, `matrix only`])(`camera far plane from a %s`, (label) => {
   const { lattice, ...crystal } = make_crystal(10, [[`C`, [0, 0, 0]]])
   const { matrix, pbc } = lattice

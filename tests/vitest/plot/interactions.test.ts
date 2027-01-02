@@ -339,7 +339,7 @@ describe(`normalize_y2_sync`, () => {
     expect(normalize_y2_sync(input)).toStrictEqual(expected)
   })
 
-  // untyped hosts (anywidget JSON) can send these; they used to fall through to align
+  // untyped hosts (anywidget JSON) can send these
   it.each([`aligned`, { align_value: 2 }])(`rejects unknown mode %j`, (input) => {
     expect(() => normalize_y2_sync(input as Y2SyncConfig)).toThrow(/Unknown y2 sync mode/)
   })

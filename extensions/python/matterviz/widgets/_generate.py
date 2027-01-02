@@ -1,7 +1,8 @@
-"""Generate ``_schema_traits.py``, a widget class per MatterViz component, from the
-bundle's ``widget-model-schema.json``: after ``vp run build:anywidget`` run
-``uv run --no-project matterviz/widgets/_generate.py``. Imports nothing of matterviz,
-so it runs by path while the generated module is stale or missing.
+"""Generate ``_schema_traits.py``, a widget class per MatterViz component, and
+``_option_types.json``, the keys and words of their options, from the bundle's
+``widget-model-schema.json`` and ``widget-option-types.json``: after
+``vp run build:anywidget`` run ``uv run --no-project matterviz/widgets/_generate.py``.
+Imports nothing of matterviz, so it runs by path while its outputs are stale or missing.
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ from typing import Any
 
 WIDGETS_DIR = os.path.dirname(os.path.abspath(__file__))
 SCHEMA_TRAITS_PATH = f"{WIDGETS_DIR}/_schema_traits.py"
+OPTION_TYPES_PATH = f"{WIDGETS_DIR}/_option_types.json"
 # traitlets type of each JSON kind, in the order Union members are tried
 _KIND_TRAITS = {"boolean": "tl.Bool", "number": "tl.Float", "string": "tl.Unicode"}
 _KIND_TRAITS |= {"integer": "tl.Int", "object": "tl.Dict", "array": "tl.List"}
@@ -29,13 +31,14 @@ _FORMAT_TRAITS = {
 _UNION_MEMBERS = {"tl.Bool": "JsonBool", "tl.Float": "JsonFloat", "tl.Int": "JsonInt"}
 
 
-def load_schema() -> dict[str, dict[str, Any]]:
-    """``{widget_type: {doc?, data_keys, keys: {model key: {type, enum?, ...}}}}`` of
-    the bundle in ``MATTERVIZ_ANYWIDGET_DIR`` (default: this checkout's build).
+def load_schema(name: str = "widget-model-schema") -> dict[str, dict[str, Any]]:
+    """``{widget_type: {doc?, data_keys, keys: {model key: {type, enum?, ...}}}}`` (or
+    another JSON file) of the bundle in ``MATTERVIZ_ANYWIDGET_DIR`` (default: this
+    checkout's build).
     """
     build_dir = f"{WIDGETS_DIR}/../../../anywidget/build"
     bundle_dir = os.environ.get("MATTERVIZ_ANYWIDGET_DIR", build_dir)
-    with open(f"{bundle_dir}/widget-model-schema.json", encoding="utf-8") as file:
+    with open(f"{bundle_dir}/{name}.json", encoding="utf-8") as file:
         return json.load(file)
 
 
@@ -57,9 +60,9 @@ def _enum_names(schema: dict[str, dict[str, Any]]) -> dict[tuple[str, ...], str]
 
 def trait_source(spec: dict[str, Any], enum_names: dict[tuple[str, ...], str]) -> str:
     """Source of a synced trait taking a model key's JSON kinds: None by default
-    unless the schema gives one, strings of an ``enum`` only, also under the
-    ``enum_keys`` of its dict form. An ``output`` key, which only the frontend
-    writes, is read-only. A key with a ``format`` converts its input instead.
+    unless the schema gives one, strings of an ``enum`` only, ``options`` as the rule
+    its dicts and lists are checked against. An ``output`` key, which only the
+    frontend writes, is read-only. A key with a ``format`` converts its input instead.
     """
     if "format" in spec:
         return f"normalized_trait({_FORMAT_TRAITS[spec['format']]})"
@@ -73,14 +76,6 @@ def trait_source(spec: dict[str, Any], enum_names: dict[tuple[str, ...], str]) -
             members.append(("tl.CaselessStrEnum", f"values={enum}"))
         elif kind == "integer":
             members.append((trait, f"min={spec['minimum']}"))
-        elif kind == "object" and "enum_keys" in spec:
-            strings = f"tl.CaselessStrEnum({enum})"
-            per_key = [
-                f"{key!r}: "
-                + (f"tl.Union([{strings}, tl.List()])" if "array" in kinds else strings)
-                for key, kinds in spec["enum_keys"].items()
-            ]
-            members.append((trait, f"per_key_traits={{{', '.join(per_key)}}}"))
         else:
             members.append((trait, ""))
     if len(members) > 1:
@@ -92,8 +87,15 @@ def trait_source(spec: dict[str, Any], enum_names: dict[tuple[str, ...], str]) -
         members = [("tl.Union", f"trait_types=[{inner}]")]
     default = f"default_value={spec['default']!r}" if "default" in spec else ""
     read_only = "read_only=True" if spec.get("output") else ""
-    args = filter(None, [*members[0], default, read_only])
+    options = f"options={spec['options']!r}" if "options" in spec else ""
+    args = filter(None, [*members[0], default, read_only, options])
     return f"optional_trait({', '.join(args)})"
+
+
+def option_types_source(option_types: dict[str, dict[str, Any]]) -> str:
+    """Source of ``_option_types.json``, one type per line."""
+    lines = (json.dumps({name: rules})[1:-1] for name, rules in option_types.items())
+    return "{\n" + ",\n".join(lines) + "\n}\n"
 
 
 def schema_traits_source(schema: dict[str, dict[str, Any]]) -> str:
@@ -180,7 +182,11 @@ def schema_traits_source(schema: dict[str, dict[str, Any]]) -> str:
 
 if __name__ == "__main__":
     # build the source first: a missing bundle must not leave an empty module
-    source = schema_traits_source(load_schema())
-    with open(SCHEMA_TRAITS_PATH, "w", encoding="utf-8") as out_file:
-        out_file.write(source)
-    print(f"wrote {SCHEMA_TRAITS_PATH}")  # ruff: ignore[print]
+    sources = {
+        SCHEMA_TRAITS_PATH: schema_traits_source(load_schema()),
+        OPTION_TYPES_PATH: option_types_source(load_schema("widget-option-types")),
+    }
+    for out_path, source in sources.items():
+        with open(out_path, "w", encoding="utf-8") as out_file:
+            out_file.write(source)
+        print(f"wrote {out_path}")  # ruff: ignore[print]

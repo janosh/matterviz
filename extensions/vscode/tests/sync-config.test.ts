@@ -61,8 +61,8 @@ describe(`sync-config`, () => {
     expect([...new Set(offered)].toSorted()).toEqual([...new Set(read)].toSorted())
   })
 
-  // Object-valued leaves (free-form maps) used to be emitted as `type: string`, so VS Code
-  // rejected every value a user could type for them
+  // Object-valued leaves (free-form maps): VS Code rejects every value a user types if they
+  // are emitted as `type: string`
   test.each([
     [`string values by default`, {}, { type: `string` }],
     [`declared value type`, { additionalProperties: { type: `object` } }, { type: `object` }],

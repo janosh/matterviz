@@ -151,7 +151,7 @@ describe(`compute_saed_pattern structure factor`, () => {
     expect(() => find_spot(pattern.spots, [1, 0, 0])).toThrow(/no spot 100/)
     expect(() => find_spot(pattern.spots, [1, 1, 0])).toThrow(/no spot 110/)
     // max_g 0.4 excludes the allowed 200 (g = 2/3.615 = 0.553), leaving only extinct
-    // reflections, whose round-off used to render at full brightness under relative scaling
+    // reflections, whose round-off must not render at full brightness under relative scaling
     expect(saed_001(make_fcc(3.615), { max_g: 0.4 }).spots).toStrictEqual([])
   })
 

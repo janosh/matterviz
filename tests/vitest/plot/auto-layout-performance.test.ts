@@ -46,7 +46,6 @@ describe(`adaptive layout performance`, { timeout: 10_000 * CI_MULTIPLIER }, () 
       return { layout, measure_text_calls }
     })
     const [small, large] = results
-    expect(small.measure_text_calls).toBeGreaterThan(0)
     expect(large.measure_text_calls).toBeGreaterThan(small.measure_text_calls)
     expect(large.measure_text_calls / small.measure_text_calls).toBeLessThan(6)
     expect(large.layout.visible_tick_indices.length).toBeGreaterThan(2)

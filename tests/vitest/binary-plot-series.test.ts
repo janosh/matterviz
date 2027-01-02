@@ -21,9 +21,10 @@ describe(`series_from_binary`, () => {
   test(`decodes columns to typed arrays and keeps the JSON fields`, () => {
     const [x, y] = [Float64Array.of(1, 2, 3), Float32Array.of(4, 5, 6)]
     const series = series_from_binary(
-      envelope({ x: arr(x), y: arr(y) }, { label: `A`, markers: `points` }),
+      envelope({ x: arr(x), y: arr(y) }, { label: `A`, series_kind: `violin` }),
     )
-    expect(series).toStrictEqual({ label: `A`, markers: `points`, x, y })
+    // the series' own kind, beside the envelope's
+    expect(series).toStrictEqual({ label: `A`, kind: `violin`, x, y })
     expect(series.x).toBeInstanceOf(Float64Array)
     expect(series.y).toBeInstanceOf(Float32Array)
   })

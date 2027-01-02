@@ -44,13 +44,16 @@ test(`worker extraction matches the main thread, sends each grid once, caches re
   const grid = $state(load_cu()) // a viewer's grid: deeply proxied, so not structured-cloneable
   expect(fermi_extraction_warm(grid, 0)).toBe(false)
   const lattices = []
-  for (const mu of [0, -2.5]) {
+  for (const [mu, n_sheets] of [
+    [0, 1],
+    [-2.5, 3],
+  ]) {
     const options = { mu, interpolation_factor: 0, wigner_seitz: true }
     const result = await extract_fermi_surface_async(grid, options)
     lattices.push(result.k_lattice)
     // d bands at −2.5 eV give several sheets, folded and clipped into the zone
     expect(result).toStrictEqual(extract_fermi_surface(grid, options))
-    expect(result.isosurfaces.length).toBeGreaterThan(0)
+    expect(result.isosurfaces).toHaveLength(n_sheets)
     // same options, and the auto factor spelled out: served from the cache without a request
     for (const interpolation_factor of [0, 48 / 25]) {
       const cached = await extract_fermi_surface_async(grid, {
@@ -64,11 +67,9 @@ test(`worker extraction matches the main thread, sends each grid once, caches re
   expect(lattices[1]).toBe(lattices[0])
   expect_module_worker(stub.instances, `src/lib/fermi-surface/extract-worker.ts`)
   expect_worker_safe_import_graph([`src/lib/fermi-surface/extract-worker.ts`], 5) // no Svelte
-  // every mesh buffer is moved, none twice
-  for (const buffers of transfers) {
-    expect(buffers.length).toBeGreaterThan(0)
-    expect(new Set(buffers).size).toBe(buffers.length)
-  }
+  // every mesh buffer (positions, normals, indices of 1 then 3 sheets) is moved, none twice
+  expect(transfers.map((buffers) => new Set(buffers).size)).toStrictEqual([3, 9])
+  expect(transfers.map((buffers) => buffers.length)).toStrictEqual([3, 9])
   // other folding and another grid object extract anew; the grid crosses with its first
   // request only, later ones name its token
   await extract_fermi_surface_async(grid, { mu: 0, interpolation_factor: 0 })
@@ -122,7 +123,7 @@ test(`warmth follows the grids the worker holds, and an evicted grid is sent aga
   unregister[1]()
   const worker = stub.instances.at(-1)
   expect([worker?.terminated, fermi_extraction_warm(grids[0])]).toStrictEqual([0, true])
-  expect((await in_flight).isosurfaces.length).toBeGreaterThan(0)
+  expect((await in_flight).isosurfaces).toHaveLength(1)
   expect([worker?.terminated, fermi_extraction_warm(grids[0])]).toStrictEqual([1, false])
   await extract_fermi_surface_async(grids[0], { mu: 0.2 })
   expect(fermi_extraction_warm(grids[0])).toBe(true)
@@ -163,7 +164,7 @@ test(`extracts on the main thread where workers are disabled`, async () => {
   expect(is_warm(0)).toBe(false)
   const result = await main_thread_module.extract_fermi_surface_async(grid, options)
   expect(result).toStrictEqual(extract_fermi_surface(grid, options))
-  expect(result.isosurfaces.length).toBeGreaterThan(0)
+  expect(result.isosurfaces).toHaveLength(3)
   expect(stub.posted).toHaveLength(0)
   // the upsampled grid stays with the grid object here, so another mu needs no spinner
   expect([is_warm(0), is_warm(3)]).toStrictEqual([true, false])

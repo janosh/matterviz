@@ -30,8 +30,8 @@ describe(`histogram-data random generators`, () => {
     (rng) => utils.generate_complex_distribution(size, rng),
   ]
 
-  // the seeds' first draws are the LCG's top state and exactly 0, which -log(1 - u) and
-  // u^(-1/alpha) turned into Infinity
+  // the seeds' first draws are the LCG's top state and exactly 0, where -log(1 - u) and
+  // u^(-1/alpha) diverge
   test.each([undefined, 230538014, 2088216195])(`seed %s: right length, finite`, (seed) => {
     for (const make_array of generators) {
       const arr = make_array(seed === undefined ? undefined : utils.seeded_rng(seed))
@@ -76,8 +76,8 @@ describe(`histogram-data random generators`, () => {
     expect(thunk).toThrow(regex)
   })
 
-  // the fractional shape skipped Jöhnk's rejection step: Gamma(0.3, 0.5) averaged 0.66, not 0.6.
-  // Bounds are 5 standard errors: σ/√n for the mean, σ²·√((κ - 1)/n), κ = 3 + 6/α, for the variance
+  // Without Jöhnk's rejection step Gamma(0.3, 0.5) averages 0.66, not 0.6. Bounds are 5
+  // standard errors: σ/√n for the mean, σ²·√((κ - 1)/n), κ = 3 + 6/α, for the variance
   test.each([
     [0.3, 0.5],
     [0.5, 1],
@@ -105,7 +105,7 @@ describe(`histogram-data random generators`, () => {
   })
 
   // `state * 1103515245` in doubles passes 2^53 and drops low bits: compare to exact BigInt
-  // steps. 230538014 steps to the top state 0x7fffffff, which used to draw exactly 1
+  // steps. 230538014 steps to the top state 0x7fffffff, which must not draw exactly 1
   test.each([1, 12345, 2 ** 24 + 1, 0x7fffffff, 230538014])(
     `seed %i matches the exact 32-bit LCG and draws from [0, 1)`,
     (seed) => {

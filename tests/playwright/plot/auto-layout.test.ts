@@ -201,8 +201,8 @@ test(`adaptive demo stays readable after fonts and narrow/wide resizes`, async (
 })
 
 // A chart's default height only applies when nothing else sizes it: an explicit height
-// (smaller or larger than the default) wins, where a min-height floor used to override it
-// (the binary phase diagram's default is 6:5 of the 600px wrapper's width)
+// (smaller or larger than the default) wins (the binary phase diagram's default is 6:5 of the
+// 600px wrapper's width)
 for (const [route, selector, default_height] of [
   [`/test/scatter-plot`, `.scatter`, 350],
   [`/test/histogram`, `.histogram`, 300],
@@ -218,9 +218,8 @@ for (const [route, selector, default_height] of [
     const chart = page.locator(selector).first()
     await expect(chart).toBeVisible()
     const heights = await chart.evaluate(async (element: HTMLElement) => {
-      // the box's height, and how much of it its in-flow content fills: a flex column under an
-      // intrinsic height left the svg (or the trajectory's viewer row) at 0-150px. Two frames
-      // let a chart that draws at its measured size (the phase diagram's svg) catch up.
+      // the box's height, and how much of it its in-flow content fills. Two frames let a chart
+      // that draws at its measured size (the phase diagram's svg) catch up.
       const frame = () => new Promise((resolve) => requestAnimationFrame(resolve))
       const measure = async (height: string) => {
         element.style.height = height

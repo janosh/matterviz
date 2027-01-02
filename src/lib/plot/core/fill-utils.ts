@@ -50,7 +50,7 @@ interface FillSegment {
 
 // Resolves a series reference (by index or id) to the actual DataSeries
 export function resolve_series_ref(
-  ref: { type: `series`; series_idx?: number; series_id?: string | number },
+  ref: { type?: `series`; series_idx?: number; series_id?: string | number },
   series: readonly DataSeries[],
 ): DataSeries | null {
   const idx = ref.series_idx

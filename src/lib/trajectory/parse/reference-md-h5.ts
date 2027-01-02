@@ -10,6 +10,7 @@ import {
   first_non_increasing_index,
   is_valid_index,
 } from '#lib/math.ts'
+import { is_array_like } from '#lib/structure/parsers/shared.ts'
 import type { Pbc } from '#lib/structure/pbc.ts'
 import { convert_atomic_numbers, values_per_sample } from '#lib/trajectory/helpers.ts'
 import type { PositionStreamOptions, TrajectoryPositionStream } from '#lib/trajectory/index.ts'
@@ -73,10 +74,7 @@ const is_pbc_value = (value: unknown): boolean =>
 
 const as_pbc = (dataset: Dataset, path: string): Pbc => {
   const raw_values = dataset.to_array()
-  const values =
-    Array.isArray(raw_values) || ArrayBuffer.isView(raw_values)
-      ? Array.from(raw_values as ArrayLike<unknown>)
-      : []
+  const values = is_array_like(raw_values) ? Array.from(raw_values) : []
   if (values.length !== 3 || values.some((value) => !is_pbc_value(value))) {
     throw new Error(`${FORMAT} PBC dataset ${path} must contain three boolean values`)
   }
