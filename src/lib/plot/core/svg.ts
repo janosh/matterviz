@@ -1,6 +1,6 @@
 // SVG path and rendering utilities for plot components.
 
-import type { Vec2 } from '#lib/math.ts'
+import type { Vec2, Vec4 } from '#lib/math.ts'
 import { pairs } from 'd3-array'
 import type { CurveFactory } from 'd3-shape'
 
@@ -230,19 +230,39 @@ const split_segment = (start: number[], { type, points }: PathCommand, n_parts: 
   return [...parts, { type, points: type === `M` ? points : rest.slice(1) }]
 }
 
-// Points along a path from line_path, curves included, at most `step` px apart
-export const path_points = (path: string, step: number): number[][] =>
-  parse_path(path).flatMap((command, idx, commands) => {
-    const start = commands[idx - 1]?.points.at(-1)
-    if (!start || command.type === `M`) return command.points
+// Points along a path from line_path, curves included, at most `step` px apart within `bounds`.
+// Segments are halved until short, without the halves off the bounds: a zoomed-in line can reach
+// millions of px past them.
+export const path_points = (
+  path: string,
+  step: number,
+  [x_min, x_max, y_min, y_max]: Vec4,
+): number[][] => {
+  const sample = (start: number[], command: PathCommand): number[][] => {
+    const hull = [start, ...command.points]
+    const off =
+      hull.every(([x]) => x < x_min) ||
+      hull.every(([x]) => x > x_max) ||
+      hull.every(([, y]) => y < y_min) ||
+      hull.every(([, y]) => y > y_max)
+    if (off) return []
+    const end = hull[hull.length - 1]
     // no longer than through its control points
-    const length = pairs([start, ...command.points]).reduce(
+    const length = pairs(hull).reduce(
       (sum, [[x_1, y_1], [x_2, y_2]]) => sum + Math.hypot(x_2 - x_1, y_2 - y_1),
       0,
     )
-    const parts = split_segment(start, command, Math.max(1, Math.ceil(length / step)))
-    return parts.map(({ points }) => points[points.length - 1])
-  })
+    if (length <= step) return [end]
+    const [first, second] = split_segment(start, command, 2)
+    return [...sample(start, first), ...sample(first.points[first.points.length - 1], second)]
+  }
+  return parse_path(path)
+    .flatMap((command, idx, commands) => {
+      const start = commands[idx - 1]?.points.at(-1)
+      return start && command.type !== `M` ? sample(start, command) : command.points
+    })
+    .filter(([x, y]) => x >= x_min && x <= x_max && y >= y_min && y <= y_max)
+}
 
 // Spread extra points evenly over a path's segments until it has `n_commands`
 const extend_path = (path: PathCommand[], n_commands: number): PathCommand[] => {

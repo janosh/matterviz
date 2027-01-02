@@ -627,8 +627,7 @@
       ),
       ...drawn_series.map(({ line }) => line),
     ]
-      .flatMap((path) => path_points(path, 4))
-      .filter(([svg_x, svg_y]) => in_plot(svg_x, svg_y))
+      .flatMap((path) => path_points(path, 4, [left, right, top, bottom]))
       .map(([svg_x, svg_y]) => centered_rect(svg_x, svg_y - 2, 4, 4)),
     ...drawn_ref_lines.flatMap(({ placement }) => placement?.rect ?? []),
     ...drawn_series.flatMap(({ points }) =>
@@ -954,24 +953,19 @@
   const legend_series = $derived(
     legend_entries.map(({ item }, series_idx): LegendItem => ({ ...item, series_idx })),
   )
-  // Points every ~16 px along a boundary polyline (its vertices alone leave a 2-point
-  // invariant isotherm free for the legend to cover)
-  const sample_boundary = (points: Vec2[]): { x: number; y: number }[] =>
-    transform_vertices(points, x_scale, y_scale).flatMap(([x_0, y_0], idx, svg_points) => {
-      const next = svg_points[idx + 1]
-      if (!next) return [{ x: x_0, y: y_0 }]
-      const n_steps = Math.max(1, Math.ceil(Math.hypot(next[0] - x_0, next[1] - y_0) / 16))
-      return Array.from({ length: n_steps }, (_, step) => ({
-        x: x_0 + ((next[0] - x_0) * step) / n_steps,
-        y: y_0 + ((next[1] - y_0) * step) / n_steps,
-      }))
-    })
   // The legend avoids marked points, observations, labels and boundaries (keyed on
-  // has_legend, not legend_series, so a legend toggle doesn't re-sample every boundary)
+  // has_legend, not legend_series, so a legend toggle doesn't re-sample every boundary).
+  // Boundaries count every 16 px, as a 2-point isotherm's ends alone leave it free to cover.
   const boundary_samples = $derived(
     has_legend
       ? [data, ...overlay_slots].flatMap((diagram) =>
-          (diagram?.boundaries ?? []).flatMap(({ points }) => sample_boundary(points)),
+          (diagram?.boundaries ?? []).flatMap(({ points }) => {
+            const path = `M${transform_vertices(points, x_scale, y_scale).join(`L`)}`
+            return path_points(path, 16, [left, right, top, bottom]).map(([x, y]) => ({
+              x,
+              y,
+            }))
+          }),
         )
       : [],
   )

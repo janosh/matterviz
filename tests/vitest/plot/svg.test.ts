@@ -129,10 +129,21 @@ describe(`path_points`, () => {
     [`a pen lift`, `M0,0L1,0M5,0L6,0`, 9, [[0, 0], [1, 0], [5, 0], [6, 0]]], // oxfmt-ignore
     [`no path`, ``, 1, []],
   ])(`%s`, (_name, path, step, expected) => {
-    expect(path_points(path, step)).toStrictEqual(
+    expect(path_points(path, step, [0, 9, 0, 9])).toStrictEqual(
       expected.map((point) => point.map((coord) => expect.closeTo(coord, 10))),
     )
   })
+
+  it.each([`M-4e9,5L4e9,5`, `M-4e9,5C-1e9,5,1e9,5,4e9,5`])(
+    `samples only the visible part of %s`,
+    (path) => {
+      const xs = path_points(path, 4, [0, 100, 0, 10]).map(([x]) => x)
+      expect(xs.length).toBeLessThan(100)
+      const gaps = [0, ...xs, 100].slice(1).map((x, idx) => x - [0, ...xs][idx])
+      expect(Math.min(...gaps)).toBeGreaterThanOrEqual(0)
+      expect(Math.max(...gaps)).toBeLessThanOrEqual(4)
+    },
+  )
 })
 
 describe(`interpolate_path`, () => {
