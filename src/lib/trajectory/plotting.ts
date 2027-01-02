@@ -24,6 +24,7 @@ import {
 } from '#lib/plot/core/axis-assignment.ts'
 import { smooth_moving_average } from '#lib/plot/core/data-cleaning.ts'
 import { assert_series_lengths, type DataSeries } from '#lib/plot/core/types.ts'
+import { scaleLinear } from 'd3-scale'
 import { clamp, label_to_text } from 'svelte-widgets/utils'
 import type { TrajectoryMetadata } from './index.ts'
 
@@ -133,30 +134,6 @@ export function available_x_quantities(
 
 export const X_QUANTITY_LABELS = { frame: `Frame`, step: `Step`, time: `Time` }
 
-// Both grids are strictly increasing. Swapping them inverts the map.
-function interpolate(
-  x_values: readonly number[],
-  y_values: readonly number[],
-  value: number,
-): number {
-  if (value <= x_values[0]) return y_values[0]
-  const last_idx = x_values.length - 1
-  if (value >= x_values[last_idx]) return y_values[last_idx]
-  // Contiguous frame indices need just one lookup.
-  const grid_idx = value - x_values[0]
-  if (Number.isInteger(grid_idx) && x_values[grid_idx] === value) return y_values[grid_idx]
-
-  let low = 0
-  let high = last_idx
-  while (high - low > 1) {
-    const mid = (low + high) >> 1
-    if (x_values[mid] <= value) low = mid
-    else high = mid
-  }
-  const span = x_values[high] - x_values[low]
-  return y_values[low] + ((value - x_values[low]) / span) * (y_values[high] - y_values[low])
-}
-
 // 1-based frame numbering for a trajectory with no samples to grid on
 const FRAME_X_MAP: TrajectoryXMap = {
   quantity: `frame`,
@@ -187,13 +164,16 @@ export function build_x_map(
     }
   }
   const scale = quantity === `time` ? (time_step ?? 1) : 1
+  // Both grids are strictly increasing, so swapping them inverts the map
+  const step_at = scaleLinear(frame_numbers, steps).clamp(true)
+  const frame_at = scaleLinear(steps, frame_numbers).clamp(true)
 
   return {
     quantity,
     label: X_QUANTITY_LABELS[quantity],
     unit: quantity === `time` ? time_unit : ``,
-    to_x: (frame_idx) => interpolate(frame_numbers, steps, frame_idx) * scale,
-    to_frame: (x_value) => Math.round(interpolate(steps, frame_numbers, x_value / scale)),
+    to_x: (frame_idx) => step_at(frame_idx) * scale,
+    to_frame: (x_value) => Math.round(frame_at(x_value / scale)),
   }
 }
 
