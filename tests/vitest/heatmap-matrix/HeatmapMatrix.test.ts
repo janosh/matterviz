@@ -305,6 +305,15 @@ describe(`values and colors`, () => {
     expect(colors).toStrictEqual(expected_reds)
   })
 
+  test.each([[[[1], [2]]], [[[1, 2, 3]]]])(
+    `values %j larger than the axes throw`,
+    (values) => {
+      expect(() => mount_matrix({ x: [`A`, `B`], y: [`X`], values })).toThrow(
+        `heatmap matrix values exceed 1 y_items x 2 x_items`,
+      )
+    },
+  )
+
   test(`empty values array gives transparent cells`, () => {
     mount_matrix({ values: [] })
     for (const cell of get_data_cells()) expect(cell.style.backgroundColor).toBe(`transparent`)

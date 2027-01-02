@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -18,26 +17,6 @@ if TYPE_CHECKING:
     import pandas as pd
 
 
-# ElementTile props the table sets per tile, so tile_props can't override them.
-# Mirrors (pinned by tests/vitest/periodic-table/tile-plots.test.ts) the tile_props
-# Omit<...> list in matterviz
-# src/lib/periodic-table/PeriodicTable.svelte. (role, tabindex and style are allowed
-# there: the table only overrides role/tabindex on interactive tiles and appends
-# tile_props.style to its grid placement.)
-_TABLE_TILE_PROPS = frozenset((
-    "active", "backdrop", "badge", "element", "href", "label", "segments",
-    "split_layout",
-))  # fmt: skip
-# JSON-settable props tile_props may hold: ElementTile's own (matterviz
-# src/lib/element/ElementTile.svelte $props minus _TABLE_TILE_PROPS and callbacks)
-# plus HTML attributes it spreads onto the tile element. aria-* and data-* keys pass
-# too. Anything else is likely a typo the frontend would silently ignore.
-_TILE_PROPS = frozenset((
-    "show_symbol", "show_number", "show_name", "split_lines", "symbol_style",
-    "text_color", "float_fmt", "style", "class", "role", "tabindex", "title",
-))  # fmt: skip
-
-
 def float_array(values: Any, label: str) -> np.ndarray[Any, np.dtype[np.float64]]:
     """Validate values as a 1D numeric array and return it as float64.
 
@@ -51,36 +30,6 @@ def float_array(values: Any, label: str) -> np.ndarray[Any, np.dtype[np.float64]
     if arr.ndim != 1:
         raise ValueError(f"{label} must be a 1D numeric array, got {values!r}")
     return arr
-
-
-def _missing_to_none(value: Any) -> Any:
-    """Value with NaN, ±inf and pandas NA as None at any depth (also in numpy arrays
-    and generators), which matterviz draws as missing tiles, segments or points.
-    """
-    import pandas as pd
-
-    value = materialize_iterator(value)
-    if isinstance(value, Mapping):
-        return {key: _missing_to_none(val) for key, val in value.items()}
-    if isinstance(value, np.ndarray):
-        value = value.tolist()
-    if isinstance(value, list | tuple):
-        return [_missing_to_none(val) for val in value]
-    if value is pd.NA or (
-        isinstance(value, float | np.floating) and not np.isfinite(value)
-    ):
-        return None
-    return value
-
-
-def _element_keyed(value: Any, name: str) -> Any:
-    """``_missing_to_none`` of a value, raising for mapping keys that are no element
-    symbol (the table would draw nothing for them).
-    """
-    value = _missing_to_none(value)
-    if isinstance(value, Mapping) and (unknown := sorted(set(value) - set(ELEMENTS))):
-        raise tl.TraitError(f"{name}: keys {unknown} are not element symbols")
-    return value
 
 
 def _series_dict(values: Any) -> dict[Any, Any]:
@@ -126,34 +75,15 @@ class PeriodicTableWidget(schema.PeriodicTableWidget):
     # inset plot. A list (link_selection sets one): clicks toggle elements in it
     active_elements = optional_trait(tl.List, trait=tl.Unicode())
 
-    @validator("tile_props")
-    def _validate_tile_props(self, proposal: dict[str, Any]) -> Any:
-        """Reject props the table sets on each tile itself and unknown props."""
-        props = proposal["value"]
-        keys = set(props or {})
-        if clash := sorted(keys & _TABLE_TILE_PROPS):
-            raise tl.TraitError(f"tile_props can't set {clash}, the table sets them")
-        if unknown := sorted(
-            key
-            for key in keys - _TILE_PROPS
-            if not str(key).startswith(("aria-", "data-"))
-        ):
-            raise tl.TraitError(
-                f"tile_props: unknown keys {unknown}, use {sorted(_TILE_PROPS)} "
-                "or aria-*/data-* attributes"
-            )
-        return props
-
-    _raw_json_traits = frozenset({"tile_plots"})  # NaN to None by _missing_to_none
+    _raw_json_traits = frozenset({"tile_plots"})  # NaN to None
 
     @validator("tile_plots")
     def _validate_tile_plots(self, proposal: dict[str, Any]) -> Any:
         """Tile plots as JSON on every assignment (numpy arrays, NaN to None). The
         table checks their shape and tile_plot_config, showing any error in place.
         """
-        return normalize_plot_json(
-            _element_keyed(proposal["value"], "tile_plots"), "PeriodicTable.tile_plots"
-        )
+        label = "PeriodicTable.tile_plots"
+        return normalize_plot_json(proposal["value"], label, gaps=True)
 
     @validator("heatmap_values")
     def _validate_heatmap_values(self, proposal: dict[str, Any]) -> Any:
@@ -166,9 +96,10 @@ class PeriodicTableWidget(schema.PeriodicTableWidget):
         value = proposal["value"]
         if isinstance(value, pd.Series):
             value = _series_dict(value)
-        return normalize_plot_json(
-            _element_keyed(value, "heatmap_values"), "PeriodicTable.heatmap_values"
-        )
+        value = normalize_plot_json(value, "PeriodicTable.heatmap_values", gaps=True)
+        if isinstance(value, dict) and (unknown := sorted({*value} - {*ELEMENTS})):
+            raise tl.TraitError(f"heatmap_values: {unknown} are not element symbols")
+        return value
 
     def __init__(
         self,

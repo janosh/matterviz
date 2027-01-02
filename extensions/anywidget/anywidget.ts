@@ -126,7 +126,7 @@ const series_prop = derived_prop(
       ? series.map((srs: unknown) => (is_binary_envelope(srs) ? series_from_binary(srs) : srs))
       : series
   },
-  { series: { type: [`array`] } },
+  { series: [`series`] },
 )
 
 // The text above a plot and its display, legend and padding objects: every cartesian plot takes

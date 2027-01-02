@@ -429,6 +429,16 @@ class MatterVizWidget(AnyWidget):
 
         super().__init__(**kwargs)
 
+    def __setattr__(self, name: str, value: Any) -> None:
+        """Set a trait, class or private attribute.
+
+        Raises:
+            AttributeError: For other names, e.g. typos, which no frontend reads.
+        """
+        if not name.startswith("_") and not hasattr(type(self), name):
+            raise AttributeError(f"Unknown {type(self).__name__} option: {name!r}")
+        super().__setattr__(name, value)
+
     def _repr_mimebundle_(
         self, **kwargs: Any
     ) -> tuple[dict[str, Any], dict[str, Any]] | None:

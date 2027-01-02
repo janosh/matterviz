@@ -205,6 +205,27 @@ def test_widget_traitlet_defaults(widget_cls: type, attr: str, expected: Any) ->
             {"heatmap_values": {"Fe": [1.0, np.float32("nan")], "O": pd.NA}},
             {"Fe": [1.0, None], "O": None},
         ),
+        (  # empty heatmap cells
+            mv.scatter_plot,
+            {"heatmap": {"x": [0, 1], "y": [0], "values": np.array([[np.nan, 3]])}},
+            {"x": [0, 1], "y": [0], "values": [[None, 3.0]]},
+        ),
+        (  # points without an error bar
+            mv.scatter_plot,
+            {"series": [{"x": [0, 1], "y": [1, 2], "y_error": np.r_[0.2, np.nan]}]},
+            [{"x": [0, 1], "y": [1, 2], "y_error": [0.2, None]}],
+        ),
+        # words in any case, ranges
+        (mv.scatter_plot, {"x_axis": {"scale_type": "LOG"}}, {"scale_type": "log"}),
+        (mv.scatter_plot, {"x_axis": {"ticks": range(2)}}, {"ticks": [0, 1]}),
+        *[  # HTML, aria-* and data-* attributes, free keys
+            (widget_cls, {name: value}, value)
+            for widget_cls, name, value in (
+                (mv.scatter_plot, "color_bar", {"id": "a", "aria-label": "b"}),
+                (mv.scatter_plot, "color_bar", {"title": "a", "data-x": 1}),
+                (mv.structure, "vector_configs", {"any": {"color": "red"}}),
+            )
+        ],
         (
             mv.rdf_plot,
             {"patterns": [{"r": np.array([1.0, 2.0]), "g_r": np.ones(2)}]},
@@ -480,8 +501,8 @@ _BONDING_STRATEGY_CASES = [  # accepted names are pinned by test_js_prop_parity
         (
             mv.trajectory,
             "show_controls",
-            {"mode": "always", "hidden": ["export"]},
-            {"mode": "always", "hidden": ["export"]},
+            {"mode": "Always", "hidden": ["export-pane"]},
+            {"mode": "always", "hidden": ["export-pane"]},
         ),
         (mv.structure, "show_controls", "ALWAYS", "always"),
         (mv.structure, "show_controls", "sometimes", tl.TraitError),
@@ -511,7 +532,7 @@ def test_matterviz_name_enums(
     """Scheme/strategy/pane/controls traits accept exactly matterviz's values."""
     widget = widget_cls()
     if isinstance(expected, type):
-        with pytest.raises(expected, match=f"'{trait_name}' trait"):
+        with pytest.raises(expected, match=rf"'{trait_name}' trait|\.{trait_name}\."):
             setattr(widget, trait_name, value)
     else:
         setattr(widget, trait_name, value)
@@ -696,7 +717,7 @@ def test_constructor_converts_once_to_plain_json(
     monkeypatch.setattr(_traits, "normalize_plot_json", counting_normalize)
     struct = structure_dict(SI_STRUCT)
     struct["sites"][0]["properties"] = {"magmom": np.float32(1.5)}
-    widget = mv.structure(struct, slice_settings={"thickness": np.float32(0.5)})
+    widget = mv.structure(struct, slice_settings={"position": np.float32(0.5)})
     assert len(struct_calls) == 1
     assert json_labels.count("StructureWidget.slice_settings") == 1
     assert _is_plain_json(widget.get_state(["structure", "slice_settings"]))
@@ -704,7 +725,7 @@ def test_constructor_converts_once_to_plain_json(
     # the skip holds only while constructing: reassigning the stored value after
     # editing it in place converts it again
     widget.structure["sites"][0]["properties"]["magmom"] = np.float32(2.5)
-    widget.slice_settings["thickness"] = np.float32(0.25)
+    widget.slice_settings["position"] = np.float32(0.25)
     widget.structure, widget.slice_settings = widget.structure, widget.slice_settings
     assert len(struct_calls) == 2
     assert json_labels.count("StructureWidget.slice_settings") == 2
@@ -741,6 +762,14 @@ def test_validator_raises_trait_errors(error: Exception, expected_msg: str) -> N
         assert exc_info.value.__cause__ is error
 
 
+def test_unknown_attributes_raise() -> None:
+    """A misspelled trait set on a widget raises, private attributes don't."""
+    widget = mv.scatter_plot()
+    with pytest.raises(AttributeError, match="ScatterPlotWidget option: 'x_axs'"):
+        widget.x_axs = {"label": "a"}
+    widget._note = "a"
+
+
 def _is_plain_json(value: Any) -> bool:
     """Whether value holds only exact JSON types (no numpy scalars or arrays)."""
     if isinstance(value, dict):
@@ -759,7 +788,6 @@ def test_config_traits_normalize_on_assignment(
     widget = WIDGET_CASES[widget_cls][0](request)
     # values the validators of these traits accept
     valid_values: dict[str, tuple[Any, Any]] = {
-        "tile_props": ({"data-count": np.int64(2)}, {"data-count": 2}),
         "tile_plot_config": (
             {"x_range": np.array([0.0, 1.5]), "bins": np.int64(2)},
             {"x_range": [0.0, 1.5], "bins": 2},
@@ -773,17 +801,25 @@ def test_config_traits_normalize_on_assignment(
             {"series_idx": 0, "point_idx": 1},
         ),
     }
+    if widget.widget_type != "sankey":
+        del valid_values["data"]
     assigned: dict[str, Any] = {}
+    raw_traits = {
+        name
+        for cls in widget_cls.__mro__
+        for name in vars(cls).get("_raw_json_traits", ())
+    }
     for name in widget.public_trait_names():
         trait = widget.traits()[name]
         sub_traits = getattr(trait, "trait_types", [trait])
-        if name in widget._raw_json_traits or trait.read_only:
+        if name in raw_traits or trait.read_only:
             continue  # validators convert them (e.g. series to binary) or reject
         if name in valid_values and any(isinstance(sub, tl.Dict) for sub in sub_traits):
             value, expected = valid_values[name]
         elif any(isinstance(sub, tl.Dict) for sub in sub_traits):
-            value = {"range": np.array([0.0, 1.5]), "count": np.int64(2)}
-            expected: Any = {"range": [0.0, 1.5], "count": 2}
+            # data-* keys pass where the others are checked
+            value = {"data-range": np.array([0.0, 1.5]), "data-count": np.int64(2)}
+            expected: Any = {"data-range": [0.0, 1.5], "data-count": 2}
         elif any(isinstance(sub, tl.List) and sub._trait is None for sub in sub_traits):
             value, expected = np.array([0.5, 1.0]), [0.5, 1.0]
         else:
@@ -838,7 +874,7 @@ def test_scalar_traits_take_numpy_reject_non_finite(
     [
         (mv.trajectory, "trajectory", "bad", "Unsupported trajectory type"),
         (mv.treemap, "data", {"label": "a", "value": np.nan}, "non-finite"),
-        (mv.heatmap_matrix, "values", [[np.inf]], "non-finite"),
+        (mv.heatmap_matrix, "values", 1, "expected a dict or a list"),
         (
             lambda: mv.composition("Fe2O3"),
             "composition",
@@ -846,6 +882,34 @@ def test_scalar_traits_take_numpy_reject_non_finite(
             "Invalid element symbol",
         ),
         (mv.scatter_plot, "y_axis", {"label": np.nan}, "non-finite"),
+        (mv.scatter_plot, "heatmap", {"x": [np.nan], "values": []}, "non-finite"),
+        # keys and words no component reads raise with the known ones, at any depth
+        (
+            mv.scatter_plot,
+            "title",
+            {"font": {"size": 9}},
+            "font: .+'size', .+'font_size'",
+        ),
+        (
+            mv.scatter_plot,
+            "x_axis",
+            {"labl": 1},
+            "x_axis: unknown key 'labl', .+ 'label'",
+        ),
+        (
+            mv.scatter_plot,
+            "x_axis",
+            {"scale_type": "ln"},
+            r"scale_type: .+ \['arcsinh', ",
+        ),
+        (mv.scatter_plot, "ref_lines", [{"type": "line2"}], r"s\[0\].type: .+ 'line'"),
+        (
+            mv.scatter_plot,
+            "series",
+            [{"x": [], "y": [], "z": 1}],
+            r"s\[0\]: .+ key 'z'",
+        ),
+        (mv.structure, "vector_configs", {"a": {"colour": 1}}, r"s\.a: .+ 'color'"),
         (lambda: mv.xrd({"x": [1], "y": [1]}), "patterns", {"x": [1], "y": []}, "x"),
         (mv.structure, "structure", 5, "Expected a pymatgen Structure"),
         (mv.band_structure, "fermi_level", np.nan, "must be finite"),

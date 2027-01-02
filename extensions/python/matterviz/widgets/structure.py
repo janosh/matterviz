@@ -18,7 +18,7 @@ from matterviz.widgets._binary import (
     volume_envelope,
 )
 from matterviz.widgets._normalize import normalize_plot_json
-from matterviz.widgets._traits import JsonDict, JsonList, validator
+from matterviz.widgets._traits import JsonList, validator
 
 
 # volume dict fields synced beside the grid (dims/values/grid become its array)
@@ -190,7 +190,6 @@ class StructureWidget(schema.StructureWidget):
     # [] means no volumes. Any ignores allow_none=False, and None skipping the
     # validator broke the isosurface_settings checks
     volumetric_data.allow_none = False
-    slice_settings = JsonDict(default_value={}).tag(sync=True)
 
     # Interaction state (two-way synced with the frontend for ipywidgets linking).
     # selected_sites (clicked atoms) and hovered_site_idx (hovered atom) are

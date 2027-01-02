@@ -43,7 +43,8 @@ def test_periodic_table_of_element_counts(
         ({"role": "img", "tabindex": -1, "style": "opacity: 0.5"}, None),
         ({"aria-hidden": "true", "data-x": 1, "float_fmt": ".1f"}, None),
         *[
-            ({key: "x"}, f"tile_props can't set \\['{key}'\\]")
+            # set by the table on each tile, no prop of it, or a callback
+            ({key: "x"}, f"tile_props: unknown key '{key}'")
             for key in [
                 "active",
                 "backdrop",
@@ -53,10 +54,12 @@ def test_periodic_table_of_element_counts(
                 "label",
                 "segments",
                 "split_layout",
+                "show_nmae",
+                "onclick",
             ]
         ],
-        ({"show_nmae": False}, r"tile_props: unknown keys \['show_nmae'\]"),
-        ({"onclick": "x"}, r"unknown keys \['onclick'\]"),
+        # names the own keys, not those of any HTML element
+        ({"zzz": 1}, r"'zzz', use one of \['float_fmt', .+ or an HTML attribute"),
     ],
 )
 def test_tile_props_validation(tile_props: dict[str, Any], match: str | None) -> None:
@@ -74,14 +77,19 @@ def test_tile_props_validation(tile_props: dict[str, Any], match: str | None) ->
     assert widget.tile_props is None
 
 
-@pytest.mark.parametrize("trait", ["heatmap_values", "tile_plots"])
-def test_element_keys_validation(trait: str) -> None:
+@pytest.mark.parametrize(
+    ("trait", "fe_value", "message"),
+    [
+        ("heatmap_values", [1, 2], r"^heatmap_values: \['Xx', 'fe'\] are not element"),
+        ("tile_plots", {"values": [1]}, "tile_plots: unknown key 'fe', .+ 'Fe'"),
+    ],
+)
+def test_element_keys_validation(trait: str, fe_value: Any, message: str) -> None:
     """Element-keyed traits reject keys that are no element symbol."""
-    values = {"Fe": [1, 2], "O": [3, 4]}
+    values = {"Fe": fe_value}
     assert getattr(PeriodicTableWidget(**{trait: values}), trait) == values
-    match = rf"^{trait}: keys \['Xx', 'fe'\] are not element symbols$"
-    with pytest.raises(tl.TraitError, match=match):
-        PeriodicTableWidget(**{trait: values | {"fe": [5, 6], "Xx": [7, 8]}})
+    with pytest.raises(tl.TraitError, match=message):
+        PeriodicTableWidget(**{trait: values | {"fe": fe_value, "Xx": fe_value}})
 
 
 def test_split_layout_rejects_unknown() -> None:

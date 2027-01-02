@@ -47,7 +47,7 @@ def test_box_plot_series_normalized() -> None:
 @pytest.mark.parametrize(
     ("series", "match"),
     [
-        ([{"x": [1]}], "key 'y'"),
+        ([{"x": [1]}], "unknown key 'x'"),
         ([{"y": [1, float("nan")]}], "finite"),
         ({"y": [1]}, "list"),
     ],

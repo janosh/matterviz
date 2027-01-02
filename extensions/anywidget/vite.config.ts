@@ -79,7 +79,7 @@ const emit_widget_model_keys: Rolldown.Plugin = {
       const bundle_url = `${pathToFileURL(`${dir}/matterviz.js`).href}?build=${Date.now()}`
       const bundle = (await import(bundle_url)) as typeof widget_module
       const model_keys = await bundle.widget_model_keys()
-      const schema = widget_model_schema(
+      const { schema, option_types } = widget_model_schema(
         `${dist_dir}/types`,
         COMPONENTS,
         await bundle.widget_model_targets(),
@@ -90,6 +90,7 @@ const emit_widget_model_keys: Rolldown.Plugin = {
         writeFileSync(`${dir}/${name}`, `${JSON.stringify(data, null, 2)}\n`)
       write_json(`widget-model-keys.json`, model_keys)
       write_json(`widget-model-schema.json`, schema)
+      write_json(`widget-option-types.json`, option_types)
     } finally {
       for (const key of [...added, `window`]) Reflect.deleteProperty(globals, key)
       await happy_window.happyDOM.close()

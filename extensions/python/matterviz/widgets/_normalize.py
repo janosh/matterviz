@@ -178,10 +178,13 @@ def _to_dict(obj: Any, label: str) -> dict[str, Any] | None:
 _JSON_SCALARS = frozenset({type(None), bool, str, int})
 
 
-def normalize_plot_json(value: Any, label: str) -> Any:  # ruff: ignore[too-many-return-statements]
+def normalize_plot_json(  # ruff: ignore[too-many-return-statements]
+    value: Any, label: str, *, gaps: bool = False
+) -> Any:
     """Recursively normalize a widget prop value to JSON-safe dict/list/str/bool/
     int/float/None, naming it ``label`` in errors. Dates become epoch milliseconds
-    (see ``as_array``).
+    (see ``as_array``). With ``gaps``, NaN, ±inf and pandas NA become None, which
+    matterviz draws as missing tiles, cells, segments or points.
 
     Raises:
         TypeError: If value cannot be serialized to JSON-safe primitives.
@@ -196,7 +199,7 @@ def normalize_plot_json(value: Any, label: str) -> Any:  # ruff: ignore[too-many
             entry
             if type(entry) in _JSON_SCALARS
             or (type(entry) is float and math.isfinite(entry))
-            else normalize_plot_json(entry, label)
+            else normalize_plot_json(entry, label, gaps=gaps)
             for entry in value
         ]
     if value_type is dict:
@@ -204,7 +207,7 @@ def normalize_plot_json(value: Any, label: str) -> Any:  # ruff: ignore[too-many
             str(key): entry
             if type(entry) in _JSON_SCALARS
             or (type(entry) is float and math.isfinite(entry))
-            else normalize_plot_json(entry, f"{label}.{key}")
+            else normalize_plot_json(entry, f"{label}.{key}", gaps=gaps)
             for key, entry in value.items()
         }
         if len(normalized) < len(value):  # e.g. 1 and "1" would merge silently
@@ -221,6 +224,8 @@ def normalize_plot_json(value: Any, label: str) -> Any:  # ruff: ignore[too-many
 
     if isinstance(value, float):
         if not math.isfinite(value):
+            if gaps:
+                return None
             raise ValueError(f"{label} contains non-finite float value: {value!r}.")
         return float(value)
 
@@ -239,16 +244,21 @@ def normalize_plot_json(value: Any, label: str) -> Any:  # ruff: ignore[too-many
             converted = method()
         except (TypeError, ValueError):
             continue
-        return normalize_plot_json(converted, label)
+        return normalize_plot_json(converted, label, gaps=gaps)
 
     if isinstance(value, dict):  # subclasses, e.g. OrderedDict
-        return normalize_plot_json(dict(value), label)
+        return normalize_plot_json(dict(value), label, gaps=gaps)
 
-    if isinstance(value, (list, tuple, Iterator)):  # e.g. namedtuples, generators
-        return normalize_plot_json(list(value), label)
+    if isinstance(value, (list, tuple, range, Iterator)):  # incl. namedtuples
+        return normalize_plot_json(list(value), label, gaps=gaps)
 
     if hasattr(value, "as_dict") and callable(value.as_dict):
-        return normalize_plot_json(value.as_dict(), label)
+        return normalize_plot_json(value.as_dict(), label, gaps=gaps)
+
+    import pandas as pd
+
+    if gaps and value is pd.NA:
+        return None
 
     raise TypeError(
         f"Unsupported value in {label}: {type(value)}. "
@@ -332,13 +342,20 @@ def normalize_plot_series(
     from matterviz.widgets._binary import is_binary_envelope, numeric_series_wire
 
     normalized_series: list[dict[str, Any]] = []
-    for series_index, series_entry in enumerate(series_data):
+    for series_index, given in enumerate(series_data):
         # with binary=True, already encoded series pass through and numeric ones take
         # one check at any size (large ones leave it as binary envelopes)
-        if binary and is_binary_envelope(series_entry, "plot-series"):
-            normalized_series.append(series_entry)
+        if binary and is_binary_envelope(given, "plot-series"):
+            normalized_series.append(given)
             continue
         name = f"{component_name}.series[{series_index}]"
+        series_entry = given
+        if isinstance(given, dict):  # None for points without an error bar
+            series_entry = given | {
+                key: normalize_plot_json(given[key], f"{name}.{key}", gaps=True)
+                for key in ("x_error", "y_error")
+                if key in given
+            }
         if (
             binary
             and isinstance(series_entry, dict)

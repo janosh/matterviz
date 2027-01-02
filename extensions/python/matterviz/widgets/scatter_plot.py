@@ -5,7 +5,8 @@ from __future__ import annotations
 from typing import Any
 
 from matterviz.widgets import _schema_traits as schema
-from matterviz.widgets._traits import df_series
+from matterviz.widgets._normalize import normalize_plot_json
+from matterviz.widgets._traits import df_series, validator
 from matterviz.widgets.base import SeriesPlotMixin
 
 
@@ -14,6 +15,17 @@ class ScatterPlotWidget(SeriesPlotMixin, schema.ScatterPlotWidget):
 
     The payload follows matterviz `ScatterPlot` props with a Python-friendly API.
     """
+
+    _raw_json_traits = frozenset({"heatmap"})  # NaN to None
+
+    @validator("heatmap")
+    def _validate_heatmap(self, proposal: dict[str, Any]) -> dict[str, Any] | None:
+        """Heatmap as JSON, its NaN, ±inf and NA values as None (empty cells)."""
+        if (heatmap := proposal["value"]) and "values" in heatmap:
+            label = "ScatterPlot.heatmap.values"
+            values = normalize_plot_json(heatmap["values"], label, gaps=True)
+            heatmap = heatmap | {"values": values}
+        return normalize_plot_json(heatmap, "ScatterPlot.heatmap")
 
     def __init__(
         self,
@@ -38,7 +50,7 @@ class ScatterPlotWidget(SeriesPlotMixin, schema.ScatterPlotWidget):
                 dicts, ``[min, max]`` ``x_range`` lists), ``styles``, ``color_scale``,
                 ``fill_regions`` (``upper`` and ``lower`` curves or a ``polygon`` of
                 points), ``heatmap`` (``{"x", "y", "values"}`` with one row of values
-                per y, None for empty cells, and optional ``contours`` like
+                per y, None or NaN for empty cells, and optional ``contours`` like
                 ``[{"level": 0.5}]``), ``error_bands``, ``density_contours``
                 (True or a dict of levels, bandwidth, filled, fill_opacity,
                 stroke_width), ``point_density`` (True or ``{"bandwidth"}`` to color

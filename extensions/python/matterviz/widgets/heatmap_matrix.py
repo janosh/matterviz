@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
 import pandas as pd
@@ -62,6 +63,10 @@ class HeatmapMatrixWidget(schema.HeatmapMatrixWidget):
 
     x_items = normalized_trait(_normalize_axis_items, tl.List())
     y_items = normalized_trait(_normalize_axis_items, tl.List())
+    values = normalized_trait(
+        partial(normalize_plot_json, label="HeatmapMatrix.values", gaps=True),
+        tl.Union([tl.Dict(), tl.List()]),
+    )
     # Values shown on purpose (the component hides them): notebook matrices are
     # mostly small (confusion, correlation), where values are the point
     show_values = JsonUnion([tl.Bool(), tl.Unicode()], default_value=True).tag(
@@ -88,8 +93,7 @@ class HeatmapMatrixWidget(schema.HeatmapMatrixWidget):
         if isinstance(x_items, pd.DataFrame):
             if y_items is not None or values is not None:
                 raise ValueError("pass y_items and values in the DataFrame, not both")
-            # missing cells as None (NaN is rejected as a non-finite value)
-            values = x_items.to_numpy(dtype=object, na_value=None).tolist()
+            values = x_items.to_numpy(dtype=object).tolist()
             x_items, y_items = list(map(str, x_items)), list(map(str, x_items.index))
         super().__init__(
             x_items=[] if x_items is None else x_items,

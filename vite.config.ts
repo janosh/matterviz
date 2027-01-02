@@ -200,6 +200,7 @@ export default defineConfig({
       `src/lib/structure/parsers/cif-settings.json`,
       `src/lib/xrd/atomic_scattering_params.json`,
       `tests/vitest/fixtures/xrd/*.json`,
+      `extensions/python/matterviz/widgets/_option_types.json`, // generated
     ],
   },
   lint: {
