@@ -10,6 +10,8 @@ import { COMPONENTS } from './elements/components.ts'
 // Vite configs for their Svelte options. Vite+'s native module makes stdin blocking as it loads,
 // and then a request that fills Node's 64 KiB read buffer exactly leaves the helper waiting for
 // more input forever: lint and type checks hung in CI at random.
+// Temporary: remove once importing vite-plus (1.12.0 as of writing) leaves stdin alone. The Svelte
+// helper test in vite-plugins.test.ts passes without this block then.
 if (process.argv[1]?.includes(`ts-content-mapper`)) {
   const { _handle } = process.stdin as { _handle?: { setBlocking?: (on: boolean) => void } }
   _handle?.setBlocking?.(false)
