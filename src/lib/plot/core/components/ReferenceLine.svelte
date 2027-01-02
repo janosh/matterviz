@@ -3,6 +3,8 @@
   // annotation whose placement the host plot solves together with its other decorations.
   import { ink_over } from '#lib/colors/overlay-contrast.ts'
   import { display_idx } from '#lib/labels.ts'
+  import type { Vec4 } from '#lib/math.ts'
+  import { path_points } from '#lib/plot/core/svg.ts'
   import { label_to_text } from 'svelte-widgets/utils'
   import TextSegments from './TextSegments.svelte'
   import type { ReferenceAnnotationCandidate } from '#lib/plot/core/decorations/index.ts'
@@ -66,13 +68,10 @@
   const line_ink = $derived.by(() => {
     if (!fill_at || !endpoints || own_color) return null
     const [x1, y1, x2, y2] = endpoints
-    const traced = curve
-      ? curve
-          .slice(1)
-          .split(`L`)
-          .map((point) => point.split(`,`).map(Number))
-      : fractions(20).map((frac) => [x1 + frac * (x2 - x1), y1 + frac * (y2 - y1)])
-    return ink_over(traced.map(([x, y]) => fill_at(x, y)))
+    const everywhere: Vec4 = [-Infinity, Infinity, -Infinity, Infinity]
+    const points = path_points(curve ?? `M${x1},${y1}L${x2},${y2}`, 4, everywhere)
+    // without the ends, which may lie on the plot's edge
+    return ink_over(points.slice(1, -1).map(([x, y]) => fill_at(x, y)))
   })
   const text_ink = $derived.by(() => {
     const { color, background } = ref_line.annotation ?? {}

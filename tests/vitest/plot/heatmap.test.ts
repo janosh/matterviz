@@ -6,7 +6,6 @@ import {
   heatmap_runs,
   resolve_heatmap,
 } from '#lib/plot/scatter/heatmap.ts'
-import { contours } from 'd3-contour'
 import { describe, expect, test, vi } from 'vite-plus/test'
 
 describe(`resolve_heatmap`, () => {
@@ -141,10 +140,11 @@ describe(`heatmap_contour`, () => {
   test.each([
     [`a step runs to the grid's edges`, [[0, 1], [0, 1]], 0.5, `M0.5,-0.5L0.5,0L0.5,1L0.5,1.5`],
     [`values interpolate`, [[0, 1], [0, 1]], 0.25, `M0.25,-0.5L0.25,0L0.25,1L0.25,1.5`],
-    [`a plane's line stays straight`, [[0, 1, 2], [1, 2, 3]], 1.75, `M2.25,-0.5L2,-0.25L1.75,0L1,0.75L0.75,1L0.25,1.5`],
+    [`a plane's line stays straight`, [[0, 1, 2], [1, 2, 3]], 1.75, `M1.75,-0.5L1.75,0L1,0.75L0.75,1L0.75,1.5`],
     [`a level past the values`, [[0.1, 1]], 0, ``],
-    [`a peak is a loop`, [[0, 0, 0], [0, 1, 0], [0, 0, 0]], 0.5, `M1,0.5L1.5,1L1,1.5L0.5,1Z`],
+    [`a peak is a loop`, [[0, 0, 0], [0, 1, 0], [0, 0, 0]], 0.5, `M1,0.5L0.5,1L1,1.5L1.5,1Z`],
     [`missing cells end a line`, [[0, 1], [null, 1]], 0.5, `M0.5,-0.5L0.5,0`],
+    [`a line resumes past a missing cell`, [[0, 1], [null, 1], [0, 1]], 0.5, `M0.5,-0.5L0.5,0M0.5,2L0.5,2.5`],
     [`no crossing`, [[0, 1], [0, 1]], 2, ``],
   ])(`%s`, (_name, values, level, expected) => {
     expect(contour(values, level)).toBe(expected)
@@ -153,42 +153,5 @@ describe(`heatmap_contour`, () => {
   test(`goes through the scales and rejects a missing level`, () => {
     expect(contour([[0, 1]], 0.5, (val) => 10 * val)).toBe(`M5,-5L5,0L5,5`)
     expect(() => contour([[0, 1]], Number.NaN)).toThrow(`needs finite levels, got NaN`)
-  })
-
-  // the center's 0.5 lies above level 0.4, connecting the two high corners, and below 0.6
-  test.each([
-    [0.4, /0\.6,0L1,0\.4|1,0\.4L0\.6,0/],
-    [0.6, /0\.4,0L0,0\.4|0,0\.4L0\.4,0/],
-  ])(`splits a saddle at level %s by its center`, (level, corner) => {
-    const path = contour([[1, 0], [0, 1]], level) ?? `` // oxfmt-ignore
-    expect(path).toMatch(corner)
-    expect(path.split(`M`)).toHaveLength(3)
-  })
-
-  test(`crosses where d3-contour does inside the grid`, () => {
-    const [n_cols, n_rows] = [23, 17]
-    const field = Array.from({ length: n_rows }, (_row, row) =>
-      Array.from(
-        { length: n_cols },
-        (_col, col) => Math.sin(col * 0.9 + row * 0.4) * Math.cos(row * 1.1 - col * 0.3),
-      ),
-    )
-    for (const level of [-0.4, 0.05, 0.7]) {
-      const own = [
-        ...new Set((contour(field, level) ?? ``).split(/[MLZ]+/).filter(Boolean)),
-      ].map((point) => point.split(`,`).map(Number))
-      const inside = ([x, y]: number[]) =>
-        x >= 0 && x <= n_cols - 1 && y >= 0 && y <= n_rows - 1
-      const rings = contours()
-        .size([n_cols, n_rows])
-        .contour(field.flat(), level)
-        .coordinates.flat(2)
-      // d3's cells are centered on half integers, and it closes its rings along the border
-      const theirs = rings.map(([x, y]) => [x - 0.5, y - 0.5]).filter(inside)
-      const key = (point: number[]) => point.map((val) => (val + 1e-9).toFixed(2)).join(`,`)
-      const unique = (found: number[][]) => [...new Set(found.map(key))].toSorted()
-      expect(theirs.length).toBeGreaterThan(20)
-      expect(unique(own.filter(inside))).toStrictEqual(unique(theirs))
-    }
   })
 })

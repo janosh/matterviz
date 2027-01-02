@@ -43,7 +43,6 @@
     rects_overlap,
   } from '#lib/plot/core/layout.ts'
   import InsetLegend from '#lib/plot/core/components/InsetLegend.svelte'
-  import Line from '#lib/plot/core/components/Line.svelte'
   import TextSegments from '#lib/plot/core/components/TextSegments.svelte'
   import ReferenceLine from '#lib/plot/core/components/ReferenceLine.svelte'
   import { line_curve_factory } from '#lib/plot/core/curves.ts'
@@ -604,7 +603,7 @@
             (point) => point.every(Number.isFinite),
           )
         : ``
-      return [{ at, line, points, line_style }]
+      return [{ line, points, line_style }]
     }),
   )
   const drawn_ref_lines = $derived.by(() => {
@@ -1866,16 +1865,15 @@
           clip_path_id="{gradient_uid}-plot-area"
           annotation_placement={placement} />
       {/each}
-      {#each drawn_series as { at, line, points, line_style }, idx (idx)}
+      {#each drawn_series as { line, points, line_style }, idx (idx)}
         <g class="series" style="pointer-events: none">
           {#if line}
-            <Line
-              points={at}
-              line_color={line_style?.color ?? merged_config.colors.axis}
-              line_width={line_style?.width}
-              line_dash={line_style?.dash}
-              curve={line_style?.curve}
-              line_tween={{ duration: 0 }}
+            <path
+              d={line}
+              fill="none"
+              stroke={line_style?.color ?? merged_config.colors.axis}
+              stroke-width={line_style?.width ?? 2}
+              stroke-dasharray={line_style?.dash}
               clip-path={plot_clip} />
           {/if}
           {#each points as { svg_x, svg_y, style }, point_idx (point_idx)}

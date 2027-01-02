@@ -3,7 +3,7 @@ import { axis_transform } from '#lib/plot/core/interactions.ts'
 import type { Rect } from '#lib/plot/core/layout.ts'
 import type { NumericColumn, RefLineStyle, ScaleType } from '#lib/plot/core/types.ts'
 import type { CsvSeries } from '#lib/plot/core/utils/chart-export.ts'
-import { transpose } from 'd3-array'
+import { contours } from 'd3-contour'
 
 // Values on a rectangular grid, drawn as colored cells under a plot's lines and points
 export interface PlotHeatmap {
@@ -174,8 +174,8 @@ export const heatmap_runs = (
   return runs
 }
 
-// SVG path of the lines where the values cross `level` (marching squares between cell centers,
-// linear in pixels). Lines run to the grid's edges, stop at missing cells and close around peaks.
+// SVG path of the lines where the values cross `level`, linear in pixels between cell centers and
+// straight on from the outer ones to the grid's edges. Lines stop at missing cells.
 export function heatmap_contour(
   { x_edges, y_edges, x_centers, y_centers, values }: HeatmapGrid,
   level: number,
@@ -184,83 +184,36 @@ export function heatmap_contour(
 ): string {
   if (!Number.isFinite(level))
     throw new RangeError(`heatmap.contours needs finite levels, got ${level}`)
-  const above = (value: number) => value >= level
-  // The grid's edges lie half a cell past the outer centers. Values continue their slope there, but
-  // cross the level only next to a crossing of the outer centers, so no line shows up at an edge
-  const beyond = (outer: number[], inner = outer) =>
-    outer.map((value, idx) => {
-      const next = 1.5 * value - 0.5 * inner[idx]
-      if (Number.isNaN(next)) return value
-      const by_crossing = [outer[idx - 1], outer[idx + 1]]
-        .filter(is_present)
-        .some((side) => above(side) !== above(value))
-      return above(next) === above(value) || by_crossing ? next : value
-    })
-  const extend = (rows: number[][]) => [
-    beyond(rows[0], rows[1]),
-    ...rows,
-    beyond(rows[rows.length - 1], rows[rows.length - 2]),
-  ]
-  const present = values.map((row) =>
-    Array.from(row, (value) => (is_present(value) ? value : NaN)),
+  const with_rim = <Item>(cells: Item[]) => [cells[0], ...cells, cells[cells.length - 1]]
+  const grid = with_rim(
+    values.map((row) => with_rim(Array.from(row, (val) => (is_present(val) ? val : NaN)))),
   )
-  const columns = extend(transpose(extend(present)))
-  const grid = transpose(columns)
   const xs = [x_edges[0], ...x_centers, x_edges[x_edges.length - 1]].map(x_scale)
   const ys = [y_edges[0], ...y_centers, y_edges[y_edges.length - 1]].map(y_scale)
-  // Crossings by the grid edge they lie on, which the squares on either side share, and the
-  // crossings each connects to
-  const points = new Map<number, string>()
-  const links = new Map<number, number[]>()
-  const cross = ([row_1, col_1]: Vec2, [row_2, col_2]: Vec2): number | null => {
-    const [from, to] = [grid[row_1][col_1], grid[row_2][col_2]]
-    if (above(from) === above(to)) return null
-    const key = 2 * (row_1 * xs.length + col_1) + (row_2 - row_1)
-    if (!points.has(key)) {
-      const between = (start: number, end: number) =>
-        Number((start + ((level - from) / (to - from)) * (end - start)).toFixed(2))
-      points.set(key, `${between(xs[col_1], xs[col_2])},${between(ys[row_1], ys[row_2])}`)
-      links.set(key, [])
-    }
-    return key
+  // Unsmoothed ring vertices lie midway between two cells. Null where one is missing, or past the
+  // grid, around which d3 closes its rings.
+  const crossing = ([x, y]: number[]): string | null => {
+    const [col, next_col] = [Math.ceil(x - 1), Math.floor(x)]
+    const [row, next_row] = [Math.ceil(y - 1), Math.floor(y)]
+    const from = grid[row]?.[col]
+    const frac = (level - from) / (grid[next_row]?.[next_col] - from)
+    if (Number.isNaN(frac)) return null
+    const px_x = xs[col] + frac * (xs[next_col] - xs[col])
+    const px_y = ys[row] + frac * (ys[next_row] - ys[row])
+    return `${Number(px_x.toFixed(2))},${Number(px_y.toFixed(2))}`
   }
-  for (let row = 0; row < ys.length - 1; row++) {
-    for (let col = 0; col < xs.length - 1; col++) {
-      const corners = [grid[row][col], grid[row][col + 1], grid[row + 1][col], grid[row + 1][col + 1]] // oxfmt-ignore
-      // most squares lie on one side of the level
-      if (corners.every(above) || !corners.some(above) || corners.some(Number.isNaN)) continue
-      const top = cross([row, col], [row, col + 1])
-      const left = cross([row, col], [row + 1, col])
-      const right = cross([row, col + 1], [row + 1, col + 1])
-      const bottom = cross([row + 1, col], [row + 1, col + 1])
-      // at a saddle, all four edges cross: the center's side decides which corners connect
-      const center = corners.reduce((sum, value) => sum + value, 0) / 4
-      const sides =
-        above(center) === above(corners[0])
-          ? [top, right, bottom, left]
-          : [top, left, right, bottom]
-      const crossed = sides.filter((key) => key !== null)
-      for (let idx = 0; idx < crossed.length; idx += 2) {
-        const [from, to] = [crossed[idx], crossed[idx + 1]]
-        links.get(from)?.push(to)
-        links.get(to)?.push(from)
-      }
-    }
-  }
-  // open lines from either end first, so what is left are loops
-  const keys = [...links.keys()]
-  const ends = keys.filter((key) => links.get(key)?.length === 1)
-  let path = ``
-  for (const start of [...ends, ...keys]) {
-    let [key, next] = [start, links.get(start)?.pop()]
-    if (next !== undefined) path += `M${points.get(start)}`
-    while (next !== undefined) {
-      const back = links.get(next) ?? []
-      back.splice(back.indexOf(key), 1)
-      path += next === start ? `Z` : `L${points.get(next)}`
-      key = next
-      next = back.pop()
-    }
-  }
-  return path
+  const rings = contours()
+    .size([xs.length, ys.length])
+    .smooth(false)
+    .contour(grid.flat(), level)
+  const paths = rings.coordinates.flat().flatMap((ring) => {
+    const points = ring.slice(1).map(crossing)
+    const gap = points.indexOf(null)
+    if (gap === -1) return `M${points.join(`L`)}Z`
+    // from a gap on, each run of points is a line
+    const runs = [...points.slice(gap), ...points.slice(0, gap)].map((point) => point ?? `|`)
+    const lines = runs.join(`L`).match(/[^L|]+(?:L[^L|]+)+/g) ?? []
+    return lines.map((line) => `M${line}`)
+  })
+  return paths.join(``)
 }

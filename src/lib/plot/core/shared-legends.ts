@@ -1,4 +1,5 @@
 import type { LegendItem } from '#lib/plot/core/types.ts'
+import { sort } from 'd3-array'
 
 // One plot's part in a legend shared by several: its entries and what acting on one does to it
 export type LegendSource = {
@@ -36,13 +37,11 @@ const notify = (state: SharedLegendState): void => {
   state.notifying = true
   queueMicrotask(() => {
     state.notifying = false
-    const sources = [...state.sources]
-      .map((source) => ({ source, rect: source.anchor?.getBoundingClientRect() }))
-      .toSorted(
-        ({ rect: rect_1 }, { rect: rect_2 }) =>
-          (rect_1?.top ?? 0) - (rect_2?.top ?? 0) || (rect_1?.left ?? 0) - (rect_2?.left ?? 0),
-      )
-      .map(({ source }) => source)
+    const sources = sort(
+      state.sources,
+      ({ anchor }) => anchor?.getBoundingClientRect().top,
+      ({ anchor }) => anchor?.getBoundingClientRect().left,
+    )
     for (const listener of state.listeners) listener(sources)
     for (const source of sources) source.on_listed(state.listeners.size > 0)
   })
