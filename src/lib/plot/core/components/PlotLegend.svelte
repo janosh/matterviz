@@ -442,8 +442,7 @@
 {#if shared}
   <span bind:this={anchor} style="position: absolute"></span>
 {/if}
-<!-- a lone entry is for the shared legend only -->
-{#if !shared || (!listed && series_data.length > 1)}
+{#if !shared || !listed}
   <div
     bind:this={root_element}
     data-export-overlay

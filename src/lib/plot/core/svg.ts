@@ -1,6 +1,7 @@
 // SVG path and rendering utilities for plot components.
 
 import type { Vec2 } from '#lib/math.ts'
+import { pairs } from 'd3-array'
 import type { CurveFactory } from 'd3-shape'
 
 // Build a closed SVG path for a violin (KDE density) shape.
@@ -228,6 +229,20 @@ const split_segment = (start: number[], { type, points }: PathCommand, n_parts: 
   }
   return [...parts, { type, points: type === `M` ? points : rest.slice(1) }]
 }
+
+// Points along a path from line_path, curves included, at most `step` px apart
+export const path_points = (path: string, step: number): number[][] =>
+  parse_path(path).flatMap((command, idx, commands) => {
+    const start = commands[idx - 1]?.points.at(-1)
+    if (!start || command.type === `M`) return command.points
+    // no longer than through its control points
+    const length = pairs([start, ...command.points]).reduce(
+      (sum, [[x_1, y_1], [x_2, y_2]]) => sum + Math.hypot(x_2 - x_1, y_2 - y_1),
+      0,
+    )
+    const parts = split_segment(start, command, Math.max(1, Math.ceil(length / step)))
+    return parts.map(({ points }) => points[points.length - 1])
+  })
 
 // Spread extra points evenly over a path's segments until it has `n_commands`
 const extend_path = (path: PathCommand[], n_commands: number): PathCommand[] => {

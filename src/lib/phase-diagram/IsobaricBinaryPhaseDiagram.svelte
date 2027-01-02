@@ -46,7 +46,9 @@
   import Line from '#lib/plot/core/components/Line.svelte'
   import TextSegments from '#lib/plot/core/components/TextSegments.svelte'
   import ReferenceLine from '#lib/plot/core/components/ReferenceLine.svelte'
+  import { line_curve_factory } from '#lib/plot/core/curves.ts'
   import { process_prop } from '#lib/plot/core/data-transform.ts'
+  import { line_path, path_points } from '#lib/plot/core/svg.ts'
   import {
     create_reference_annotation_candidates,
     index_ref_lines,
@@ -592,7 +594,17 @@
           ? [{ svg_x, svg_y, style: process_prop(srs.point_style, idx) ?? {} }]
           : [],
       )
-      return [{ at, points, line_style: srs.line_style, draws_line: has_marker(srs, `line`) }]
+      const { line_style } = srs
+      const line = has_marker(srs, `line`)
+        ? line_path(
+            at,
+            line_curve_factory(line_style?.curve),
+            ([svg_x]) => svg_x,
+            ([, svg_y]) => svg_y,
+            (point) => point.every(Number.isFinite),
+          )
+        : ``
+      return [{ at, line, points, line_style }]
     }),
   )
   const drawn_ref_lines = $derived.by(() => {
@@ -609,16 +621,16 @@
     })
   })
   const overlaid_boxes = $derived([
-    ...drawn_ref_lines.flatMap(({ endpoints, placement }) => {
-      if (!endpoints) return []
-      const [x1, y1, x2, y2] = endpoints
-      const n_steps = Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 4)
-      const along = range(n_steps + 1).map((step) => {
-        const frac = step / (n_steps || 1)
-        return centered_rect(x1 + frac * (x2 - x1), y1 + frac * (y2 - y1) - 2, 4, 4)
-      })
-      return [...along, ...(placement ? [placement.rect] : [])]
-    }),
+    ...[
+      ...drawn_ref_lines.map(({ endpoints }) =>
+        endpoints ? `M${endpoints.slice(0, 2)}L${endpoints.slice(2)}` : ``,
+      ),
+      ...drawn_series.map(({ line }) => line),
+    ]
+      .flatMap((path) => path_points(path, 4))
+      .filter(([svg_x, svg_y]) => in_plot(svg_x, svg_y))
+      .map(([svg_x, svg_y]) => centered_rect(svg_x, svg_y - 2, 4, 4)),
+    ...drawn_ref_lines.flatMap(({ placement }) => placement?.rect ?? []),
     ...drawn_series.flatMap(({ points }) =>
       points.map(({ svg_x, svg_y, style }) => {
         const reach = (style.radius ?? marker_radius) + 2
@@ -1860,9 +1872,9 @@
           clip_path_id="{gradient_uid}-plot-area"
           annotation_placement={placement} />
       {/each}
-      {#each drawn_series as { at, points, line_style, draws_line }, idx (idx)}
+      {#each drawn_series as { at, line, points, line_style }, idx (idx)}
         <g class="series" style="pointer-events: none">
-          {#if draws_line}
+          {#if line}
             <Line
               points={at}
               line_color={line_style?.color ?? merged_config.colors.axis}

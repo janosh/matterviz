@@ -38,7 +38,11 @@ test(`plots naming a shared legend list, toggle and leave it together`, async ()
   mount(SharedLegend, { target: doc_query(`#legend`), props: { name: `figure` } })
   await settle()
 
-  expect(document.querySelectorAll(`#plots .legend`)).toHaveLength(0)
+  // only the plot whose shared legend is not on the page draws its own
+  const own = [...document.querySelectorAll(`#plots .scatter`)].map(
+    (plot) => plot.querySelectorAll(`.legend`).length,
+  )
+  expect(own).toStrictEqual([0, 0, 1])
   const items = () => [...document.querySelectorAll<HTMLElement>(`#legend .legend-item`)]
   const labels = () => items().map((item) => item.textContent?.trim())
   const pressed = () => items().map((item) => item.getAttribute(`aria-pressed`))
@@ -125,12 +129,12 @@ test(`plots draw their own legends while no shared one lists them`, async () => 
   }
   const own_entries = () => document.querySelectorAll(`#plots .legend-item`).length
   await settle()
-  expect(own_entries()).toBe(2) // a lone entry would get no legend either
+  expect(own_entries()).toBe(3)
   const legend = mount(SharedLegend, { target: doc_query(`#legend`), props: { name: `late` } })
   await settle()
   expect(own_entries()).toBe(0)
   expect(document.querySelectorAll(`#legend .legend-item`)).toHaveLength(2)
   await unmount(legend)
   await settle()
-  expect(own_entries()).toBe(2)
+  expect(own_entries()).toBe(3)
 })

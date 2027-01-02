@@ -508,7 +508,9 @@ describe(`ScatterPlot`, () => {
     })
     const rect = DOMRect.fromRect({ x: 10, y: 20, width: 80, height: 16 })
     vi.spyOn(Element.prototype, `getBoundingClientRect`).mockReturnValue(rect)
-    vi.spyOn(Range.prototype, `getBoundingClientRect`).mockReturnValue(rect)
+    vi.spyOn(Range.prototype, `getClientRects`).mockReturnValue([
+      rect,
+    ] as unknown as DOMRectList)
     const svg = plot_svg(plot)
     const live_markup = svg.outerHTML
     const doc = new DOMParser().parseFromString(

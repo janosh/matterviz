@@ -1011,6 +1011,7 @@ describe(`IsobaricBinaryPhaseDiagram`, () => {
     for (const overlay of [
       { ref_lines: [{ type: `vertical`, x: free_comp }] },
       { series: [{ x: [free_comp], y: [temp], markers: `points` }] },
+      { series: [{ x: [0, 1], y: [temp, temp], markers: `line` }] },
     ] satisfies Partial<ComponentProps<typeof IsobaricBinaryPhaseDiagram>>[]) {
       const [x, y] = label_at(await mount_diagram({ show_special_points, ...overlay }), `L`)
       expect(Math.hypot(x - free_x, y - free_y)).toBeGreaterThan(5)

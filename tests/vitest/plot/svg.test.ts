@@ -1,5 +1,11 @@
 import { line_curve_factory } from '#lib/plot/core/curves.ts'
-import { bar_path, interpolate_path, line_path, violin_path } from '#lib/plot/core/svg.ts'
+import {
+  bar_path,
+  interpolate_path,
+  line_path,
+  path_points,
+  violin_path,
+} from '#lib/plot/core/svg.ts'
 import type { LineCurve } from '#lib/plot/core/types.ts'
 import { line } from 'd3-shape'
 import { describe, expect, it } from 'vite-plus/test'
@@ -112,6 +118,20 @@ describe(`line_path`, () => {
     cases.flatMap(([name, points]) => curves.map((curve) => [name, curve, points] as const)),
   )(`writes d3's path text exactly (%s, %s)`, (_name, curve, points) => {
     expect(ours(points, curve)).toBe(d3_path(points, curve))
+  })
+})
+
+describe(`path_points`, () => {
+  it.each([
+    [`a straight line`, `M0,0L3,4`, 2.5, [[0, 0], [1.5, 2], [3, 4]]], // oxfmt-ignore
+    // 12 long through its control points, so in quarters: on the curve, not its chord
+    [`a curve`, `M0,0C0,4,4,4,4,0`, 3, [[0, 0], [0.625, 2.25], [2, 3], [3.375, 2.25], [4, 0]]], // oxfmt-ignore
+    [`a pen lift`, `M0,0L1,0M5,0L6,0`, 9, [[0, 0], [1, 0], [5, 0], [6, 0]]], // oxfmt-ignore
+    [`no path`, ``, 1, []],
+  ])(`%s`, (_name, path, step, expected) => {
+    expect(path_points(path, step)).toStrictEqual(
+      expected.map((point) => point.map((coord) => expect.closeTo(coord, 10))),
+    )
   })
 })
 
