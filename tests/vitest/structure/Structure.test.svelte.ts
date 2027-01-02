@@ -51,7 +51,6 @@ import * as bond_angles from '#lib/bond-angles/compute-bond-angles.ts'
 import * as export_funcs from '#lib/structure/export.ts'
 import StructureOwnerHarness from './StructureOwnerHarness.svelte'
 import StructureViewport from '#lib/structure/StructureViewport.svelte'
-import type StructureScene from '#lib/structure/StructureScene.svelte'
 import type { VectorScaleMode } from '#lib/settings.ts'
 import { structures } from '#site/structures.ts'
 import { type ComponentProps, createRawSnippet, flushSync, mount, tick, unmount } from 'svelte'
@@ -106,27 +105,14 @@ import {
   make_volume,
   remote_volume,
 } from '../test-fixtures.ts'
+import { scene_stub } from './scene-stub.ts'
 import { make_session } from './session-harness.svelte.ts'
 
-// Exercise viewport lifecycle without creating a renderer in happy-dom.
 vi.mock(`@threlte/core`, async (import_original) => ({
   ...(await import_original<Record<string, unknown>>()),
-  Canvas: (anchor: Node, props: { children: (anchor: Node) => void }) =>
-    props.children(anchor),
+  Canvas: (await import(`./scene-stub.ts`)).Canvas,
 }))
-const scene_stub = vi.hoisted(() => ({
-  all: [] as ComponentProps<typeof StructureScene>[],
-  get props() {
-    return this.all.at(-1)
-  },
-}))
-vi.mock(`#lib/structure/StructureScene.svelte`, () => ({
-  default: (_anchor: Node, props: NonNullable<typeof scene_stub.props>) => {
-    scene_stub.all.push(props)
-    props.camera = new OrthographicCamera()
-    return {}
-  },
-}))
+vi.mock(`#lib/structure/StructureScene.svelte`, () => import(`./scene-stub.ts`))
 
 beforeEach(mock_parse_worker)
 

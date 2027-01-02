@@ -243,7 +243,7 @@ const extend_path = (path: PathCommand[], n_commands: number): PathCommand[] => 
   })
 }
 
-// Tween interpolator between two paths from line_path or generate_fill_path. The one with fewer
+// Tween interpolator between two paths from line_path or fill_paths. The one with fewer
 // commands gains points along its segments, which keep their shape; an empty one is the other's
 // first point. Commands are the target's, and progress 1 returns the target itself.
 export const interpolate_path = (from: string, to: string): ((progress: number) => string) => {

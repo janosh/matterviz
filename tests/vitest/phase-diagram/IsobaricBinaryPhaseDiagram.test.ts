@@ -467,6 +467,7 @@ describe(`IsobaricBinaryPhaseDiagram`, () => {
     [`x`, { range: [0.4, 0.6], ticks: [0.9, 0.5, 0.1, 0.5] }, [`50`]], // a repeat would throw
     [`x`, { range: [0.4, 0.6], ticks: { 0.1: `a`, '0.50': `b`, c: `d` } as Record<number, string>, label: `` }, [`b`]], // `0.50` labels 0.5
     [`y`, { ticks: { 250: ``, 750: `` }, label: `` }, [``, ``]],
+    [`x`, { ticks: [0.5], tick_label: { hidden: true } }, [``]],
     // whole-degree labels need whole-degree ticks: a 1 K window read 500 500 500 501 501 501
     [`y`, { range: [500, 501] }, [`500`, `501`]],
     // no whole degree in the window or a fractional explicit tick: labels tell ticks apart
@@ -483,6 +484,17 @@ describe(`IsobaricBinaryPhaseDiagram`, () => {
     expect(ticks.map((el) => el.textContent?.trim())).toStrictEqual(labels)
     const title = axis_config.label ?? (side === `x` ? `Cu (at%)` : `Temperature (K)`)
     expect(axis?.querySelector(`:scope > text`)?.textContent?.trim()).toBe(title)
+  })
+
+  test(`hidden tick labels give their room to the plot unless the margin is set`, async () => {
+    const hidden = { tick_label: { hidden: true } }
+    const corner = async (config = {}) => {
+      const wrapper = await mount_diagram({ x_axis: hidden, y_axis: hidden, config })
+      const line = wrapper.querySelector(`.y-axis > line`)
+      return [`x1`, `y2`].map((attr) => Number(line?.getAttribute(attr)))
+    }
+    expect(await corner()).toStrictEqual([left - 32, bottom + 18])
+    expect(await corner({ margin: { l: 60, b: 50 } })).toStrictEqual([left, bottom])
   })
 
   test(`zoomed axes clip data to the plot area and y_axis.range (K) sets the temperature window`, async () => {
@@ -980,6 +992,87 @@ describe(`IsobaricBinaryPhaseDiagram`, () => {
     expect(labels.length).toBeLessThan(binary_diagrams[`Fe-Fe3C`].regions.length)
     // the liquid, the largest field, always keeps its label
     expect(labels).toContain(`L`)
+  })
+
+  test(`a label in the way of a line or point moves within its field`, async () => {
+    const label_at = (wrapper: HTMLElement, label: string): Vec2 => {
+      const group = [...wrapper.querySelectorAll(`.region-labels > g`)].find((el) =>
+        el.textContent?.includes(label),
+      )
+      const [x, y] = group?.getAttribute(`transform`)?.match(/-?[\d.]+/g) ?? []
+      return [Number(x), Number(y)]
+    }
+    const show_special_points = false
+    const [free_x, free_y] = label_at(await mount_diagram({ show_special_points }), `L`)
+    const [free_comp, temp] = [
+      (free_x - left) / (right - left),
+      1000 * ((bottom - free_y) / (bottom - top)),
+    ]
+    for (const overlay of [
+      { ref_lines: [{ type: `vertical`, x: free_comp }] },
+      { series: [{ x: [free_comp], y: [temp], markers: `points` }] },
+    ] satisfies Partial<ComponentProps<typeof IsobaricBinaryPhaseDiagram>>[]) {
+      const [x, y] = label_at(await mount_diagram({ show_special_points, ...overlay }), `L`)
+      expect(Math.hypot(x - free_x, y - free_y)).toBeGreaterThan(5)
+      expect(y).toBeLessThan(to_client(0, 500).clientY) // still in the liquid
+    }
+  })
+
+  test(`phase colors, solid two-phase fields and the boundary style follow the config`, async () => {
+    const phases = eutectic.phases.map((phase, idx) => ({
+      ...phase,
+      color: [`#0000ff`, `#ff0000`, `#00ff00`][idx],
+    }))
+    const wrapper = await mount_diagram({
+      data: { ...eutectic, phases },
+      config: {
+        regions: { opacity: 1, two_phase: `mix`, two_phase_opacity: 0.4 },
+        boundary: { color: `teal`, width: 0.5, dash: `1 2` },
+      },
+    })
+    const regions = [...wrapper.querySelectorAll(`.phase-regions path`)]
+    expect(regions.map((path) => path.getAttribute(`fill`))).toStrictEqual([
+      `rgb(0, 0, 255)`,
+      `rgba(128, 128, 0, 0.4)`,
+    ])
+    const boundary = wrapper.querySelector(`.boundaries path`)
+    const style = [`stroke`, `stroke-width`, `stroke-dasharray`]
+    expect(style.map((name) => boundary?.getAttribute(name))).toStrictEqual([
+      `teal`,
+      `0.5`,
+      `1 2`,
+    ])
+  })
+
+  test(`draws series and reference lines at their composition and temperature`, async () => {
+    const wrapper = await mount_diagram({
+      series: [
+        {
+          x: [0.25, 0.5],
+          y: [200, 400],
+          markers: `line+points`,
+          point_style: { fill: `red` },
+        },
+        { x: [0.1], y: [100], visible: false },
+        { x: [0.3], y: [5000], markers: `points` }, // off the window
+      ],
+      ref_lines: [{ type: `segment`, p1: [0.5, 100], p2: [0.5, 900], arrow: `end` }],
+      x_axis: { label: `x in A<sub>1-x</sub>B<sub>x</sub>` },
+    })
+    expect(wrapper.querySelectorAll(`.series path.marker`)).toHaveLength(2)
+    expect(wrapper.querySelectorAll(`.series path[fill="none"]`)).toHaveLength(1)
+    const tip = to_client(0.5, 900)
+    expect(wrapper.querySelector(`path.arrowheads`)?.getAttribute(`d`)).toMatch(
+      new RegExp(`^M${tip.clientX},${tip.clientY}L`),
+    )
+    const shifted = wrapper.querySelectorAll(`.x-axis tspan[baseline-shift="sub"]`)
+    expect([...shifted].map((node) => node.textContent)).toStrictEqual([`1-x`, `x`])
+    expect(
+      wrapper
+        .querySelector(`.x-axis > text:last-of-type`)
+        ?.textContent?.replaceAll(/\s+/g, ` `)
+        .trim(),
+    ).toBe(`x in A1-xBx`)
   })
 
   // the controls offer the marked-points toggle exactly when the diagram marks a point, of

@@ -617,7 +617,7 @@
     <ViewerError message={placed.error} />
     <!-- Pointer picking reaches canvas markers here; keys go through the roving points group,
     or in canvas mode a cursor on the svg itself -->
-    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions, a11y_no_noninteractive_tabindex -->
+    <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_no_noninteractive_tabindex -->
     <svg
       bind:this={svg_element}
       role="application"
@@ -684,7 +684,6 @@
 
         <!-- One delegated handler set for every marker: targets resolve via their
         data-ternary-idx attribute (index into `rendered`), canvas markers via `hits` -->
-        <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
         <g
           class="points"
           role="group"

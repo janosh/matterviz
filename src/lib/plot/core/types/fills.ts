@@ -30,10 +30,10 @@ export interface FillGradient {
   stops: readonly [number, string][]
 }
 
-// Edge/stroke styling for fill region boundaries
-interface FillEdgeStyle {
-  color?: string
-  width?: number
+// Line along an edge of a fill region
+export interface FillEdgeStyle {
+  color?: string // default: the fill color (currentColor for gradients)
+  width?: number // default: 1
   dash?: string
   opacity?: number
 }
@@ -65,15 +65,32 @@ export interface FillHandlerEvent {
 // z-index positions for rendering order (used by fill regions and reference lines)
 export type LayerZIndex = `below-grid` | `below-lines` | `below-points` | `above-all`
 
-// Main configuration for a fill region
-export interface FillRegion {
+// Main configuration for a fill region: the area between two boundaries, or inside a polygon
+export type FillRegion = FillRegionOptions &
+  (
+    | {
+        upper: FillBoundary
+        lower: FillBoundary
+        // edge_style of one edge alone
+        edge_upper?: FillEdgeStyle
+        edge_lower?: FillEdgeStyle
+        polygon?: undefined
+      }
+    // Vertices as [x, y] data coordinates, closed back to the first. For areas with more than
+    // one top and bottom per x. The ranges, `where` and `curve` below don't apply.
+    | {
+        polygon: readonly (readonly [number, number])[]
+        upper?: undefined
+        lower?: undefined
+        edge_upper?: undefined
+        edge_lower?: undefined
+      }
+  )
+
+interface FillRegionOptions {
   // Identity
   id?: string | number
   label?: string
-
-  // Boundaries - define the top and bottom of the fill area
-  upper: FillBoundary
-  lower: FillBoundary
 
   // Optional range constraints
   x_range?: [number | null, number | null]
@@ -88,8 +105,7 @@ export interface FillRegion {
   // Hatch/texture over a solid `fill` color (ignored for gradient fills)
   pattern?: FillPattern
   fill_opacity?: number
-  edge_upper?: FillEdgeStyle
-  edge_lower?: FillEdgeStyle
+  edge_style?: FillEdgeStyle // lines along both edges, or around a polygon (default: none)
   curve?: LineCurve
 
   // Axes the region is drawn against. A series boundary implies its series' axes, so this
@@ -128,7 +144,7 @@ export interface ErrorBand {
   fill?: string // Defaults to #4e79a7
   pattern?: FillPattern // hatch/texture over the band fill
   fill_opacity?: number // Defaults to 0.3
-  edge_style?: FillEdgeStyle
+  edge_style?: FillEdgeStyle // lines along both edges (default: none)
 
   // Identity
   id?: string | number

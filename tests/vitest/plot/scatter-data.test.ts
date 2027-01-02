@@ -250,7 +250,7 @@ describe(`build_series_legend_items and build_fill_legend_items`, () => {
 
   // a hollow first point (e.g. a flagged one) says nothing about the series' colour: its
   // line and legend symbol take the next shown point's (unset: the palette's); a series hollow
-  // throughout keeps its stroke-coloured symbol and a palette line
+  // throughout has a hollow symbol and a palette line
   test.each([
     [
       `hollow first, unset rest`,
@@ -264,12 +264,21 @@ describe(`build_series_legend_items and build_fill_legend_items`, () => {
       `teal`,
       [{ fill: `none`, stroke: `gray` }, { fill: `teal` }],
     ],
-    [`hollow throughout`, `gray`, plot_color(0), [{ fill: `transparent`, stroke: `gray` }]],
+    [`hollow throughout`, `none`, plot_color(0), [{ fill: `transparent`, stroke: `gray` }]],
   ])(`%s: legend symbol %s, line %s`, (_desc, symbol_color, line_color, point_style) => {
     const series: DataSeries = { x: [1, 2], y: [1, 2], markers: `line+points`, point_style }
     const [row] = build_series_legend_items([series], color_scale)
     expect(row.display_style.symbol_color).toBe(symbol_color)
     expect(row.display_style.line_color).toBe(line_color)
+  })
+
+  test(`a series hidden from the legend leaves the others' numbering`, () => {
+    const at = { x: [1], y: [1] }
+    const rows = legend_rows([at, { ...at, show_in_legend: false }, at])
+    expect(rows.map(({ label, series_idx }) => [label, series_idx])).toStrictEqual([
+      [`Series 1`, 0],
+      [`Series 3`, 2],
+    ])
   })
 
   test(`a shared entry shows its legend_label and a solid line`, () => {
@@ -352,12 +361,31 @@ describe(`build_series_legend_items and build_fill_legend_items`, () => {
     expect(lookalike_legend_label(items)).toBeUndefined()
   })
 
+  test.each([
+    [{}, undefined],
+    [{ edge_style: {} }, `teal`],
+    [{ edge_lower: { color: `red` } }, `red`],
+    [{ edge_upper: { color: `blue` }, edge_style: { color: `red` } }, `blue`],
+  ])(`a fill with %o has the swatch outline %s`, (edges, expected) => {
+    const fill = {
+      idx: 0,
+      source_type: `fill_region`,
+      source_idx: 0,
+      label: `f`,
+      fill: `teal`,
+    }
+    const [item] = legend_rows([], [{ ...fill, ...edges }] as unknown as LegendFill[])
+    expect(item.display_style.edge_color).toBe(expected)
+  })
+
   test(`markers control which styles appear; line color cascades`, () => {
     const series: DataSeries[] = [
       { x: [1], y: [1], markers: `points`, point_style: { fill: `red` } },
       { x: [2], y: [2], markers: `line`, line_style: { color: `green`, dash: `4 2` } },
       // no line stroke -> first non-null color_value through the scale
       { x: [3], y: [3], markers: `line`, color_values: [null, 0.5] },
+      // a stroke of no width outlines neither marker nor swatch
+      { x: [4], y: [4], point_style: { fill: `red`, stroke: `black`, stroke_width: 0 } },
     ]
     const styles = legend_rows(series).map((item) => item.display_style)
     expect(styles[0]).toStrictEqual({
@@ -371,10 +399,11 @@ describe(`build_series_legend_items and build_fill_legend_items`, () => {
       line_opacity: undefined,
     })
     expect(styles[2].line_color).toBe(`scale(0.5)`)
+    expect(styles[3].symbol_stroke).toBeUndefined()
   })
 
   test.each([`Plus`, `Times`, `Asterisk`] as const)(
-    `%s and transparent fills use point stroke in the legend`,
+    `%s takes the point stroke in the legend, transparent fills outline it`,
     (symbol_type) => {
       const series: DataSeries[] = [
         { x: [1], y: [1], point_style: { fill: `none`, stroke: `purple` } },
@@ -395,10 +424,16 @@ describe(`build_series_legend_items and build_fill_legend_items`, () => {
       ]
       const items = legend_rows(series)
       expect(items.map((item) => item.display_style.symbol_color)).toStrictEqual([
-        `purple`,
-        `teal`,
+        `none`,
+        `none`,
         `rgba(255, 0, 0, 0.5)`,
         `blue`,
+      ])
+      expect(items.map((item) => item.display_style.symbol_stroke)).toStrictEqual([
+        `purple`,
+        `teal`,
+        `teal`,
+        undefined,
       ])
       expect(items[3].display_style.symbol_opacity).toBe(0.75)
       const styles = { point: { stroke_color: `orange`, stroke_opacity: 0.25 } }

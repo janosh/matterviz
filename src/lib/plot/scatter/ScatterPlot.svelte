@@ -10,8 +10,23 @@
     error_columns,
     series_to_csv_rows,
     table_sources,
+    type CsvSeries,
   } from '#lib/plot/core/utils/chart-export.ts'
-  import { plot_color, resolve_computed_color } from '#lib/colors/index.ts'
+  import {
+    draw_heatmap,
+    heatmap_cell_at,
+    heatmap_contour,
+    heatmap_csv_series,
+    heatmap_runs,
+    type PlotHeatmap,
+    resolve_heatmap,
+  } from '#lib/plot/scatter/heatmap.ts'
+  import { set_export_painter } from 'svelte-widgets/figure-export'
+  import {
+    opaque_contrast_color,
+    plot_color,
+    resolve_computed_color,
+  } from '#lib/colors/index.ts'
   import { format_value, format_value_or_num } from '#lib/labels.ts'
   import { sanitize_label } from 'svelte-widgets/sanitize'
   import { partition_point, type Point2D, type Vec2 } from '#lib/math.ts'
@@ -42,9 +57,9 @@
     type SizeScaleConfig,
     type StyleOverrides,
     type UserContentProps,
-    COLOR_BAR_DEFAULTS,
     has_marker,
     get_scale_type_name,
+    REF_LINE_STYLE_DEFAULTS,
     SCALE_DEFAULTS,
   } from '#lib/plot/core/types.ts'
   import { FillArea, Line, PlotTooltip, ZeroLines } from '#lib/plot/core/components/index.ts'
@@ -74,6 +89,7 @@
   import PlotLegendLayer from '#lib/plot/core/components/PlotLegendLayer.svelte'
   import {
     create_annotation_decoration,
+    color_bar_size,
     create_colorbar_decoration,
     create_placed_decoration,
   } from '#lib/plot/core/placed-decoration.svelte.ts'
@@ -91,6 +107,7 @@
   import { AXIS_DEFAULTS, X2_AXIS_DEFAULTS } from '#lib/plot/core/axis-utils.ts'
   import {
     extract_series_color,
+    shown_fill,
     get_series_symbol,
     series_text,
   } from '#lib/plot/core/data-transform.ts'
@@ -128,8 +145,10 @@
   import { is_local_curve, line_crossing } from '#lib/plot/core/curves.ts'
   import {
     compute_fill_segments,
+    fill_paths,
+    type FillPaths,
     convert_error_band_to_fill_region,
-    generate_fill_path,
+    polygon_paths,
     resolve_fill_binding,
     resolve_series_ref,
   } from '#lib/plot/core/fill-utils.ts'
@@ -158,7 +177,7 @@
     push_marker,
   } from '#lib/plot/core/canvas-markers.svelte.ts'
   import { build_spatial_index_at, query_nearest_id } from '#lib/plot/core/spatial-index.ts'
-  import { resolve_line_tween } from '#lib/plot/core/utils.ts'
+  import { attach_canvas, prepare_canvas, resolve_line_tween } from '#lib/plot/core/utils.ts'
   import type { ShortcutScope } from '#lib/shortcuts.ts'
   import {
     build_fill_legend_items,
@@ -228,6 +247,7 @@
     on_empty_click,
     fill_regions = $bindable([]),
     error_bands = [],
+    heatmap = null,
     on_fill_click,
     on_fill_hover,
     ref_lines: ref_lines_in = [],
@@ -331,6 +351,9 @@
       // coordinates under the cursor
       on_empty_click?: (data: { x: number; y: number; event: MouseEvent }) => void
       fill_regions?: FillRegion[] // Bindable for legend toggle support
+      // Grid of values drawn as colored cells over the fill regions and under lines and points,
+      // on the primary axes. Shares `color_scale` and the color bar with series `color_values`.
+      heatmap?: PlotHeatmap | null
       // Shaded bands of a series' error magnitude around its line
       error_bands?: ErrorBand[]
       // Called when a fill region or error band is clicked
@@ -504,6 +527,11 @@
       series_idx ?? -1,
     )
 
+  const heatmap_grid = $derived(
+    heatmap &&
+      resolve_heatmap(heatmap, { x: final_x_axis.scale_type, y: final_y_axis.scale_type }),
+  )
+
   // Finite extents of the visible series per axis, without materializing point objects
   let extents_by_axis = $derived.by(() => {
     const extents = {
@@ -512,6 +540,8 @@
       y: empty_extent(),
       y2: empty_extent(),
     }
+    accumulate_extent(extents.x, heatmap_grid?.x_edges ?? [])
+    accumulate_extent(extents.y, heatmap_grid?.y_edges ?? [])
     let has_x2_points = false
     let has_y2_points = false
     // drawn columns per axis, for integer_axes (error bars widen ranges, not the data)
@@ -599,24 +629,33 @@
     data_extent: RunningExtent,
     axis: typeof final_x2_axis,
     axis_px: number,
-  ): Vec2 =>
+    grid_edges: readonly number[] = [],
+  ): Vec2 => {
+    // a heatmap reaching as far as the data fills the plot area to its edges
+    const { min, max } = data_extent
+    const fills =
+      grid_edges.length > 0 && [min, max].every((end) => grid_edges.includes(end ?? NaN))
     // edge padding widens the niced ends (a zero end past 0 too) just enough for the marks
-    nice_range_from_extent(
+    return nice_range_from_extent(
       data_extent,
       axis.range ?? [null, null],
       axis.scale_type ?? `linear`,
-      range_padding,
-      { edge_padding: edge_range_padding(edge_px, axis_px), nice: axis.nice },
+      fills ? 0 : range_padding,
+      {
+        edge_padding: fills ? 0 : edge_range_padding(edge_px, axis_px),
+        nice: axis.nice ?? !fills,
+      },
     )
+  }
 
   // Data-driven ranges before user overrides and pan/zoom; also the controls' reset targets
   const intrinsic_ranges = $derived.by(() => {
     const x_px = frame.width - base_pad.l - base_pad.r
     const y_px = frame.height - base_pad.t - base_pad.b
     return {
-      x: auto_range(extents_by_axis.x, final_x_axis, x_px),
+      x: auto_range(extents_by_axis.x, final_x_axis, x_px, heatmap_grid?.x_edges),
       x2: auto_range(extents_by_axis.x2, final_x2_axis, x_px),
-      y: auto_range(extents_by_axis.y, final_y_axis, y_px),
+      y: auto_range(extents_by_axis.y, final_y_axis, y_px, heatmap_grid?.y_edges),
       y2: auto_range(extents_by_axis.y2, final_y2_axis, y_px),
     }
   })
@@ -731,10 +770,19 @@
     void line_values_read
     return new WeakMap<object, WeakMap<object, ObstacleEntry>>()
   })
+  // The heatmap's cells in the same coords
+  const heatmap_obstacles = $derived.by(() => {
+    if (!heatmap_grid) return []
+    const at_x = create_scale(final_x_axis.scale_type ?? `linear`, [x_min, x_max], [0, 1])
+    const at_y = create_scale(final_y_axis.scale_type ?? `linear`, [y_min, y_max], [1, 0])
+    return heatmap_runs(heatmap_grid, at_x, at_y)
+  })
   // Obstacle field: visible points and line flags in normalized coords (y=0 at top)
-  const obstacles_norm = $derived.by(() =>
-    with_obstacle_frame(frame, filtered_series.length > 0, ({ base_w, base_h }) =>
-      filtered_series.map((srs) => {
+  const obstacles_norm = $derived.by(() => {
+    const has_marks = filtered_series.length > 0 || heatmap_obstacles.length > 0
+    return with_obstacle_frame(frame, has_marks, ({ base_w, base_h }) => [
+      ...heatmap_obstacles,
+      ...filtered_series.map((srs) => {
         const uses_x2 = srs.x_axis === `x2`
         const uses_y2 = srs.y_axis === `y2`
         const x_config = uses_x2 ? final_x2_axis : final_x_axis
@@ -760,8 +808,8 @@
         by_y.set(srs.y, { params, mark })
         return mark
       }),
-    ),
-  )
+    ])
+  })
 
   // The rows PlotLegend draws (as legend_data), without depending on frame geometry
   const legend_track_items = $derived.by(() => {
@@ -805,7 +853,13 @@
   const color_scale_type = $derived(color_scale_config.type)
   const size_scale_type = $derived(size_scale.type)
   const scale_ranges = $derived(
-    collect_scale_ranges(assigned_series, { color: color_scale_type, size: size_scale_type }),
+    collect_scale_ranges(
+      [
+        ...assigned_series,
+        ...(heatmap_grid?.values ?? []).map((row) => ({ color_values: row })),
+      ],
+      { color: color_scale_type, size: size_scale_type },
+    ),
   )
   const has_color_scale = $derived(
     scale_ranges.color_extent.n_finite > 0 ||
@@ -1421,7 +1475,7 @@
     source_type: FillSource
     source_idx: number
     hover_key: string
-    path_segments: string[]
+    path_segments: FillPaths[]
   }
   type TaggedRegion = Pick<ComputedFill, `source_type` | `source_idx` | `hover_key`> & {
     region: FillRegion | null
@@ -1499,9 +1553,12 @@
         const hidden = region.visible === false || series_hidden
         const path_segments = hidden
           ? []
-          : compute_fill_segments(region, assigned_series, domains)
-              .map((seg) => generate_fill_path(seg, x_px, y_px))
-              .filter((path) => path.length > 0)
+          : (region.polygon
+              ? [polygon_paths(region.polygon, x_px, y_px)]
+              : compute_fill_segments(region, assigned_series, domains).map((seg) =>
+                  fill_paths(seg, x_px, y_px),
+                )
+            ).filter((paths) => paths !== null)
 
         // Drop only visible fills with no geometry; keep hidden ones for the legend
         if (!hidden && path_segments.length === 0) return null
@@ -1786,6 +1843,7 @@
     if (!width || !height) return
     const hit = closest_hit_at(x_rel, y_rel)
     const closest_point = hit?.point ?? null
+    heatmap_pointer = heatmap_grid && !hit ? { x: x_rel, y: y_rel } : null
     // canvas marker clicks reach only series that draw markers; hover still sees every point
     const click_hit = canvas_points_clickable ? closest_hit_at(x_rel, y_rel, true) : hit
     plot_click_armed = Boolean(
@@ -1806,6 +1864,49 @@
     hover_event = evt && props ? evt : null
     if (evt && props) on_point_hover({ ...props, event: evt, point: closest_point })
   }
+
+  // === Heatmap ===
+  let heatmap_canvas = $state<HTMLCanvasElement>()
+  $effect(() => {
+    if (!heatmap_grid || !heatmap_canvas) return
+    const paint_at = (canvas: HTMLCanvasElement | undefined, pixel_ratio?: number) => {
+      const surface = prepare_canvas(canvas, width, height, pixel_ratio)
+      if (!surface) return
+      const { ctx, pixel_ratio: ratio } = surface
+      ctx.clearRect(0, 0, width * ratio, height * ratio)
+      draw_heatmap(ctx, heatmap_grid, x_scale_fn, y_scale_fn, color_scale_fn, ratio)
+    }
+    paint_at(heatmap_canvas)
+    return set_export_painter(heatmap_canvas, paint_at)
+  })
+  const heatmap_contours = $derived(
+    ((heatmap_grid && heatmap?.contours) || []).map(({ level, ...style }) => ({
+      ...REF_LINE_STYLE_DEFAULTS,
+      ...style,
+      color: style.color ?? opaque_contrast_color(color_scale_fn(level)),
+      path: heatmap_grid ? heatmap_contour(heatmap_grid, level, x_scale_fn, y_scale_fn) : ``,
+    })),
+  )
+  const heatmap_cell_at_px = (x: number, y: number) => {
+    const inside = x >= pad.l && x <= width - pad.r && y >= pad.t && y <= height - pad.b
+    if (!heatmap_grid || !inside) return null
+    const at = [Number(x_scale_fn.invert(x)), Number(y_scale_fn.invert(y))] as Vec2
+    return heatmap_cell_at(heatmap_grid, at)
+  }
+  const fill_at = $derived(
+    heatmap_grid &&
+      ((x: number, y: number): string | null => {
+        const cell = heatmap_cell_at_px(x, y)
+        return cell && color_scale_fn(cell.value)
+      }),
+  )
+  // Pointer position in px while it is near no point, and the heatmap cell there
+  let heatmap_pointer = $state<Point2D | null>(null)
+  const hovered_cell = $derived(
+    heatmap_pointer && tooltip !== false
+      ? heatmap_cell_at_px(heatmap_pointer.x, heatmap_pointer.y)
+      : null,
+  )
 
   let hover_animation_frame: number | undefined
   let pending_hover: { x_rel: number; y_rel: number; event: MouseEvent } | undefined
@@ -2068,7 +2169,8 @@
       }
       if (segments.length === 0) return []
       // segments imply at least one point, so the first one sets the series' bar color
-      const stroke = style_of(series_data.filtered_data[0]).fill
+      const stroke =
+        series_data.error_color ?? shown_fill(style_of(series_data.filtered_data[0]))
       return [{ series_pos, d: segments.join(``), stroke }]
     }),
   )
@@ -2193,8 +2295,8 @@
 
   // === Export ===
   // Series are named as in the legend (unlabelled ones numbered by input position)
-  const csv_series = () =>
-    filtered_series.map((srs) => {
+  const csv_series = (): CsvSeries[] => [
+    ...filtered_series.map((srs) => {
       const { filtered_data: points, orig_series_idx } = srs
       const errors = (axis: 'x' | 'y') => {
         const key = `${axis}_error` as const
@@ -2213,7 +2315,9 @@
           ...errors(`y`),
         },
       }
-    })
+    }),
+    ...(heatmap_grid ? [heatmap_csv_series(heatmap_grid)] : []),
+  ]
   const export_sources = $derived({
     ...table_sources(() => series_to_csv_rows(csv_series())),
     ...extra_export_sources,
@@ -2222,13 +2326,13 @@
 
 {#snippet fill_regions_layer(fills: typeof computed_fills)}
   {#each fills as fill (fill.hover_key)}
-    {#each fill.path_segments as path_d, segment_idx (`${fill.id ?? fill.idx}-${segment_idx}`)}
+    {#each fill.path_segments as paths, segment_idx (`${fill.id ?? fill.idx}-${segment_idx}`)}
       <FillArea
         region={fill}
         region_idx={fill.idx}
         is_first_segment={segment_idx === 0}
         defs_id="{clip_path_id}-fill-{fill.idx}"
-        path={path_d}
+        {paths}
         {clip_path_id}
         x_scale_fn={fill.x_axis === `x2` ? x2_scale_fn : x_scale_fn}
         y_scale_fn={fill.y_axis === `y2` ? y2_scale_fn : y_scale_fn}
@@ -2257,6 +2361,7 @@
   empty={
     !series_in.some((srs) => srs?.x.length) &&
     !fill_regions.length &&
+    !heatmap_grid &&
     !ref_lines.length &&
     !user_content &&
     !children
@@ -2291,6 +2396,7 @@
     hovered = false
     plot_click_armed = false
     tooltip_point = null
+    heatmap_pointer = null
     hover_event = null
     on_point_hover?.(null)
   }}
@@ -2301,11 +2407,11 @@
     {@render fill_regions_layer(fills_by_z[`below-grid`])}
     <ReferenceLinesLayer {frame} z="below-grid" />
 
-    <!-- No axis spines; the unit rides on the first y tick label -->
+    <!-- The unit rides on the first y tick label -->
     <PlotAxes
       {frame}
       display={final_display}
-      show_baseline={false}
+      show_baseline={final_display.axis_lines ?? false}
       unit_on_first_tick
       {axis_loading}
       {on_axis_change} />
@@ -2339,7 +2445,36 @@
     <ZeroLines {frame} display={final_display} />
 
     {@render fill_regions_layer(fills_by_z[`below-lines`])}
-    <ReferenceLinesLayer {frame} z="below-lines" />
+    {#if heatmap_grid}
+      <foreignObject
+        x="0"
+        y="0"
+        {width}
+        {height}
+        clip-path="url(#{clip_path_id})"
+        pointer-events="none"
+        {@attach attach_canvas(
+          `heatmap`,
+          (canvas) => (heatmap_canvas = canvas),
+        )}></foreignObject>
+      <g
+        class="heatmap-contours"
+        clip-path="url(#{clip_path_id})"
+        fill="none"
+        pointer-events="none">
+        {#each
+          heatmap_contours as { path, color, width, dash, opacity }, contour_idx (contour_idx)
+        }
+          <path
+            d={path}
+            stroke={color}
+            stroke-width={width}
+            stroke-dasharray={dash || null}
+            stroke-opacity={opacity} />
+        {/each}
+      </g>
+    {/if}
+    <ReferenceLinesLayer {frame} z="below-lines" {fill_at} />
 
     <!-- Density contours sit under lines and markers alike -->
     {#if density_config}
@@ -2428,7 +2563,7 @@
     {/each}
 
     {@render fill_regions_layer(fills_by_z[`below-points`])}
-    <ReferenceLinesLayer {frame} z="below-points" />
+    <ReferenceLinesLayer {frame} z="below-points" {fill_at} />
 
     {#if use_canvas_markers}
       <!-- Keep the canvas in SVG paint order: above lines, below SVG marker overlays and
@@ -2555,7 +2690,7 @@
     {/if}
 
     {@render fill_regions_layer(fills_by_z[`above-all`])}
-    <ReferenceLinesLayer {frame} z="above-all" />
+    <ReferenceLinesLayer {frame} z="above-all" {fill_at} />
   {/snippet}
 
   {#snippet controls(toggle_props, show_controls)}
@@ -2639,6 +2774,27 @@
           <TooltipMetadata metadata={handler_props.metadata} />
         {/if}
       </PlotTooltip>
+    {:else if hovered_cell && heatmap_pointer}
+      <PlotTooltip
+        x={heatmap_pointer.x}
+        y={heatmap_pointer.y}
+        offset={{ x: 10, y: 5 }}
+        constrain_to={{ width, height }}
+        fallback_size={{ width: 120, height: 50 }}
+        exclusion_rects={frame.exclusion_rects}
+        bg_color={color_scale_fn(hovered_cell.value)}>
+        <TooltipValue
+          label={final_x_axis.label || `x`}
+          value={format_value_or_num(hovered_cell.x, final_x_axis.format)}
+          unit={final_x_axis.unit} /><br />
+        <TooltipValue
+          label={final_y_axis.label || `y`}
+          value={format_value_or_num(hovered_cell.y, final_y_axis.format)}
+          unit={final_y_axis.unit} /><br />
+        <TooltipValue
+          label={color_bar?.title || `Value`}
+          value={format_value(hovered_cell.value, color_bar?.tick_format || `.3~g`)} />
+      </PlotTooltip>
     {/if}
 
     {#if color_bar && show_colorbar}
@@ -2649,14 +2805,13 @@
           tick_labels: 4,
           tick_side: `primary`,
           color_scale: resolved_color_scale.color_scale,
-          bar_style: `width: ${COLOR_BAR_DEFAULTS.width}px; height: ${COLOR_BAR_DEFAULTS.horizontal_bar_height}px; ${color_bar.style ?? ``}`,
+          bar_style: `${color_bar_size(color_bar.orientation, height)}; ${color_bar.style ?? ``}`,
           ...(point_density && { title: `Relative point density` }),
           ...color_bar,
         }} />
     {/if}
 
     {#if size_legend && show_size_legend}
-      <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div
         bind:this={size_legend_deco.element}
         class="size-legend-wrapper"

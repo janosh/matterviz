@@ -31,7 +31,7 @@ import {
   mouse,
   plot_svg,
   query,
-  set_input,
+  submit_probe,
 } from '../setup.ts'
 import { make_phase } from '../test-fixtures.ts'
 import ConvexHullSelectionHarness from './ConvexHullSelectionHarness.svelte'
@@ -365,11 +365,6 @@ describe(`convex hull replacement state`, () => {
     expect(encoded.every(([, , live]) => !live)).toBe(true)
   })
 
-  const submit_probe = async (text: string) => {
-    set_input(doc_query<HTMLInputElement>(`.composition-probe input`), text)
-    doc_query<HTMLFormElement>(`.composition-probe`).requestSubmit()
-    await tick()
-  }
   // LiO is no entry: it decomposes to 3/4 Li2O + 1/4 O by atoms at 3/4 of Li2O's -2 eV/atom
   test(`info pane composition probe decomposes any composition`, async () => {
     const entries = [

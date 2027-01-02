@@ -25,6 +25,7 @@
   import { create_cartesian_frame } from '#lib/plot/core/cartesian-frame.svelte.ts'
   import {
     create_annotation_decoration,
+    color_bar_size,
     create_colorbar_decoration,
   } from '#lib/plot/core/placed-decoration.svelte.ts'
   import type { ColorBarDecorationProps } from '#lib/plot/core/placed-decoration.svelte.ts'
@@ -416,7 +417,7 @@
       tick_side: color_bar.tick_side ?? `primary`,
       bar_style:
         color_bar.bar_style ??
-        `width: ${COLOR_BAR_DEFAULTS.width}px; height: ${COLOR_BAR_DEFAULTS.binned_bar_height}px; ${color_bar.style ?? ``}`,
+        `${color_bar_size(color_bar.orientation, height, { thickness: COLOR_BAR_DEFAULTS.binned_bar_height })}; ${color_bar.style ?? ``}`,
     }
   })
   // Occupied bins in normalized plot coordinates (y down), each row's runs of adjacent occupied

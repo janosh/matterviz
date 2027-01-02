@@ -74,8 +74,11 @@ def trait_source(spec: dict[str, Any], enum_names: dict[tuple[str, ...], str]) -
         elif kind == "integer":
             members.append((trait, f"min={spec['minimum']}"))
         elif kind == "object" and "enum_keys" in spec:
+            strings = f"tl.CaselessStrEnum({enum})"
             per_key = [
-                f"{key!r}: tl.CaselessStrEnum({enum})" for key in spec["enum_keys"]
+                f"{key!r}: "
+                + (f"tl.Union([{strings}, tl.List()])" if "array" in kinds else strings)
+                for key, kinds in spec["enum_keys"].items()
             ]
             members.append((trait, f"per_key_traits={{{', '.join(per_key)}}}"))
         else:

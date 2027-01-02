@@ -52,8 +52,8 @@ describe(`sync-config`, () => {
       .map((file) => readFileSync(resolve(lib_dir, file), `utf-8`))
       .join(`\n`)
     const read = [
-      ...[...source.matchAll(/\bdefaults\.(\w+)/g)].map((match) => match[1]),
-      ...[...source.matchAll(/\{([^{}]*)\} = defaults\b/g)].flatMap((match) =>
+      ...[...source.matchAll(/\bdefaults\.(?<group>\w+)/g)].map((match) => match[1]),
+      ...[...source.matchAll(/\{(?<groups>[^{}]*)\} = defaults\b/g)].flatMap((match) =>
         match[1].split(`,`).map((name) => name.trim()),
       ),
     ].filter((name) => name in SETTINGS_CONFIG)

@@ -34,7 +34,7 @@ export const decompress_host_buffer = async (
   data: ArrayBuffer,
   format: StreamCompressionFormat,
   max_memory_size: number = MAX_STREAMING_FILE_SIZE,
-  reserve_text_decoding: boolean = false,
+  reserve_text_decoding = false,
 ): Promise<ArrayBuffer> => {
   const memory_error = (retained_size: number): Error =>
     new Error(

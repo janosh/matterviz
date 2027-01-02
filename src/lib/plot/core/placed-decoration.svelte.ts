@@ -34,6 +34,20 @@ export type PlacementConfig = {
 // The `color_bar` prop of every solver-placed colorbar
 export type ColorBarDecorationProps = ComponentProps<typeof ColorBar> & PlacementConfig
 
+// CSS size of a placed color bar along its orientation: a vertical one leaves room above and
+// below in a plot `plot_height` px tall
+export const color_bar_size = (
+  orientation: ColorBarDecorationProps[`orientation`],
+  plot_height: number,
+  {
+    length = COLOR_BAR_DEFAULTS.width,
+    thickness = COLOR_BAR_DEFAULTS.horizontal_bar_height,
+  }: { length?: number; thickness?: number } = {},
+): string =>
+  orientation === `vertical`
+    ? `width: ${thickness}px; height: ${Math.min(length, 0.6 * plot_height)}px`
+    : `width: ${length}px; height: ${thickness}px`
+
 export type PlacedDecoration = ReturnType<typeof create_placed_decoration>
 
 export function create_placed_decoration(opts: {

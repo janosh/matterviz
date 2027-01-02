@@ -1,13 +1,17 @@
 import { axis_group_key } from '#lib/plot/core/axis-assignment.ts'
 
 // Null/empty legends hide; explicit show_legend wins. Pass the rendered entry count,
-// with auto_default=false for hierarchy and Sankey charts that stay opt-in.
+// with auto_default=false for hierarchy and Sankey charts that stay opt-in. Naming a shared
+// legend opts in, even with a lone entry, as other plots add theirs.
 export const resolve_legend_visibility = (
   show_legend: boolean | undefined,
-  legend: unknown,
+  legend: { shared?: string } | null | undefined,
   entry_count: number,
   auto_default = entry_count > 1,
-): boolean => legend != null && entry_count > 0 && (show_legend ?? auto_default)
+): boolean =>
+  legend != null &&
+  entry_count > 0 &&
+  (show_legend ?? (auto_default || Boolean(legend.shared)))
 
 // Tri-state settings map `auto` onto the prop's undefined state.
 export const LEGEND_VISIBILITY_MODES = [`auto`, `always`, `never`] as const

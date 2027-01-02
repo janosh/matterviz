@@ -10,7 +10,7 @@ export default defineConfig({
       formats: [`es`],
       fileName: () => `extension.js`,
     },
-    rollupOptions: {
+    rolldownOptions: {
       // Every node builtin must stay external, bare or `node:`-prefixed: one missing from this
       // list is silently replaced by an empty browser stub (node-io's zlib/stream decompression
       // broke that way)

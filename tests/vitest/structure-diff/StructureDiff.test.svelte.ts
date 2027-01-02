@@ -1,25 +1,15 @@
 import type { Vec3 } from '#lib/math.ts'
-import type StructureScene from '#lib/structure/StructureScene.svelte'
 import type { Crystal, Site } from '#lib/structure/index.ts'
 import { StructureDiff } from '#lib/structure-diff/index.ts'
 import { compute_structure_diff } from '#lib/structure-diff/compute.ts'
 import { type ComponentProps, mount, tick, unmount } from 'svelte'
 import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
-import { OrthographicCamera } from 'three'
+import { scene_stub } from '../structure/scene-stub.ts'
 import { make_crystal } from '../test-fixtures.ts'
 
-// The 3D canvas can't render here: pass Canvas children through and record the props the
-// scene receives, as the Structure tests do
 vi.mock(`@threlte/core`, async (import_original) => ({
   ...(await import_original<Record<string, unknown>>()),
-  Canvas: (anchor: Node, props: { children: (anchor: Node) => void }) =>
-    props.children(anchor),
-}))
-const scene_stub = vi.hoisted(() => ({
-  all: [] as ComponentProps<typeof StructureScene>[],
-  get props() {
-    return this.all.at(-1)
-  },
+  Canvas: (await import(`../structure/scene-stub.ts`)).Canvas,
 }))
 // passthrough spy: counts diff recomputes per interaction
 vi.mock(`#lib/structure-diff/compute.ts`, async (import_original) => {
@@ -28,13 +18,7 @@ vi.mock(`#lib/structure-diff/compute.ts`, async (import_original) => {
   }>()
   return { ...original, compute_structure_diff: vi.fn(original.compute_structure_diff) }
 })
-vi.mock(`#lib/structure/StructureScene.svelte`, () => ({
-  default: (_anchor: Node, props: NonNullable<typeof scene_stub.props>) => {
-    scene_stub.all.push(props)
-    props.camera = new OrthographicCamera()
-    return {}
-  },
-}))
+vi.mock(`#lib/structure/StructureScene.svelte`, () => import(`../structure/scene-stub.ts`))
 
 const reference = make_crystal(5, [
   { element: `Na`, abc: [0, 0, 0], properties: { force: [0, 0, 1] } },

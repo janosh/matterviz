@@ -37,7 +37,7 @@ type KeySchema = {
   format?: string
   type: string[]
   enum?: string[]
-  enum_keys?: string[]
+  enum_keys?: Record<string, string[]>
   minimum?: number
   default?: unknown
   output?: true
@@ -103,7 +103,7 @@ describe.runIf(has_build)(`widget-model-schema.json`, () => {
       {
         type: [`string`, `boolean`, `object`],
         enum: [`always`, `hover`, `never`],
-        enum_keys: [`mode`],
+        enum_keys: { mode: [`string`] },
       },
     ],
     // index and count keys are integers (TS has only number)
@@ -134,13 +134,13 @@ describe.runIf(has_build)(`widget-model-schema.json`, () => {
     const enum_keys = new Set<string>()
     for (const { keys } of Object.values(schema)) {
       for (const [key, spec] of Object.entries(keys)) {
-        if (spec.enum_keys) enum_keys.add(`${key}: ${spec.enum_keys}`)
+        if (spec.enum_keys) enum_keys.add(`${key}: ${JSON.stringify(spec.enum_keys)}`)
       }
     }
     expect([...enum_keys].toSorted()).toStrictEqual([
-      `bond_color_scale: scheme`,
-      `color_scale: scheme`,
-      `show_controls: mode`,
+      `bond_color_scale: {"scheme":["string","array"]}`,
+      `color_scale: {"scheme":["string","array"]}`,
+      `show_controls: {"mode":["string"]}`,
     ])
     expect(schema.heatmap_matrix.keys.color_scale.enum).toContain(`interpolateViridis`)
   })

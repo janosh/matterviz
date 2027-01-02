@@ -123,7 +123,7 @@ const series_prop = derived_prop(
       )
     }
     return Array.isArray(series)
-      ? series.map((srs) => (is_binary_envelope(srs) ? series_from_binary(srs) : srs))
+      ? series.map((srs: unknown) => (is_binary_envelope(srs) ? series_from_binary(srs) : srs))
       : series
   },
   { series: { type: [`array`] } },
@@ -389,7 +389,13 @@ const pourbaix_domain = (info: unknown) => {
 // absent families' Miller indices and the shape's summary numbers
 const wulff_summary = (data: unknown) => {
   if (!data) return null
-  const { vertices, facets, edges, point_group, ...summary } = data as WulffShapeData
+  const {
+    vertices: _vertices,
+    facets: _facets,
+    edges: _edges,
+    point_group: _point_group,
+    ...summary
+  } = data as WulffShapeData
   const absent = summary.families.filter(({ n_facets }) => n_facets === 0)
   return { ...summary, absent_families: absent.map(({ miller }) => miller) }
 }
@@ -553,7 +559,8 @@ export const WIDGETS: Record<string, WidgetSpec> = {
           if (get_prop(model, `structure`)) return undefined
           const url = get_prop(model, `data_url`)
           const data = get_prop(model, `structure_string`)
-          return url || (data ? { data, filename: `string` } : undefined)
+          if (url) return url
+          return data ? { data, filename: `string` } : undefined
         },
         { data_url: [`source`], structure_string: [`source`, `data`] },
       ),
@@ -652,7 +659,7 @@ export const WIDGETS: Record<string, WidgetSpec> = {
     // written back via the interaction callbacks.
     drive: [
       ...cartesian_plot_drive(`styles show_legend marker_renderer color_scale size_scale
-        density_contours fill_regions error_bands hover_config label_placement_config
+        density_contours fill_regions error_bands heatmap hover_config label_placement_config
         point_tween line_tween selected_point highlighted_ids annotation parity point_density marginals`),
       // None hides these, {} keeps the defaults
       nullable_prop(`color_bar`),
@@ -795,11 +802,21 @@ export const WIDGETS: Record<string, WidgetSpec> = {
   },
   phase_diagram: {
     doc: `Isobaric binary phase diagram: temperature-composition regions, boundaries and special
-      points (eutectic, peritectic, ...). data is a MatterViz binary-phase-diagram/2 dict. Not for
-      pymatgen's PhaseDiagram, which is a convex hull (convex_hull).`,
+      points (eutectic, peritectic, ...). data is a MatterViz binary-phase-diagram/2 dict, whose
+      phases may set a color. series (x in mole fraction, y in K) and ref_lines draw over it.
+      config styles it, e.g. regions={"two_phase": "mix"} for solid fills and boundary={"width": 1}
+      for one plain line style. legend=None hides the legend. Not for pymatgen's PhaseDiagram,
+      which is a convex hull (convex_hull).`,
     data_keys: `data`,
     static_props: no_file_drop,
-    drive: drive_props(`show_controls data`),
+    drive: [
+      ...drive_props(`show_controls data overlays observations predictions temperature_bands
+        phase_color_keys series ref_lines config temp_unit comp_unit isopleth show_boundaries
+        show_labels show_special_points show_grid show_component_labels show_observations
+        show_uncertainty show_disagreement`),
+      ...words(`x y`).map((axis) => merged_prop(`${axis}_axis`, `range`, `${axis}_range`)),
+      nullable_prop(`legend`),
+    ],
   },
   xrd: {
     data_keys: `patterns`,
@@ -985,6 +1002,14 @@ export const WIDGETS: Record<string, WidgetSpec> = {
       max_links iterations link_opacity link_color_mode show_node_labels label_text value_format
       padding legend show_legend`),
   },
+  shared_legend: {
+    doc: `The legend of all plots whose legend={"shared": name} names it, which then draw none of
+      their own. Entries alike in label and swatch list once and toggle in every plot.
+      widget_grid(..., shared_legend=True) sets this up.`,
+    data_keys: `name`,
+    html_figure: `.legend`,
+    drive: drive_props(`name`),
+  },
   box_plot: {
     data_keys: `series`,
     drive: cartesian_plot_drive(`show_legend orientation box whisker median_style
@@ -1081,7 +1106,8 @@ export const WIDGETS: Record<string, WidgetSpec> = {
       ...imported_props(
         `entries`,
         (raw) =>
-          Array.isArray(raw) && raw.every((entry) => typeof entry?.formula === `string`),
+          Array.isArray(raw) &&
+          raw.every((entry?: { formula?: unknown }) => typeof entry?.formula === `string`),
         (raw) => pourbaix_io().import_pymatgen_pourbaix(raw),
         `water_energy composition log_conc element_log_conc`,
         { log_conc: POURBAIX_DEFAULTS.log_conc, composition: null },
@@ -1216,7 +1242,10 @@ export const WIDGETS: Record<string, WidgetSpec> = {
       derived_prop(
         `pseudopotentials`,
         [`files`],
-        (model) => pseudopotential_io().read_pseudopotentials(model.get(`files`) ?? []),
+        (model) =>
+          pseudopotential_io().read_pseudopotentials(
+            (model.get(`files`) ?? []) as { filename: string; text: string }[],
+          ),
         { files: { type: [`array`] } },
         pseudopotential_io.load,
       ),
@@ -1266,7 +1295,7 @@ for (const [widget_type, spec] of Object.entries(WIDGETS)) {
     add_target(key, schema)
     if (output) outputs.push(key)
   }
-  WIDGET_MODEL_KEYS[widget_type] = [...keys].sort()
+  WIDGET_MODEL_KEYS[widget_type] = [...keys].toSorted()
   WIDGET_MODEL_TARGETS[widget_type] = targets
   WIDGET_MODEL_META[widget_type] = {
     ...(spec.doc ? { doc: words(spec.doc).join(` `) } : {}),
@@ -1285,7 +1314,7 @@ const check_synced_keys = (model: AnyModel, widget_type: string): void => {
   let problem = `_synced_keys must be a list of trait names, got ${typeof synced_keys}`
   if (Array.isArray(synced_keys)) {
     const read_keys = new Set(WIDGET_MODEL_KEYS[widget_type]).add(`widget_type`)
-    const unknown = synced_keys.filter((key) => !read_keys.has(key))
+    const unknown = synced_keys.filter((key: string) => !read_keys.has(key))
     if (!unknown.length) return
     problem = `this matterviz-anywidget bundle doesn't read ${widget_type} trait(s) ${unknown.join(`, `)}`
   }
@@ -1403,7 +1432,7 @@ export async function export_svg(element: HTMLElement, png_dpi?: number): Promis
   }
   // querySelector types it as a bare Element
   if (!(figure instanceof SVGElement || figure instanceof HTMLElement))
-    throw new Error(
+    throw new TypeError(
       `MatterViz ${widget_type} figure <${figure.localName}> is neither SVG nor HTML`,
     )
   return (await export_figure(figure, { format: `svg`, dpi: png_dpi })).text()

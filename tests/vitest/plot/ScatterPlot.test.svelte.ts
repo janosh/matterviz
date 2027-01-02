@@ -94,6 +94,112 @@ const mount_sized_scatter_plot = async (
 const mount_canvas = (props: Partial<ScatterProps> = {}) =>
   mount_sized_scatter_plot({ series: [dense], marker_renderer: `canvas`, ...props })
 
+describe(`heatmap`, () => {
+  const heatmap = { x: [0, 1, 2], y: [0, 10, 20], values: [[1, 2], [null, 4]] } // oxfmt-ignore
+
+  test(`draws alone under the data, its cells filling the plot, colored by the shared scale`, async () => {
+    const fills: unknown[] = []
+    const ctx = mock_canvas_context()
+    vi.mocked(ctx.fillRect).mockImplementation((...rect) => fills.push([ctx.fillStyle, rect]))
+    const plot = await mount_sized_scatter_plot({
+      ...bare,
+      series: [],
+      heatmap,
+      color_scale: { scheme: [`#000`, `#f00`] },
+    })
+    expect(
+      plot.querySelector(`foreignObject.heatmap, .heatmap canvas, canvas.heatmap`),
+    ).not.toBeNull()
+    // the last paint: cells of 1, 2 and 4 on a range of 1 to 4, none for the missing one
+    const cells = fills.slice(-3) as [string, number[]][]
+    expect(cells.map(([color]) => color)).toStrictEqual([
+      `rgb(0, 0, 0)`,
+      `rgb(85, 0, 0)`,
+      `rgb(255, 0, 0)`,
+    ])
+    const area = clip_rect(plot)
+    const [[, low_left], , [, high_right]] = cells
+    expect(low_left[0]).toBeCloseTo(area.x, 0)
+    expect(high_right[1]).toBeCloseTo(area.y, 0)
+    expect(high_right[0] + high_right[2]).toBeCloseTo(area.x + area.width, 0)
+    expect(low_left[1] + low_left[3]).toBeCloseTo(area.y + area.height, 0)
+    expect(plot.querySelector(`.colorbar`)).not.toBeNull()
+  })
+
+  test(`names the cell under the pointer, not a missing one`, async () => {
+    const plot = await mount_sized_scatter_plot({ ...bare, series: [], heatmap })
+    const { x, y, width, height } = clip_rect(plot)
+    const text_at = async (frac_x: number, frac_y: number) => {
+      const [clientX, clientY] = [x + frac_x * width, y + (1 - frac_y) * height]
+      await fire(plot_svg(plot), mouse(`mousemove`, { clientX, clientY }))
+      await next_animation_frame()
+      return plot.querySelector(`.plot-tooltip`)?.textContent?.replaceAll(/\s+/g, ` `) ?? null
+    }
+    expect(await text_at(0.75, 0.75)).toContain(`4`)
+    expect(await text_at(0.25, 0.75)).toBeNull()
+  })
+
+  test(`contours and unstyled arrows contrast with the cells under them`, async () => {
+    const plot = await mount_sized_scatter_plot({
+      ...bare,
+      series: [],
+      heatmap: {
+        x: [0, 1, 2],
+        y: [0, 1],
+        values: [[1, 2, 4], [1, 2, 4]], // oxfmt-ignore
+        contours: [{ level: 1.5 }, { level: 3.9, color: `teal`, width: 2, dash: `4 2` }],
+      },
+      color_scale: { scheme: [`#000`, `#fff`] },
+      ref_lines: [
+        { type: `segment`, p1: [-0.4, 0], p2: [-0.4, 1], arrow: `end` },
+        { type: `segment`, p1: [2.2, 0], p2: [2.2, 1], arrow: `end`, z_index: `above-all` },
+      ],
+    })
+    const attrs = (selector: string, names: string[]) =>
+      [...plot.querySelectorAll(selector)].map((node) =>
+        names.map((name) => node.getAttribute(name)),
+      )
+    expect(
+      attrs(`.heatmap-contours path`, [`stroke`, `stroke-width`, `stroke-dasharray`]),
+    ).toStrictEqual([
+      [`white`, `1`, null],
+      [`teal`, `2`, `4 2`],
+    ])
+    expect(attrs(`.arrowheads`, [`fill`])).toStrictEqual([[`white`], [`black`]])
+    // straight up the middle between the columns of 1 and 2
+    const area = clip_rect(plot)
+    const path = query(plot, `.heatmap-contours path`).getAttribute(`d`) ?? ``
+    const points = path.slice(1).split(`L`).map((xy) => xy.split(`,`).map(Number)) // oxfmt-ignore
+    for (const [x] of points) expect(x).toBeCloseTo(area.x + area.width / 3, 0)
+    const ys = points.map(([, y]) => y)
+    expect(Math.max(...ys) - Math.min(...ys)).toBeCloseTo(area.height, 0)
+  })
+})
+
+test.each([
+  [undefined, 0],
+  [true, 2],
+])(`display.axis_lines=%s draws %i axis lines`, async (axis_lines, n_lines) => {
+  const plot = await mount_sized_scatter_plot({ series: [basic], display: { axis_lines } })
+  expect(plot.querySelectorAll(`.x-axis > line, .y-axis > line`)).toHaveLength(n_lines)
+})
+
+test(`a polygon region draws its own outline, folds included`, async () => {
+  const polygon: Vec2[] = [[1, 2], [5, 2], [3, 4], [5, 8], [1, 8]] // oxfmt-ignore
+  const plot = await mount_sized_scatter_plot({
+    ...bare,
+    series: [basic],
+    fill_regions: [{ polygon, fill: `teal`, edge_style: { color: `red` } }],
+  })
+  const path = query(plot, `.fill-region path`).getAttribute(`d`) ?? ``
+  const edges = [...plot.querySelectorAll(`.fill-edge`)].map((edge) => edge.getAttribute(`d`))
+  expect(edges).toStrictEqual([path])
+  const points = path.slice(1, -1).split(`L`).map((xy) => xy.split(`,`).map(Number)) // oxfmt-ignore
+  expect(points).toHaveLength(5)
+  // the fold's x lies midway between the outer ones
+  expect(points[2][0]).toBeCloseTo((points[0][0] + points[1][0]) / 2, 6)
+})
+
 test(`CDF geometry refreshes after domain, scale, style, and data changes`, async () => {
   const state = $state<{
     series: DataSeries[]
@@ -1105,6 +1211,20 @@ describe(`ScatterPlot`, () => {
       expect(n_bars(plot)).toBe(expected)
       expect(plot.querySelectorAll(`path.error-bars`)).toHaveLength(n_paths)
     })
+
+    test.each([
+      [{ fill: `none`, stroke: `teal` }, undefined, `teal`],
+      [{ fill: `red`, fill_opacity: 0, stroke: `teal` }, undefined, `teal`],
+      [{ fill: `red`, stroke: `teal` }, undefined, `red`],
+      [{ fill: `red` }, `black`, `black`],
+    ])(
+      `point style %j with error_color %s draws %s bars`,
+      async (point_style, error_color, color) => {
+        const series = [{ ...basic, point_style, y_error: 1, error_color }]
+        const plot = await mount_sized_scatter_plot({ series })
+        expect(plot.querySelector(`path.error-bars`)?.getAttribute(`stroke`)).toBe(color)
+      },
+    )
 
     test(`bar spans the point's value +/- its error and the axis reaches it`, async () => {
       // Single point at y=5 with +/-100 forces the y range to include 105

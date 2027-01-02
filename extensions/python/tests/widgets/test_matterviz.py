@@ -280,7 +280,7 @@ def test_static_png_repr(static_val: str, monkeypatch: pytest.MonkeyPatch) -> No
 
 def _widget_type_bytes(jobs: list[dict[str, Any]]) -> list[bytes]:
     """Fake render_widgets_headless: each job's widget type as its image bytes."""
-    return [job["widget_data"]["widget_type"].encode() for job in jobs]
+    return [job["widgets"][0]["widget_type"].encode() for job in jobs]
 
 
 @pytest.mark.parametrize(

@@ -14,6 +14,7 @@ import {
   resolve_ref_line_axes,
   reference_annotation_text_rect,
   resolve_line_endpoints,
+  segment_arrow,
   solve_reference_annotations,
 } from '#lib/plot/core/reference-line.ts'
 import { create_scale } from '#lib/plot/core/scales.ts'
@@ -203,10 +204,44 @@ describe(`resolve_line_endpoints`, () => {
     [{ type: `diagonal`, slope: -1, intercept: 100 }, [0, 100, 100, 0]],
     [{ type: `diagonal`, slope: 1, intercept: 0, x_span: [20, 80] }, [20, 20, 80, 80]],
     [{ type: `diagonal`, slope: 1, intercept: 0, y_span: [30, 70] }, [30, 30, 70, 70]],
+    [
+      { type: `segment`, coord_mode: `relative`, p1: [0.1, 0], p2: [0.5, 1] },
+      [10, 0, 50, 100],
+    ],
+    [
+      { type: `line`, coord_mode: `relative`, p1: [0.5, 0.2], p2: [0.5, 0.4] },
+      [50, 0, 50, 100],
+    ],
   ] as const)(`%o resolves expected endpoints`, (line, expected) => {
     expect(resolve_line_endpoints(line as RefLine, line_axes)).toStrictEqual(
       scaled_endpoints(expected),
     )
+  })
+
+  // a horizontal shaft from x = 20 to 80 (46 to 154 px at y = 100), heads 8 px long at 1 px width
+  test.each([
+    [`end`, [20, 80], [46, 100, 147.6, 100], `M154,100L146,103.2L146,96.8Z`],
+    [`start`, [20, 80], [52.4, 100, 154, 100], `M46,100L54,103.2L54,96.8Z`],
+    [
+      `both`,
+      [20, 80],
+      [52.4, 100, 147.6, 100],
+      `M46,100L54,103.2L54,96.8ZM154,100L146,103.2L146,96.8Z`,
+    ],
+    [`end`, [20, 180], [46, 100, 190, 100], ``], // its tip is off the plot
+  ] as const)(`arrow %s of segment x = %j`, (arrow, [from, to], shaft, heads) => {
+    const line = { type: `segment`, p1: [from, 50], p2: [to, 50], arrow } as RefLine
+    const endpoints = resolve_line_endpoints(line, line_axes)
+    if (!endpoints) throw new Error(`segment is off the plot`)
+    const drawn = segment_arrow(line, line_axes, endpoints, 1)
+    const numbers = (path = ``) => (path.match(/-?[\d.]+/g) ?? []).map(Number)
+    expect(drawn?.shaft.map((px) => Number(px.toFixed(6)))).toStrictEqual(shaft)
+    expect(numbers(drawn?.heads).map((px) => Number(px.toFixed(6)))).toStrictEqual(
+      numbers(heads),
+    )
+    expect(
+      segment_arrow({ ...line, arrow: undefined } as RefLine, line_axes, endpoints, 1),
+    ).toBeNull()
   })
 
   // Every drawn point must satisfy y = slope * x + intercept, and the straight piece between two
@@ -369,6 +404,16 @@ describe(`compute_annotation_position`, () => {
   ] as const)(`position %s on horizontal line`, (position, expected_x, expected_anchor) => {
     const pos = compute_annotation_position(0, 100, 200, 100, { position, side: `above` })
     expect([pos.x, pos.text_anchor]).toStrictEqual([expected_x, expected_anchor])
+  })
+
+  test.each([
+    [`above`, 50, 46, `middle`],
+    [`below`, 50, 54, `middle`],
+    [`left`, 46, 50, `end`],
+    [`right`, 54, 50, `start`],
+  ] as const)(`text %s of a single point`, (side, x, y, text_anchor) => {
+    const at = compute_annotation_position(50, 50, 50, 50, { side, gap: 4, rotate: true })
+    expect(at).toMatchObject({ x, y, text_anchor, rotation: undefined })
   })
 
   test(`offset is applied`, () => {

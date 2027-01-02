@@ -125,19 +125,14 @@ docstring-code-format = true
   "suspicious-xml-etree-import", # tests parse exported SVGs
   "unused-async", # callbacks the event-loop APIs under test require to be async
 ]
-"examples/*" = ["useless-expression"] # a bare expression displays a widget in a cell
-"examples/crystal_defects/*" = [
-  "assert", # the notebook checks the structures it builds
-  "implicit-namespace-package", # the notebook imports its sibling modules
-  "print", # the notebook reports counts between cells
-  "useless-expression",
+"examples/*" = [
+  "assert", # notebooks check the structures they build
+  "implicit-namespace-package", # notebooks import their sibling modules
+  "useless-expression", # a bare expression displays a widget in a cell
 ]
 
-[tool.ty.rules]
-# ignores for optional deps (marimo, IPython) are only used in envs without them
-unused-ignore-comment = "ignore"
-
 [[tool.ty.overrides]]
-# marimo_demo.py imports marimo, which is in no extra
+# the notebooks import models (e.g. mattersim) they install on their own, and the modules
+# beside them
 include = ["examples/**"]
 rules = { import-not-found = "ignore" }

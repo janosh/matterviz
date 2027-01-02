@@ -36,9 +36,13 @@ class ScatterPlotWidget(SeriesPlotMixin, schema.ScatterPlotWidget):
             color: DataFrame column to split into one series per value.
             **kwargs: Widget traits, e.g. axis/range configs (``x_axis``
                 dicts, ``[min, max]`` ``x_range`` lists), ``styles``, ``color_scale``,
-                ``fill_regions``, ``error_bands``, ``density_contours`` (True or a
-                dict of levels, bandwidth, filled, fill_opacity, stroke_width),
-                ``point_density`` (True or ``{"bandwidth"}`` to color points by KDE),
+                ``fill_regions`` (``upper`` and ``lower`` curves or a ``polygon`` of
+                points), ``heatmap`` (``{"x", "y", "values"}`` with one row of values
+                per y, None for empty cells, and optional ``contours`` like
+                ``[{"level": 0.5}]``), ``error_bands``, ``density_contours``
+                (True or a dict of levels, bandwidth, filled, fill_opacity,
+                stroke_width), ``point_density`` (True or ``{"bandwidth"}`` to color
+                points by KDE),
                 ``marker_renderer`` (``"auto"``, ``"svg"`` or ``"canvas"``) or
                 ``selected_point``
                 (``{"series_idx", "point_idx"}`` to highlight; observe

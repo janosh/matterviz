@@ -21,10 +21,11 @@ import pytest
 import matterviz.widgets._headless as headless_mod
 from matterviz.widgets._binary import BINARY_FORMAT
 from matterviz.widgets._headless import (
-    _DRAWS_WEBGL_JS,
     _FRAMES_JS,
+    _MARK_WEBGL_JS,
     _MOUNT_JS,
     _PAINTED_CLIP_JS,
+    _SHOW_IMAGE_JS,
     _SVG_EXPORT_JS,
     _UNMOUNT_JS,
     _b64,
@@ -55,7 +56,7 @@ CLIP = {"x": 1.5, "y": 2, "width": 8.5, "height": 9}  # mock pages' painted regi
 
 def _job(esm_content: str = DUMMY_ESM, **options: Any) -> dict[str, Any]:
     """Render job of the dummy widget with ``render_options(**options)``."""
-    job = dict(widget_data=DUMMY_WIDGET_DATA, esm_content=esm_content)
+    job = dict(widgets=[DUMMY_WIDGET_DATA], esm_content=esm_content)
     return job | render_options(**options)
 
 
@@ -101,7 +102,6 @@ def _mock_page(
         responses = {
             _SVG_EXPORT_JS: svg_result,
             _PAINTED_CLIP_JS: CLIP,
-            _DRAWS_WEBGL_JS: webgl,
         }
         return responses.get(js)
 
@@ -119,6 +119,8 @@ def _mock_page(
     page.set_content = AsyncMock()
     page.expose_function = AsyncMock()
     root = page.locator.return_value
+    root.all = AsyncMock(return_value=[root] * webgl)  # the panels marked WebGL
+    root.evaluate = AsyncMock()
     root.screenshot = AsyncMock(return_value=b"PNGDATA")
     root.bounding_box = AsyncMock(return_value={"width": 100, "height": 80})
     return page
@@ -153,7 +155,7 @@ def _mount_count(page: MagicMock) -> int:
         ({"fmt": "jpeg", "dpi": 216, "quality": 75}, False, b"root shot"),
         ({"fmt": "svg", "dpi": 144}, False, b"<svg>dpi</svg>"),  # canvas layers at DPI
         ({"fmt": "pdf", "dpi": 72}, False, b"%PDF-vector"),  # SVG/HTML/2D canvas
-        ({"fmt": "pdf", "dpi": 216}, True, b"%PDF-raster"),  # print can't see WebGL
+        ({"fmt": "pdf", "dpi": 216}, True, b"%PDF-vector"),  # print can't see WebGL
         # a second screenshot of the region the page found painted in the first
         ({"fmt": "png", "dpi": 144, "transparent": True}, False, b"PNG clipped"),
         ({"fmt": "svg", "dpi": 72, "transparent": True}, False, b"<svg>trimmed</svg>"),
@@ -162,17 +164,15 @@ def _mount_count(page: MagicMock) -> int:
 def test_render_widget_headless_formats_and_dpi(
     options: dict[str, Any], webgl: bool, expected: bytes
 ) -> None:
-    """DPI scales every format; PDFs rasterize WebGL; transparent exports trim."""
+    """DPI scales every format; PDFs print WebGL as images; transparent exports trim."""
     fmt, dpi = options["fmt"], options["dpi"]
     transparent = options.get("transparent", False)
     svg_result = {"svg": expected.decode()} if fmt == "svg" else None
     page = _mock_page(svg_result=svg_result, webgl=webgl)
     root = page.locator.return_value
     root.screenshot.return_value = b"root shot"
-    raster = _mock_page()  # page printing the screenshot of WebGL widgets
-    raster.pdf.return_value = b"%PDF-raster"
 
-    with _serve_pages(page, raster) as browser:
+    with _serve_pages(page) as browser:
         assert _render(**options) == expected
 
     mount_options = {
@@ -180,13 +180,14 @@ def test_render_widget_headless_formats_and_dpi(
         "width": options.get("width"),
         "height": options.get("height"),
         "transparent": transparent,
+        "body": "",
     }
-    data_json = _widget_data_json(DUMMY_WIDGET_DATA)
+    data_json = _widget_data_json([DUMMY_WIDGET_DATA])
     assert _evaluations(page, _MOUNT_JS) == [([data_json, mount_options],)]
     warm_page = call(
         viewport={"width": 1024, "height": 768}, device_scale_factor=dpi / 72
     )
-    assert browser.new_page.await_args_list == [warm_page, *[call()] * webgl]
+    assert browser.new_page.await_args_list == [warm_page]
     root_shots = {
         "png": [call(type="png", omit_background=transparent)],
         "jpeg": [call(type="jpeg", quality=75)],
@@ -201,14 +202,14 @@ def test_render_widget_headless_formats_and_dpi(
     # MatterViz embeds canvas layers at the export DPI and trims transparent SVGs
     svg_exports = [([dpi, transparent],)] * (fmt == "svg")
     assert _evaluations(page, _SVG_EXPORT_JS) == svg_exports
-    if webgl:  # a page prints the screenshot at the widget's CSS size
-        html = raster.set_content.await_args.args[0]
-        assert f'src="data:image/png;base64,{_b64(b"root shot")}"' in html
-        assert "width: 100px" in html
+    shown = [call(_SHOW_IMAGE_JS, _b64(b"root shot"))] * webgl
+    assert root.evaluate.await_args_list == shown
+    assert _evaluations(page, _MARK_WEBGL_JS) == [()] * (fmt == "pdf")
+    if fmt == "pdf":
         margin = dict.fromkeys(("top", "bottom", "left", "right"), "0")
-        raster.pdf.assert_awaited_once_with(width="100px", height="80px", margin=margin)
-        raster.close.assert_awaited_once()
-    assert page.pdf.await_count == (fmt == "pdf" and not webgl)
+        page.pdf.assert_awaited_once_with(
+            width="100px", height="80px", margin=margin, print_background=True
+        )
 
 
 def test_transparent_png_without_painted_pixels_raises() -> None:
@@ -433,9 +434,7 @@ def test_bundle_load_error_surfaces() -> None:
     page.evaluate = AsyncMock(return_value="TypeError: standalone is not a function")
     with (
         _serve_pages(page),
-        pytest.raises(
-            RuntimeError, match="bundle failed to load: TypeError: standalone"
-        ),
+        pytest.raises(RuntimeError, match="failed to load: TypeError: standalone"),
     ):
         _render()
     page.close.assert_awaited_once()
@@ -684,9 +683,9 @@ def test_to_img_infers_format_and_forwards_options(
         bundle = file.read()
     defaults = dict(
         fmt="png", dpi=150, timeout=30.0, width=None, height=None, quality=90,
-        transparent=False, gpu=False,
+        transparent=False, gpu=False, fonts=(),
     )  # fmt: skip
-    job = dict(widget_data=widget._frontend_state(), esm_content=bundle)
+    job = dict(widgets=[widget._frontend_state()], esm_content=bundle)
     mock_render.assert_called_once_with([job | defaults | expected])
     if filename:
         with open(img_kwargs["filename"], "rb") as file:
@@ -805,8 +804,11 @@ def _fake_ffmpeg(tmp_path: Any, script: str) -> Any:
     ffmpeg.chmod(0o755)
 
     def film(_self: MatterVizWidget, on_frame: Any, **_options: Any) -> None:
-        for _ in range(100):  # more than a pipe buffers: a write breaks
-            on_frame(b"\0" * 65536, None)
+        try:
+            for _ in range(100):  # more than a pipe buffers: a write breaks
+                on_frame(b"\0" * 65536, None)
+        except OSError as exc:  # as film_widget_headless wraps it
+            raise RuntimeError("Widget filming failed") from exc
 
     return patch.multiple(MatterVizWidget, _film=film), patch(
         "shutil.which", return_value=str(ffmpeg)

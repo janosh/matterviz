@@ -59,15 +59,36 @@ describe(`resolve_plot_title`, () => {
     expect(block_height).toBe(12 * expected.length)
   })
 
-  // titles draw as SVG text: markup axis labels render (E<sub>F</sub>) must not show as tags
-  it(`draws an HTML title and subtitle as their text`, () => {
+  it(`reads a title's markup: shifted segments, entities, a numeric font weight`, () => {
     const { title, subtitle } = resolve_plot_title(
-      { text: ` E<sub>F</sub> shift `, subtitle: `x &lt; 1` },
+      {
+        text: ` E<sub>F</sub> shift `,
+        subtitle: `x &lt; 1`,
+        font: { font_weight: 400 as unknown as string },
+      },
       { width: 500 },
       fixed_width_measure(5),
     )
     expect([title?.label, subtitle?.label]).toStrictEqual([`EF shift`, `x < 1`])
     expect(title?.lines.map((line) => line.text)).toStrictEqual([`EF shift`])
+    expect(title?.lines[0].segments).toMatchObject([
+      { text: `E` },
+      { text: `F`, shift: `sub` },
+      { text: ` shift` },
+    ])
+    expect(title?.font.font_weight).toBe(`400`)
+  })
+
+  it.each([
+    [30, [{ text: `ab` }, { text: `cd`, shift: `sub` }, { text: `e` }, { text: `…` }]],
+    [20, [{ text: `ab` }, { text: `c`, shift: `sub` }, { text: `…` }]],
+  ])(`a title cut to %i px keeps its shifts`, (width, segments) => {
+    const { title } = resolve_plot_title(
+      { text: `ab<sub>cd</sub>efghij`, max_lines: 1, font: { font_size: 10 } },
+      { width },
+      fixed_width_measure(5),
+    )
+    expect(title?.lines[0].segments).toMatchObject(segments)
   })
 
   it.each([

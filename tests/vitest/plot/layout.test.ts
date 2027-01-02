@@ -607,6 +607,12 @@ describe(`layout utility functions`, () => {
         true,
         DEFAULT_PLOT_PADDING.t,
       ],
+      [
+        `hidden y2 tick labels leave the default`,
+        slot_axis([0, 50, 100], { tick_label: { hidden: true } }),
+        true,
+        DEFAULT_PLOT_PADDING.t,
+      ],
       [`no y2 axis leaves the default`, undefined, true, DEFAULT_PLOT_PADDING.t],
     ])(`top pad: %s`, (_desc, y2_axis, controls_row, expected) => {
       const config = {
@@ -645,12 +651,36 @@ describe(`layout utility functions`, () => {
       },
     )
 
+    test.each([`x`, `x2`, `y`, `y2`] as const)(
+      `hidden %s labels give back their room`,
+      (axis) => {
+        const side = ({ x: `b`, x2: `t`, y: `l`, y2: `r` } as const)[axis]
+        const pad = (label: string, hidden: boolean) =>
+          compute_auto_padding({
+            padding: {},
+            default_padding: { t: 50, b: 50, l: 50, r: 50 },
+            width: 400,
+            height: 300,
+            [`${axis}_axis`]: slot_axis([10_000, 20_000], { label, tick_label: { hidden } }),
+          })[side]
+        expect(pad(``, true)).toBe(12)
+        // the title moves in by the row or column of labels
+        expect(pad(`Energy`, true)).toBeLessThanOrEqual(pad(`Energy`, false) - 8)
+        expect(pad(`Energy`, true)).toBeGreaterThan(25)
+      },
+    )
+
     const default_b = DEFAULT_PLOT_PADDING.b
     it.each([
       [`labels that already fit upright`, { x_axis: slot_axis([`a`, `b`]) }, default_b],
       [`an explicit rotation of 0`, { x_axis: { tick_label: { rotation: 0 } } }, default_b],
       [`labels rendered inside`, { x_axis: { tick_label: { inside: true } } }, default_b],
       [`a bottom padding the caller set`, { padding: { b: 30 } }, 30],
+      [
+        `a bottom padding the caller set over hidden labels`,
+        { padding: { b: 30 }, x_axis: { tick_label: { hidden: true } } },
+        30,
+      ],
     ])(`leaves the bottom padding alone with %s`, (_label, config, expected) => {
       expect(pad_for(config as Partial<AutoPaddingConfig>).b).toBe(expected)
     })

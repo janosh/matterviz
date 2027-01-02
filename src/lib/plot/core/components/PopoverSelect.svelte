@@ -76,7 +76,7 @@
       }}
       class={[`popover-select-trigger`, rest.class]}>
       {@html sanitize_label(selected_option ? format_option(selected_option) : placeholder)}
-      <span class="arrow">▾</span>
+      <span class="arrow"></span>
     </button>
     {#if export_label && selected_option}
       <span data-export-only aria-hidden="true" style={rest.style}>
@@ -132,6 +132,9 @@
     font: inherit;
     /* hug the text: `font: inherit` pulls in the page's loose line-height, inflating the hover bg */
     line-height: 1.2;
+    /* keeps the focus outline on this box: unclipped, it steps around glyphs taller than the line */
+    overflow: clip;
+    overflow-clip-margin: 0.4em;
     color: inherit;
     cursor: pointer;
   }
@@ -142,24 +145,29 @@
     opacity: 0.6;
     cursor: not-allowed;
   }
-  /* the export stand-in lies under the trigger's text */
+  /* the export stand-in lies under the trigger's text, without stretching a trigger of less padding */
   .popover-select {
     display: inline-grid;
     > :global(*) {
       grid-area: 1 / 1;
     }
     [data-export-only] {
-      padding: 2px 4px;
+      align-self: center;
+      padding: 0 4px;
       line-height: 1.2;
       opacity: 0;
       pointer-events: none;
       white-space: nowrap;
     }
   }
+  /* drawn, as a text glyph this large would stretch the trigger and bulge its focus outline */
   .arrow {
-    font-size: 1.4em;
-    /* keep the larger glyph from inflating the trigger height (and thus the hover bg) */
-    line-height: 0;
+    align-self: center;
+    flex: none;
+    width: 0.6em;
+    height: 0.4em;
+    background: currentColor;
+    clip-path: polygon(0 0, 100% 0, 50% 100%);
     opacity: 0.8;
   }
   .popover-select-dropdown {

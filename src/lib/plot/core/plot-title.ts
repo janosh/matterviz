@@ -4,17 +4,21 @@ import {
   graphemes,
   measure_text_line,
   normalize_font_spec,
-  wrap_text_paragraph,
 } from '#lib/plot/core/text-metrics.ts'
 import type { FontSpec, TextLineMetrics } from '#lib/plot/core/text-metrics.ts'
-import type { Sides } from '#lib/plot/core/layout.ts'
-import { label_to_text } from 'svelte-widgets/utils'
+import {
+  layout_text_lines,
+  parse_text_segments,
+  type Sides,
+  type TextLine,
+  type TextSegment,
+} from '#lib/plot/core/layout.ts'
 
 type PlotTitleAlign = `start` | `middle` | `end`
 export type PlotTitleLineKind = `title` | `subtitle`
 
 export interface PlotTitleConfig {
-  text?: string
+  text?: string // \n breaks lines, <sub> and <sup> shift text
   subtitle?: string
   align?: PlotTitleAlign
   max_lines?: number
@@ -53,6 +57,7 @@ export type PlotTitleMeasure = (text: string, font: Readonly<FontSpec>) => TextL
 interface PlotTitleLine {
   readonly kind: PlotTitleLineKind
   readonly text: string
+  readonly segments: readonly TextSegment[]
   readonly x: number
   // SVG baseline, not the top of the line box.
   readonly y: number
@@ -112,10 +117,6 @@ const resolve_font = (
   return normalize_font_spec(font, { ...fluid, line_height })
 }
 
-// Titles draw as SVG text, so markup that axis labels render (E<sub>F</sub>) reads as text
-const normalize_label = (value: string | undefined): string =>
-  label_to_text(value ?? ``).trim()
-
 const truncate_with_ellipsis = (
   line: string,
   available_width: number,
@@ -133,31 +134,42 @@ const truncate_with_ellipsis = (
   return ellipsis
 }
 
+// A shortened line's segments: the characters kept, then the ellipsis
+const cut_segments = (segments: readonly TextSegment[], text: string): TextSegment[] => {
+  let room = text.length - 1
+  const kept = segments.flatMap(({ text: part, shift }) => {
+    const head = part.slice(0, room)
+    room -= head.length
+    return head ? [{ text: head, shift }] : []
+  })
+  return [...kept, { text: `…` }]
+}
+
 const wrapped_lines = (
-  label: string,
+  segments: readonly TextSegment[],
   available_width: number,
   max_lines: number,
   font: Readonly<FontSpec>,
   measure: PlotTitleMeasure,
-): string[] => {
-  const lines = label
-    .split(/\r\n|\r|\n/u)
-    .flatMap((paragraph) => wrap_text_paragraph(paragraph, available_width, font, measure))
-  if (lines.length <= max_lines) return lines
-
-  const visible_lines = lines.slice(0, max_lines)
-  visible_lines[max_lines - 1] = truncate_with_ellipsis(
-    visible_lines[max_lines - 1],
-    available_width,
-    font,
-    measure,
+): TextLine[] => {
+  const lines = layout_text_lines(segments, available_width, font, measure).filter(
+    ({ text }) => text,
   )
+  if (lines.length <= max_lines) return lines
+  const visible_lines = lines.slice(0, max_lines)
+  const last = visible_lines[max_lines - 1]
+  const text = truncate_with_ellipsis(last.text, available_width, font, measure)
+  visible_lines[max_lines - 1] = {
+    text,
+    segments: cut_segments(last.segments, text),
+    metrics: measure(text, font),
+  }
   return visible_lines
 }
 
 const resolve_block = (
   kind: PlotTitleLineKind,
-  label: string,
+  value: string | undefined,
   anchor_x: number,
   top_y: number,
   available_width: number,
@@ -165,16 +177,17 @@ const resolve_block = (
   font: Readonly<FontSpec>,
   measure: PlotTitleMeasure,
 ): PlotTitleBlockLayout | null => {
-  if (!label) return null
+  const all_segments = parse_text_segments(value ?? ``)
+  if (!all_segments.length) return null
 
-  const text_lines = wrapped_lines(label, available_width, max_lines, font, measure)
-  const lines = text_lines.map((text, line_idx): PlotTitleLine => {
-    const metrics = measure(text, font)
+  const text_lines = wrapped_lines(all_segments, available_width, max_lines, font, measure)
+  const lines = text_lines.map(({ text, segments, metrics }, line_idx): PlotTitleLine => {
     const line_top = top_y + line_idx * font.line_height
     const centered_leading = (font.line_height - metrics.height) / 2
     return {
       kind,
       text,
+      segments,
       x: anchor_x,
       y: line_top + centered_leading + metrics.ascent,
       width: metrics.width,
@@ -185,7 +198,7 @@ const resolve_block = (
   })
   return {
     kind,
-    label,
+    label: all_segments.map(({ text }) => text).join(``),
     x: anchor_x,
     y: top_y,
     width: Math.max(0, ...lines.map(({ width }) => width)),
@@ -229,12 +242,16 @@ export function resolve_plot_title(
       : align === `end`
         ? coord_x + available_width
         : coord_x + available_width / 2
-  const block = (kind: PlotTitleLineKind, label: string, top: number, font: FontSpec) =>
-    resolve_block(kind, label, anchor_x, top, available_width, max_lines, font, measure)
-  const subtitle_label = normalize_label(config?.subtitle)
+  const block = (
+    kind: PlotTitleLineKind,
+    label: string | undefined,
+    top: number,
+    font: FontSpec,
+  ) => resolve_block(kind, label, anchor_x, top, available_width, max_lines, font, measure)
+  const subtitle_label = config?.subtitle
   const title = block(
     `title`,
-    normalize_label(config?.text),
+    config?.text,
     top_y,
     resolve_font(config?.font, DEFAULT_PLOT_TITLE_FONT, available_width),
   )

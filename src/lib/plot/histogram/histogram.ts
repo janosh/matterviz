@@ -24,6 +24,7 @@ import { plot_color } from '#lib/colors/index.ts'
 interface HistogramSeriesMeta {
   id?: string | number // stable key for series reordering
   label?: string
+  show_in_legend?: boolean // false: draws without a legend row (default: true)
   // Bar fill; without one a lone series uses `bar.color`, several the cycled palette
   color?: string
   pattern?: FillPattern // hatch/texture over the bar fill

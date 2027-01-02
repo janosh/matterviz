@@ -27,7 +27,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pytest
-from PIL import Image
+from PIL import Image, ImageColor
 
 import matterviz as mv
 import matterviz.widgets._headless as headless
@@ -43,7 +43,7 @@ from tests.conftest import (
 
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Callable, Iterator, Sequence
     from pathlib import Path
 
     from matterviz.widgets.base import MatterVizWidget
@@ -400,7 +400,9 @@ def _drawn_marks(svg: ET.Element) -> collections.Counter[str]:
 
 
 def test_cases_cover_every_widget_class() -> None:
-    """Every exported MatterVizWidget subclass has a render case."""
+    """Every exported MatterVizWidget subclass has a render case, except for the shared
+    legend, which shows nothing without plots: the grid export tests draw it.
+    """
     import inspect
 
     import matterviz.widgets as widgets_mod
@@ -411,7 +413,8 @@ def test_cases_cover_every_widget_class() -> None:
         for _, cls in inspect.getmembers(widgets_mod, inspect.isclass)
         if issubclass(cls, MatterVizWidget) and cls is not MatterVizWidget
     }
-    assert widget_classes == {cls.__name__ for cls in WIDGET_CASES}
+    cases = {cls.__name__ for cls in WIDGET_CASES}
+    assert widget_classes == {*cases, "SharedLegendWidget"}
 
 
 @pytest.mark.parametrize(
@@ -573,12 +576,121 @@ def test_webgl_pdf_rasterized_past_page_width() -> None:
     assert b"/DCTDecode" not in pdf
 
 
+def _line_plot(color: str, **kwargs: Any) -> MatterVizWidget:
+    """A plot whose background is ``color``."""
+    css = f"background: {color}; {kwargs.pop('css', '')}"
+    return mv.scatter_plot([{"x": [0, 1], "y": [0, 1]}], css=css, **kwargs)
+
+
+def _color_boxes(png: bytes, colors: Sequence[str]) -> list[tuple[int, ...] | None]:
+    """Bounding box of each color's pixels: left, top, right, bottom."""
+    pixels = np.asarray(Image.open(io.BytesIO(png)).convert("RGB"))
+    boxes: list[tuple[int, ...] | None] = []
+    for color in colors:
+        rows, cols = np.nonzero((pixels == ImageColor.getrgb(color)).all(axis=-1))
+        box = (cols.min(), rows.min(), cols.max() + 1, rows.max() + 1)
+        boxes.append(tuple(map(int, box)) if len(rows) else None)
+    return boxes
+
+
+def test_grid_to_img_lays_out_columns_of_stacks() -> None:
+    """One tall panel beside two stacked ones, columns 2:1, share the given size.
+    Without a height, rows are as tall as a plot is by default, or as its css says.
+    """
+    colors = ["#ff0000", "#00ff00", "#0000ff"]
+    tall, top, bottom = map(_line_plot, colors)
+    grid = mv.widget_grid([tall, mv.widget_grid([top, bottom], 1)], n_cols=[2, 1])
+    png = grid.to_img(width=608, height=308, dpi=72, timeout=TIMEOUT)
+    assert Image.open(io.BytesIO(png)).size == (608, 308)
+    boxes = _color_boxes(png, colors)
+    # 8 px between columns and rows. Above each panel, its empty title's half gaps
+    expected = [(0, 4, 400, 308), (408, 4, 608, 150), (408, 162, 608, 308)]
+    assert boxes == expected
+
+    grid = mv.widget_grid(
+        [_line_plot(colors[0]), _line_plot(colors[1], css="height: 90px")], 1
+    )
+    png = grid.to_img(dpi=72, timeout=TIMEOUT)
+    heights = [box[3] - box[1] for box in _color_boxes(png, colors[:2]) if box]
+    assert heights == [350, 90]
+    assert Image.open(io.BytesIO(png)).width == 400
+
+
+def test_grid_exports_vector_panels_beside_3d_ones() -> None:
+    """PDFs are one page holding a 3D panel's pixels and a plot's text, SVGs too."""
+    grid = mv.widget_grid(
+        {
+            "Salt": mv.structure(structure=NACL),
+            "Plot": mv.scatter_plot([{"x": [0, 1], "y": [0, 1]}]),
+        }
+    )
+    export = functools.partial(grid.to_img, width=700, height=300, dpi=72)
+    pdf = export(fmt="pdf")
+    assert len(re.findall(rb"/Type /Page\b", pdf)) == 1
+    assert pdf.count(b"/Subtype /Image") == 1
+    assert b"/Font" in pdf
+    svg = ET.fromstring(export(fmt="svg"))  # ruff: ignore[suspicious-xml-element-tree-usage]
+    assert (svg.get("width"), svg.get("height")) == ("700", "300")
+    texts = {"".join(node.itertext()).strip() for node in svg.iter(f"{SVG_NS}text")}
+    assert {"Salt", "Plot", "0", "1"} <= texts
+    assert len(list(svg.iter(f"{SVG_NS}image"))) >= 1
+
+
+def test_grid_shared_legend_and_letters_export() -> None:
+    """A grid's one legend lists each entry once, and letters mark the panels. A plot
+    shown without the grid has its own legend again, and a grid of plots without entries
+    has none.
+    """
+
+    def count(widget: Any, *texts: str) -> list[int]:
+        svg = ET.fromstring(  # ruff: ignore[suspicious-xml-element-tree-usage]
+            widget.to_img(fmt="svg", width=700, height=300, timeout=TIMEOUT)
+        )
+        drawn = ["".join(node.itertext()).strip() for node in svg.iter(f"{SVG_NS}text")]
+        return [drawn.count(text) for text in texts]
+
+    xy = {"x": [0, 1], "y": [0, 1]}
+    both = mv.scatter_plot([{**xy, "label": "Ada"}, {**xy, "label": "Bob"}])
+    plots = [both, mv.scatter_plot([{**xy, "label": "Ada"}])]
+    grid = mv.widget_grid(plots, shared_legend=True, letters=True)
+    assert count(grid, "Ada", "Bob", "(a)", "(b)") == [1, 1, 1, 1]
+    assert count(both, "Ada", "Bob") == [1, 1]
+    empty = mv.widget_grid([mv.scatter_plot([xy])], shared_legend=True, letters=True)
+    assert count(empty, "(a)", "0") == [1, 2]
+
+
+def test_font_files_draw_and_travel_with_svg(tmp_path: Path) -> None:
+    """A font file draws the text in its family, is embedded in SVGs and stays out of
+    later exports. An unreadable one raises.
+    """
+    matplotlib = pytest.importorskip("matplotlib")  # for a font file
+    font_path = f"{matplotlib.get_data_path()}/fonts/ttf/cmtt10.ttf"
+    widget = mv.scatter_plot(
+        [{"x": [0, 1], "y": [0, 1]}],
+        title={"text": "title", "font": {"font_family": "Typed"}},
+    )
+    export = functools.partial(widget.to_img, dpi=72, timeout=TIMEOUT)
+    plain = export()
+    fonts = {"Typed": font_path}
+    assert export(fonts=fonts) != plain
+    assert export() == plain
+    svg = export(fmt="svg", fonts=fonts).decode()
+    assert svg.count("@font-face") == 1
+    assert 'font-family:"Typed"' in svg
+    with open(f"{tmp_path}/bad.ttf", mode="wb") as file:
+        file.write(b"no font")
+    with pytest.raises(RuntimeError, match="font failed to load"):
+        export(fonts={"Typed": f"{tmp_path}/bad.ttf"})
+    with pytest.raises(FileNotFoundError):
+        export(fonts={"Typed": f"{tmp_path}/none.ttf"})
+
+
 @pytest.fixture(scope="module")
 def bundle_eval() -> Iterator[Callable[[str, Any], Any]]:
     """``evaluate(js, arg)`` on a warm 1x page with the bundle, as exports get."""
     run = functools.partial(headless._run_in_browser_thread, budget=3 * TIMEOUT)
     esm = mv.scatter_plot()._resolve_esm()
-    page = run(headless._open_warm_page(esm, 1.0, gpu=False, wait_s=TIMEOUT))
+    page = run(headless._open_warm_page(esm, 1.0, gpu=False, fonts=(), wait_s=TIMEOUT))
     yield lambda js, arg: run(page.evaluate(js, arg))
     run(page.close())
 

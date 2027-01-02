@@ -6,7 +6,7 @@ import { assets_from_public_path } from '../vite.config.ts'
 
 const render = (code: string): string => {
   const { renderChunk } = assets_from_public_path()
-  if (typeof renderChunk !== `function`) throw new Error(`renderChunk missing`)
+  if (typeof renderChunk !== `function`) throw new TypeError(`renderChunk missing`)
   return renderChunk.call({} as never, code, {} as never, {} as never, {} as never) as string
 }
 

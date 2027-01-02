@@ -661,9 +661,9 @@
     }),
   )
 
-  const should_show_legend = $derived(
+  const should_show_legend = $derived.by(() =>
     // Category labels identify each series; show_legend remains an explicit opt-in.
-    resolve_legend_visibility(show_legend, legend, series.length, false),
+    resolve_legend_visibility(show_legend, legend, legend_data.length, false),
   )
   // Marginals are opt-in and bind to the value axis.
   const resolved_marginals = $derived(
@@ -927,7 +927,6 @@
               samples,
             ),
           )}
-          <!-- svelte-ignore a11y_no_static_element_interactions a11y_click_events_have_key_events -->
           <g
             class={[`box-series`, { 'selected-mark': selected_keys.has(focus_key) }]}
             data-box-idx={box_item.idx}

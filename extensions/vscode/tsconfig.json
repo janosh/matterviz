@@ -1,5 +1,5 @@
 {
   "extends": "../tsconfig.base.json",
   "compilerOptions": { "rootDir": "../..", "types": ["node"], "allowJs": true },
-  "include": ["../../src/json-gz-picks.d.ts", "src/**/*", "tests/**/*", "scripts/**/*"]
+  "include": ["../../src/json-gz-picks.d.ts", "src/**/*", "tests/**/*", "scripts/**/*", "*.ts"]
 }

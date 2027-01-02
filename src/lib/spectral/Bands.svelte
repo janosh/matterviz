@@ -27,7 +27,7 @@
     FillRegion,
     UserContentProps,
   } from '#lib/plot/core/types.ts'
-  import { COLOR_BAR_DEFAULTS } from '#lib/plot/core/types.ts'
+  import { color_bar_size } from '#lib/plot/core/placed-decoration.svelte.ts'
   import { plot_area_line } from '#lib/plot/core/layout.ts'
   import { measure_text_width } from '#lib/plot/core/tick-layout.ts'
   import { DEFAULT_FONT_SPEC } from '#lib/plot/core/text-metrics.ts'
@@ -595,7 +595,7 @@
       ? {
           title: mode_bar_title,
           title_side: `left` as const,
-          bar_style: `width: 120px; height: ${COLOR_BAR_DEFAULTS.horizontal_bar_height}px`,
+          bar_style: color_bar_size(rest.color_bar?.orientation, Infinity, { length: 120 }),
           ...rest.color_bar,
         }
       : rest.color_bar,

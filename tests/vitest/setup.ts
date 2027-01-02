@@ -376,6 +376,13 @@ export const type_into = async (...args: Parameters<typeof set_input>): Promise<
   await tick()
 }
 
+// Ask a hull info pane's composition probe for `text`
+export const submit_probe = async (text: string): Promise<void> => {
+  set_input(doc_query<HTMLInputElement>(`.composition-probe input`), text)
+  doc_query<HTMLFormElement>(`.composition-probe`).requestSubmit()
+  await tick()
+}
+
 // Write `patch` onto a $state host and flush, as one host-side change
 export const flush_set = <State extends object>(state: State, patch: Partial<State>): void => {
   Object.assign(state, patch)

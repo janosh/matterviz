@@ -43,7 +43,9 @@ interface RefLineBase {
   id?: string | number
   x_span?: [number | null, number | null]
   y_span?: [number | null, number | null]
-  coord_mode?: `data` | `relative` // default: 'data'
+  // `relative` coordinates run from 0 to 1 along each axis (default: `data`; diagonals are always
+  // in data coordinates)
+  coord_mode?: `data` | `relative`
   x_axis?: `x` | `x2` // for vertical lines with dual x-axes
   y_axis?: `y` | `y2` // for horizontal lines with dual y-axes
   style?: RefLineStyle
@@ -69,12 +71,16 @@ export type RefLine = RefLineBase &
     | { type: `horizontal`; y: RefLineValue }
     | { type: `vertical`; x: RefLineValue }
     | { type: `diagonal`; slope: number; intercept: number }
-    // `segment` stops at p1 and p2, `line` extends through them across the plot
+    // stops at p1 and p2, with arrowheads at p1 (`start`), p2 (`end`) or both. Where p1 equals
+    // p2 only the annotation shows, on its `side` of that point.
     | {
-        type: `segment` | `line`
+        type: `segment`
         p1: [RefLineValue, RefLineValue]
         p2: [RefLineValue, RefLineValue]
+        arrow?: `start` | `end` | `both`
       }
+    // extends through p1 and p2 across the plot
+    | { type: `line`; p1: [RefLineValue, RefLineValue]; p2: [RefLineValue, RefLineValue] }
   )
 
 // Default style values for reference lines

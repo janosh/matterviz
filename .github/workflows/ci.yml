@@ -29,9 +29,8 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@v7
-      # install extension deps too: each extension is type-checked and tested in its own package
-      # below, and root svelte-check reaches extensions/anywidget/reactive.svelte.ts through a test
-      # import (needs its `anywidget/types`)
+      # install extension deps too: `vp run check` type-checks each extension under its own
+      # tsconfig, and root svelte-check reaches extensions/anywidget/ through test imports
       - name: Install dependencies
         uses: ./.github/actions/setup
         with:
@@ -56,26 +55,16 @@ jobs:
         with:
           extra-args: --all-files
 
-      # The root tsconfig excludes extensions/, and `vp build` strips types without
-      # checking them, so extensions/vscode/tsconfig.json never ran anywhere. The
-      # extension imports #lib types directly (file-viewer/eligibility, io/decompress,
-      # trajectory/format-detect), so a change to a shared type broke it silently -
-      # e.g. making HostFileRequest.filename required produced four errors nothing caught.
-      - name: Type-check and test VS Code extension
+      # Both bundle #lib, so a library change can break their builds, which publish.yml ships.
+      # anywidget is built in publint and tested with the root unit tests.
+      - name: Test and build VS Code extension
         run: |
-          vp -C extensions/vscode run typecheck
           vp -C extensions/vscode run test
-
-      # Same blind spot as vscode: this tsconfig ran nowhere.
-      - name: Type-check and test JupyterLab extension
+          vp -C extensions/vscode run build
+      - name: Test and build JupyterLab extension
         run: |
-          vp -C extensions/jupyterlab run typecheck
           vp -C extensions/jupyterlab run test
-
-      # The widget passes component props by name from a table; a renamed or removed prop
-      # (e.g. BarPlot.point_tween) went stale silently until this ran somewhere.
-      - name: Type-check anywidget
-        run: vp -C extensions/anywidget run typecheck
+          uv run --no-project --with jupyterlab -- vp -C extensions/jupyterlab run build
 
   publint:
     name: Validate npm package

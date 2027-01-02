@@ -9,7 +9,7 @@ drives it with Playwright.
 All Playwright calls run on one daemon thread with its own event loop, so sync
 callers (scripts, and Jupyter kernels whose loop is already running) just block on a
 future: no loop is left running in the caller's thread and no ``nest_asyncio`` is
-needed. Each (bundle, DPI) combination keeps a warm page with the bundle
+needed. Each (bundle, DPI, fonts) combination keeps a warm page with the bundle
 loaded; exports mount into it and unmount afterwards. Films (``film_widget_headless``)
 mount once and step the mounted scene, the page handing over its frames in order.
 """
@@ -33,17 +33,10 @@ from matterviz.widgets.base import _gunzip_script, _write_file
 
 
 if TYPE_CHECKING:
-    from collections.abc import (
-        AsyncGenerator,
-        Callable,
-        Coroutine,
-        Iterable,
-        Mapping,
-        Sequence,
-    )
+    from collections.abc import AsyncGenerator, Callable, Coroutine, Mapping, Sequence
     from concurrent.futures import Future
 
-    from playwright.async_api import Browser, Page, PdfMargins, Playwright
+    from playwright.async_api import Browser, Page, Playwright
 
 try:
     from playwright.async_api import TimeoutError as PlaywrightTimeout
@@ -65,7 +58,8 @@ _FRAME_GRACE = 5.0  # seconds one film frame may take to render, encode and hand
 class _WarmPage:
     """A page with the bundle loaded, reused by later exports with the same key."""
 
-    key: tuple[str, float, bool]  # bundle, device scale factor, GPU rendering
+    # bundle, device scale factor, GPU rendering, font files
+    key: tuple[str, float, bool, tuple[tuple[str, str], ...]]
     page: Page
     users: int = 0  # the export using it (0 or 1): never evicted while in use
 
@@ -182,7 +176,12 @@ async def _get_browser(*, gpu: bool = False) -> Browser:
         state.browsers[gpu] = await state.playwright.chromium.launch(
             headless=True,
             # Playwright adds --no-sandbox itself (its chromium_sandbox defaults off)
-            args=[f"--{'enable' if gpu else 'disable'}-gpu", "--disable-dev-shm-usage"],
+            args=[
+                f"--{'enable' if gpu else 'disable'}-gpu",
+                "--disable-dev-shm-usage",
+                # a page keeps 16 by default, blanking a grid's first 3D panels
+                "--max-active-webgl-contexts=256",
+            ],
         )
         return state.browsers[gpu]
 
@@ -229,17 +228,23 @@ def render_options(
     *,
     transparent: bool = False,
     gpu: bool = False,
+    fonts: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     """Validated headless render options, as ``_RenderInputs`` keyword arguments.
 
     Raises:
         ValueError: For an unsupported format, a non-positive size, dpi or timeout,
             quality outside [1, 100], or a transparent format other than PNG/SVG.
+        OSError: If a font file can't be read.
     """
     options = dict(
         fmt=fmt, dpi=dpi, timeout=timeout, width=width, height=height,
         quality=quality, transparent=transparent, gpu=gpu,
     )  # fmt: skip
+    font_files = []
+    for family, path in (fonts or {}).items():
+        with open(path, mode="rb") as file:
+            font_files.append((family, _b64(file.read())))
     for name, val in dict(dpi=dpi, timeout=timeout, width=width, height=height).items():
         if val is not None and val <= 0:
             raise ValueError(f"{name} must be positive, got {val}")
@@ -249,15 +254,15 @@ def render_options(
         raise ValueError(f"Unsupported {fmt=}, expected one of {_CAPTURE_FORMATS}")
     if transparent and fmt not in ("png", "svg"):
         raise ValueError(f"transparent export supports png and svg, got {fmt=}")
-    return options
+    return options | {"fonts": tuple(font_files)}
 
 
 @dataclasses.dataclass(frozen=True)
 class _RenderInputs:
-    """One headless render job: a widget and its ``render_options``.
+    """One headless render job: a widget, or a grid of them, and its ``render_options``.
 
     Attributes:
-        widget_data: Traitlet values (from ``widget._frontend_state()``).
+        widgets: Traitlet values of each widget (from ``widget._frontend_state()``).
         esm_content: ESM bundle text (``matterviz.js``, its CSS included).
         fmt: ``"png"``, ``"jpeg"``, ``"svg"`` or ``"pdf"``.
         dpi: 72 times the browser's ``device_scale_factor`` (72 DPI = 1x, 36 = 0.5x).
@@ -268,9 +273,12 @@ class _RenderInputs:
         transparent: Transparent background, gray theme text, trimmed to the
             painted content (PNG and SVG only).
         gpu: Render in the browser that uses the GPU (see ``_get_browser``).
+        fonts: Family name and base64 font file of each font to load.
+        body: HTML whose ``.panel`` elements the widgets fill in order (a grid's,
+            see ``WidgetGrid._markup``). Empty for a single widget.
     """
 
-    widget_data: dict[str, Any]
+    widgets: list[dict[str, Any]]
     esm_content: str
     fmt: str
     dpi: float
@@ -280,12 +288,14 @@ class _RenderInputs:
     quality: int
     transparent: bool
     gpu: bool
+    fonts: tuple[tuple[str, str], ...] = ()
+    body: str = ""
 
 
 async def _capture_page(page: Page, inputs: _RenderInputs) -> bytes:
-    """Capture the mounted widget as ``inputs.fmt`` (png, jpeg, svg or pdf) bytes.
+    """Capture the mounted widgets as ``inputs.fmt`` (png, jpeg, svg or pdf) bytes.
 
-    PDFs of widgets showing WebGL are rasterized (Chromium's print pipeline can't
+    In PDFs, widgets showing WebGL are images (Chromium's print pipeline can't
     see WebGL), others are vector with selectable text. That is decided from the
     rendered DOM since some widgets render SVG or canvas depending on their data.
     Transparent PNGs and SVGs are trimmed to their painted content.
@@ -309,33 +319,27 @@ async def _capture_page(page: Page, inputs: _RenderInputs) -> bytes:
         return await page.screenshot(
             type="png", omit_background=True, clip=clip, full_page=True
         )
+    # print screenshots of 3D widgets, which Chromium embeds losslessly
+    await page.evaluate(_MARK_WEBGL_JS)
+    for panel in await page.locator("[data-webgl]").all():
+        await panel.evaluate(_SHOW_IMAGE_JS, _b64(await panel.screenshot(type="png")))
     if (bbox := await root.bounding_box()) is None:
         raise RuntimeError("Widget root has no bounding box for PDF export")
-    width, height = f"{bbox['width']}px", f"{bbox['height']}px"
-    margin: PdfMargins = {"top": "0", "bottom": "0", "left": "0", "right": "0"}
-    if not await page.evaluate(_DRAWS_WEBGL_JS):
-        await page.emulate_media(media="screen")
-        return await page.pdf(
-            width=width, height=height, margin=margin, print_background=True
-        )
-    # print a screenshot instead, which Chromium embeds losslessly at full resolution
-    png = await root.screenshot(type="png")
-    raster = await (await _get_browser(gpu=inputs.gpu)).new_page()
-    try:
-        img_style = f"display: block; width: {width}"
-        await raster.set_content(
-            f'<body style="margin: 0"><img src="data:image/png;base64,{_b64(png)}" '
-            f'style="{img_style}"></body>'
-        )
-        return await raster.pdf(width=width, height=height, margin=margin)
-    finally:
-        await raster.close()
+    await page.emulate_media(media="screen")
+    return await page.pdf(
+        # whole px: a fraction more content than page would start a second one
+        width=f"{math.ceil(bbox['width'])}px",
+        height=f"{math.ceil(bbox['height'])}px",
+        margin={"top": "0", "bottom": "0", "left": "0", "right": "0"},
+        print_background=True,
+    )
 
 
 async def _open_warm_page(
     esm_content: str,
     scale_factor: float,
     gpu: bool,  # ruff: ignore[boolean-annotated-positional-parameter] (a page key)
+    fonts: tuple[tuple[str, str], ...],
     wait_s: float,
 ) -> Page:
     """Open a page with the bundle's standalone module loaded as ``matterviz``,
@@ -354,9 +358,9 @@ async def _open_warm_page(
                 base64.b64decode(data_url.partition(",")[2]), camera
             ),
         )
-        load = page.evaluate(_LOAD_JS, esm_content)
+        load = page.evaluate(_LOAD_JS, [esm_content, fonts])
         if error := await asyncio.wait_for(load, wait_s):
-            raise RuntimeError(f"Widget bundle failed to load: {error}")  # ruff: ignore[raise-within-try]
+            raise RuntimeError(f"Widget bundle or font failed to load: {error}")  # ruff: ignore[raise-within-try]
     except BaseException:
         with contextlib.suppress(Exception):
             await page.close()
@@ -376,7 +380,7 @@ async def _mounted_widget(
     or whose caller timed out or was cancelled, is retired; other errors raised by the
     caller leave it in service.
     """
-    key = (inputs.esm_content, inputs.dpi / 72, inputs.gpu)
+    key = (inputs.esm_content, inputs.dpi / 72, inputs.gpu, inputs.fonts)
     state = _get_browser_thread()
     warm_pages = state.warm_pages
     async with state.pages_lock:
@@ -402,9 +406,10 @@ async def _mounted_widget(
             "width": inputs.width,
             "height": inputs.height,
             "transparent": inputs.transparent,
+            "body": inputs.body,
         }
         mount = warm.page.evaluate(
-            _MOUNT_JS, [_widget_data_json(inputs.widget_data), options]
+            _MOUNT_JS, [_widget_data_json(inputs.widgets), options]
         )
         render_error = await asyncio.wait_for(mount, inputs.timeout + _STEP_GRACE)
         gave_up = False
@@ -517,7 +522,9 @@ def film_widget_headless(
 
 
 def _widget_data_json(
-    widget_data: Mapping[str, Any], *, allow_nan: bool = False
+    widget_data: Mapping[str, Any] | Sequence[Mapping[str, Any]],
+    *,
+    allow_nan: bool = False,
 ) -> str:
     """Widget data as JSON safe to embed in a ``<script>``, with binary arrays
     base64-encoded for the bundle's standalone mount (see ``json_default``). Every
@@ -621,14 +628,18 @@ def _mount_script(widget_data: Mapping[str, Any]) -> str:
 # the warm page loads as window.matterviz. Loading, mounting and SVG export return their
 # errors as data, so Playwright needn't translate them. Screenshots go to the page as
 # base64 PNGs for the pixel inspection.
-_LOAD_JS = """async (source) => {
+_LOAD_JS = """async ([source, fonts]) => {
   const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
-  try { window.matterviz = await (await import(url)).standalone(); }
+  try {
+    window.matterviz = await (await import(url)).standalone();
+    await matterviz.load_fonts(fonts);
+  }
   catch (err) { return String(err); }
 }"""
 _MOUNT_JS = "([traits, options]) => matterviz.capture(JSON.parse(traits), options)"
 _UNMOUNT_JS = "() => matterviz.unmount()"
-_DRAWS_WEBGL_JS = "() => matterviz.draws_webgl()"
+_MARK_WEBGL_JS = "() => matterviz.mark_webgl()"
+_SHOW_IMAGE_JS = "(panel, png) => matterviz.show_image(panel, png)"
 _SVG_EXPORT_JS = "([dpi, trim]) => matterviz.capture_svg(dpi, trim)"
 _FRAMES_JS = "(film) => matterviz.capture_frames(film)"
 _PAINTED_CLIP_JS = "(png) => matterviz.painted_clip(png)"
@@ -652,10 +663,24 @@ def _html_page(head: str, style: str = "", *script: str, body: str = "") -> str:
     return "".join((prefix, *script, "\n</body></html>"))
 
 
+# WidgetGrid's markup (nested grids included): the titles of a row are equally tall, its
+# panels too
+_GRID_CSS = (
+    ".grid {display:grid;gap:8px;height:100%;min-height:0}"
+    ".grid > figure {display:grid;grid-row:span 2;grid-template-rows:subgrid;"
+    "margin:0;min-width:0;min-height:0;row-gap:0}"
+    "figure > .grid:only-child {grid-row:1 / -1}"
+    "figcaption {overflow-wrap:anywhere} .panel {min-width:0}"
+    ".matterviz-widget > * {box-sizing:border-box}"
+)
+
 # the bundle caps a mounted widget at its parent's width (inline max-width: 100%), here
 # the 1024px page: exports keep their requested width
 _WARM_PAGE_HTML = _html_page(
-    "<style>#widget-root { max-width: none !important }"
+    f"<style>#widget-root {{ max-width: none !important }} {_GRID_CSS}"
+    # a grid without a height gives each panel 300 px, one with a height divides it
+    ".panel { min-height: 300px } #widget-root:not([style*='height: auto']) .panel "
+    "{ min-height: 0 }"
     # a static periodic table enlarges no tile plot: its color bar takes the space
     ".tile-zoom { display: none } .tile-zoom ~ .colorbar { grid-column: span 2 }"
     "</style>"
@@ -663,14 +688,16 @@ _WARM_PAGE_HTML = _html_page(
 
 
 def build_interactive_html(
-    cells: Iterable[tuple[str, Mapping[str, Any]]],
+    states: Sequence[Mapping[str, Any]],
     *,
     filename: str | None,
     loader: str,
     title: str = "MatterViz",
-    columns: str | None = None,
+    body: str = "",
 ) -> str:
-    """Mount a single widget or an interactive grid with one shared viewer."""
+    """Mount a single widget, or those of a grid (in the ``.panel`` elements of its
+    markup, ``body``), with one shared viewer.
+    """
     head = (
         '\n<meta name="viewport" content="width=device-width, initial-scale=1">'
         f"\n<title>{html_mod.escape(title)}</title>"
@@ -680,28 +707,16 @@ def build_interactive_html(
         "\nconst { mount } = await bundle.standalone();\n",
         'const root = document.getElementById("widget-root");\n',
     ]
-    body = ""
     style = ""
-    if columns:
+    if body:
         head += (
-            "<style>#widget-root { display:grid; gap:8px }"
-            "#widget-root > figure {display:grid;grid-row:span 2;"
-            "grid-template-rows:subgrid;"
-            "margin:0;min-width:0;row-gap:0}"
-            "figcaption {overflow-wrap:anywhere} figure > div {min-width:0}"
-            ".matterviz-widget > * {box-sizing:border-box}"
-            "@media (width < 640px) { #widget-root { "
-            "grid-template-columns:1fr !important } }"
-            "</style>"
+            f"<style>{_GRID_CSS}@media (width < 640px) {{ .grid {{ "
+            "grid-template:none / 1fr !important } }</style>"
         )
-        style = f"grid-template-columns:{html_mod.escape(columns)}"
-    for idx, (caption, state) in enumerate(cells):
-        target = "root"
-        if columns:
-            body += f"<figure><figcaption>{caption}</figcaption><div></div></figure>"
-            target = f"root.children[{idx}].lastElementChild"
-        elif not state.get("css"):
-            style = "width: 100%; height: 600px;"
+    elif not states[0].get("css"):
+        style = "width: 100%; height: 600px;"
+    for idx, state in enumerate(states):
+        target = f'root.querySelectorAll(".panel")[{idx}]' if body else "root"
         script += (f"{{\nconst el = {target};\n", _mount_script(state), "\n}\n")
     html = _html_page(head, style, *script, body=body)
     if filename:

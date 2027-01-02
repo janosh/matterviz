@@ -1567,10 +1567,13 @@ describe(`standalone mount and headless capture`, () => {
     })
   }
   const capture = (max_wait: number, traits: object = {}, options: object = {}) =>
-    standalone.capture(
-      { widget_type: `capture_probe`, _synced_keys: [], ...traits },
-      { max_wait, width: null, height: null, transparent: false, ...options },
-    )
+    standalone.capture([{ widget_type: `capture_probe`, _synced_keys: [], ...traits }], {
+      max_wait,
+      width: null,
+      height: null,
+      transparent: false,
+      ...options,
+    })
 
   test(`mount revives base64 binary envelopes wherever they sit and returns the disposer`, async () => {
     register({}, (root) => root.append(svg()))
@@ -1725,7 +1728,49 @@ describe(`standalone mount and headless capture`, () => {
     },
   )
 
-  test(`draws_webgl sees WebGL canvases and unmount frees their contexts, creating none`, async () => {
+  // Python's grid markup: a cell that isn't ready holds the capture back, a height is optional
+  test(`capture fills a grid's panels in order and waits for them all`, async () => {
+    const seen: unknown[] = []
+    const interactions = (model: { get: (key: string) => unknown }) => {
+      seen.push(model.get(`css`))
+      return {}
+    }
+    const body = `<div class="grid"><div class="panel"></div><div class="panel"></div></div>`
+    const grid = (height: number | null) =>
+      standalone.capture(
+        [`red`, `blue`].map((color) => ({
+          widget_type: `capture_probe`,
+          _synced_keys: [],
+          css: `color: ${color}; height: 90px`,
+        })),
+        { max_wait: 400, width: 700, height, transparent: false, body },
+      )
+    const panels = () => [...document.querySelectorAll<HTMLElement>(`#widget-root .panel`)]
+    const painted = (n_panels: number) => () => {
+      const last = panels().findLast((panel) => panel.classList.contains(`matterviz-widget`))
+      if (last && panels().indexOf(last) < n_panels) last.append(svg())
+    }
+    register({ interactions }, painted(1))
+    expect(await grid(null)).toBe(
+      `No capturable content (canvas, SVG or HTML figure) after 400ms`,
+    )
+    register({}, painted(2))
+    expect(await grid(null)).toBeNull()
+    expect(seen).toStrictEqual([
+      expect.stringContaining(`red`),
+      expect.stringContaining(`blue`),
+    ])
+    const root_size = () => {
+      const { width, height } =
+        document.querySelector<HTMLElement>(`#widget-root`)?.style ?? {}
+      return [width, height]
+    }
+    expect(root_size()).toStrictEqual([`700px`, `auto`])
+    expect(await grid(300)).toBeNull()
+    expect(root_size()).toStrictEqual([`700px`, `300px`])
+  })
+
+  test(`mark_webgl marks widgets with WebGL canvases and unmount frees their contexts, creating none`, async () => {
     const [gl_canvas, bare] = [0, 1].map(() =>
       laid_out(document.createElement(`canvas`), [200, 100]),
     )
@@ -1736,13 +1781,13 @@ describe(`standalone mount and headless capture`, () => {
     get_context_calls.length = 0
     lost.length = 0
     expect(await capture(3000)).toBeNull()
-    expect(standalone.draws_webgl()).toBe(true)
+    standalone.mark_webgl()
+    expect(document.querySelectorAll(`#widget-root[data-webgl]`)).toHaveLength(1)
     expect(await standalone.capture_svg(72, true)).toStrictEqual({
       error: expect.stringContaining(`canvas content, which has no vector form`),
     })
     standalone.unmount()
     expect(lost).toHaveLength(1)
     expect(get_context_calls).toStrictEqual([gl_canvas]) // none on the bare canvas
-    expect(standalone.draws_webgl()).toBe(false)
   })
 })

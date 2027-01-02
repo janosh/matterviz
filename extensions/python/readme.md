@@ -70,11 +70,14 @@ widget.to_html("ptable.html")  # standalone interactive page
 other = mv.periodic_table(heatmap_values={"Fe": 12, "O": 80, "Li": 50})
 grid = mv.widget_grid({"Before": widget, "After": other}, n_cols=2)
 grid.to_html("comparison.html", inline=True)  # one offline bundle for both panels
+grid.to_img("comparison.pdf", width=900, height=400)  # both panels in one figure
 widget.to_img("ptable.png")  # PNG, JPEG, SVG or PDF via headless Chromium
 mv.export_widgets(
     {"ptable": widget}, "figures/", fmt="png"
 )  # many widgets, one browser
 ```
+
+A grid cell can hold another grid, and `n_cols` also takes relative column widths: `mv.widget_grid([tall, mv.widget_grid([top, bottom], n_cols=1)], n_cols=[5, 4])` puts one tall plot beside two stacked ones. `shared_legend=True` draws one legend below the grid in place of each plot's own, and `letters=True` marks the panels (a), (b), (c). An axis with `"tick_label": {"hidden": True}` keeps its tick marks and gives the labels' room to the plot, for panels sharing an axis. Image exports draw text in your own font files with `fonts={"Inter": "Inter.woff2"}` and `css="font-family: Inter"`.
 
 3D widgets take their camera from Python and film it. `to_frames` and `to_video` mount the widget once and step its camera, so a frame costs a fraction of a `to_img` call, and they capture only the scene. `to_video` needs FFmpeg on the `PATH`.
 

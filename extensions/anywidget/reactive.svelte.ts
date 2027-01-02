@@ -44,10 +44,9 @@ export const next_event_id = (model: AnyModel, key: string): number => {
 
 // Set a trait and flush it to Python, but only when the value actually changed
 // (guards against echo loops when the same value just arrived from Python).
-export const set_model = (model: AnyModel, key: string, value: unknown): void => {
-  const next = value ?? null
-  if (equal(get_prop(model, key), next)) return
-  model.set(key, next)
+export const set_model = (model: AnyModel, key: string, value: unknown = null): void => {
+  if (equal(get_prop(model, key), value)) return
+  model.set(key, value)
   model.save_changes()
 }
 
@@ -130,9 +129,10 @@ export type DrivenProp = {
 
 // JSON kinds of a model value. enum lists the allowed strings when every string the prop
 // accepts is a literal (e.g. camera_projection: perspective | orthographic), enum_keys the
-// properties of its object form taking those same strings (color_scale's `scheme`: the bare
-// name is short for it). integer (with its minimum) replaces number for index and count keys,
-// see integer_keys in model-schema.ts. default is a DrivenProp's model_default
+// properties of its object form taking those same strings, or a list, with their kinds
+// (color_scale's `scheme`: the bare name is short for it). integer (with its minimum) replaces
+// number for index and count keys, see integer_keys in model-schema.ts. default is a DrivenProp's
+// model_default
 export type ModelKind =
   | `string`
   | `number`
@@ -144,7 +144,7 @@ export type ModelKind =
 export type ModelKeySchema = {
   type: readonly ModelKind[]
   enum?: readonly string[]
-  enum_keys?: readonly string[]
+  enum_keys?: Readonly<Record<string, readonly ModelKind[]>>
   minimum?: number
   default?: unknown
 }
@@ -168,7 +168,7 @@ export const drive_props = (keys: string): DrivenProp[] => words(keys).map(drive
 export const nullable_prop = (key: string): DrivenProp => ({
   prop: key,
   deps: [key],
-  compute: (model) => model.get(key),
+  compute: (model): unknown => model.get(key),
   targets: { [key]: [key] },
   model_default: {},
 })
@@ -243,10 +243,9 @@ export function reactive_widget(
   // change event means a new payload; stringifying a 30k-site structure took 12 ms)
   const apply = (spec: DrivenProp): void => {
     const [value, prev] = [value_of(spec), get(spec.prop)]
-    const changed =
-      spec.refresh || (DATA_PROPS.has(spec.prop) ? prev !== value : !equal(prev, value))
+    const is_same = () => (DATA_PROPS.has(spec.prop) ? prev === value : equal(prev, value))
     // drive-only trait cleared (None): store drops the key so the component falls back
-    if (value === undefined || changed) store(spec.prop, value)
+    if (value === undefined || spec.refresh || !is_same()) store(spec.prop, value)
   }
 
   // Map each trait to the props that depend on it (a trait may feed several props,

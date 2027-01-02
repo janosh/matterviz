@@ -12,6 +12,7 @@
     legend_cell_extents,
     suggest_legend_tracks,
   } from '#lib/plot/core/decorations/tracks.ts'
+  import { add_legend_source } from '#lib/plot/core/shared-legends.ts'
   import { type FillPattern, resolve_pattern } from '#lib/plot/core/patterns.ts'
   import { sanitize_label } from 'svelte-widgets/sanitize'
   import { label_to_text } from 'svelte-widgets/utils'
@@ -64,6 +65,7 @@
     filter_query = $bindable(``),
     collapse_hidden = true,
     draggable = true,
+    shared,
     root_element = $bindable<HTMLDivElement | undefined>(undefined),
     ...rest
   }: Omit<HTMLAttributes<HTMLDivElement>, `style`> & {
@@ -108,6 +110,9 @@
     // Fold hidden series past the first away until the legend is hovered or focused
     collapse_hidden?: boolean
     draggable?: boolean
+    // Name of a legend shared with other plots: while a SharedLegend of that name on the page
+    // lists this one's entries, this one is not drawn
+    shared?: string
     // Bindable reference to the root DOM element for size measurements
     root_element?: HTMLDivElement
   } = $props()
@@ -254,6 +259,19 @@
     run_item_action(item, on_fill_toggle, on_toggle)
   const double_click_item = (item: LegendItem): void =>
     run_item_action(item, on_fill_double_click, on_double_click)
+
+  let anchor = $state<HTMLSpanElement>()
+  let listed = $state(true) // a shared legend's entries, till it turns out nothing lists them
+  $effect(() => {
+    if (!shared) return
+    return add_legend_source(shared, {
+      anchor,
+      items: series_data,
+      toggle: toggle_item,
+      hover: report_item_hover,
+      on_listed: (next) => (listed = next),
+    })
+  })
 
   const stop_and_run = (event: Event, action: () => void): void => {
     event.preventDefault()
@@ -411,7 +429,7 @@
               d={d3_symbol().type(shape).size(50)() ?? ``}
               fill={stroke_only ? `none` : (pattern?.url ?? color)}
               opacity={series.display_style.symbol_opacity}
-              stroke={stroke_only ? color : `none`}
+              stroke={stroke_only ? color : (series.display_style.symbol_stroke ?? `none`)}
               stroke-width="1.5" />
           </svg>
         {/if}
@@ -421,86 +439,92 @@
   </div>
 {/snippet}
 
-<div
-  bind:this={root_element}
-  data-export-overlay
-  onmousedown={handle_legend_mouse_down}
-  onmouseenter={() => on_pointer_inside?.(true)}
-  onmouseleave={() => on_pointer_inside?.(false)}
-  {...rest}
-  style={div_style}
-  class={[
-    [`legend`, rest.class],
-    { draggable, wrap, 'is-dragging': is_dragging, grouped: has_groups },
-  ]}>
-  {#each legend_grid_cells as cell}
-    {#if cell.starts_line}<span class="line-break"></span>{/if}
-    {#if cell.kind === `filter`}
-      <!-- size=1: its min-width is its natural width, as a column and wrapped alike -->
-      <input
-        class="legend-filter"
-        size="1"
-        type="search"
-        bind:value={filter_query}
-        placeholder="Filter legend"
-        aria-label="Filter legend items"
-        onclick={(event) => event.stopPropagation()}
-        onmousedown={(event) => event.stopPropagation()} />
-    {:else if cell.kind === `empty`}
-      <span style="padding: var(--plot-legend-item-padding, 1px 8px 1px 3px); opacity: 0.7">
-        No legend items
-      </span>
-    {:else if cell.kind === `group`}
-      {const group_items = $derived(items_by_group.get(cell.group) ?? [])}
-      {const is_collapsed = $derived(collapsed_groups.has(cell.group))}
-      {const group_visible = $derived(group_items.some((item) => item.visible))}
-      {const header_toggles = $derived(group_click === `collapse`)}
-      <!-- Sibling controls, never nested: in visibility mode the chevron expands and the
-           label toggles visibility; in collapse mode the whole header is one expand toggle -->
-      <div
-        class={[`legend-group-header`, { 'is-hidden': !group_visible }]}
-        {...header_toggles ? collapse_toggle(cell.group) : {}}>
-        <span
-          class={[`group-chevron`, { collapsed: is_collapsed }]}
-          {...header_toggles ? { 'aria-hidden': true } : collapse_toggle(cell.group)}>
-          ▶
+{#if shared}
+  <span bind:this={anchor} style="position: absolute"></span>
+{/if}
+<!-- a lone entry is for the shared legend only -->
+{#if !shared || (!listed && series_data.length > 1)}
+  <div
+    bind:this={root_element}
+    data-export-overlay
+    onmousedown={handle_legend_mouse_down}
+    onmouseenter={() => on_pointer_inside?.(true)}
+    onmouseleave={() => on_pointer_inside?.(false)}
+    {...rest}
+    style={div_style}
+    class={[
+      [`legend`, rest.class],
+      { draggable, wrap, 'is-dragging': is_dragging, grouped: has_groups },
+    ]}>
+    {#each legend_grid_cells as cell}
+      {#if cell.starts_line}<span class="line-break"></span>{/if}
+      {#if cell.kind === `filter`}
+        <!-- size=1: its min-width is its natural width, as a column and wrapped alike -->
+        <input
+          class="legend-filter"
+          size="1"
+          type="search"
+          bind:value={filter_query}
+          placeholder="Filter legend"
+          aria-label="Filter legend items"
+          onclick={(event) => event.stopPropagation()}
+          onmousedown={(event) => event.stopPropagation()} />
+      {:else if cell.kind === `empty`}
+        <span style="padding: var(--plot-legend-item-padding, 1px 8px 1px 3px); opacity: 0.7">
+          No legend items
         </span>
-        {#if header_toggles}
-          <span class="group-label">{@html sanitize_label(cell.group)}</span>
-        {:else}
+      {:else if cell.kind === `group`}
+        {const group_items = $derived(items_by_group.get(cell.group) ?? [])}
+        {const is_collapsed = $derived(collapsed_groups.has(cell.group))}
+        {const group_visible = $derived(group_items.some((item) => item.visible))}
+        {const header_toggles = $derived(group_click === `collapse`)}
+        <!-- Sibling controls, never nested: in visibility mode the chevron expands and the
+           label toggles visibility; in collapse mode the whole header is one expand toggle -->
+        <div
+          class={[`legend-group-header`, { 'is-hidden': !group_visible }]}
+          {...header_toggles ? collapse_toggle(cell.group) : {}}>
           <span
-            class="group-label"
-            onclick={(event) =>
-              stop_and_run(event, () => handle_group_click(cell.group, group_items))
-            }
-            ondblclick={(event) =>
-              stop_and_run(event, () =>
-                on_group_double_click?.(cell.group, group_indices(group_items)),
-              )
-            }
-            onkeydown={(event) =>
-              keyboard_activate(event, () => handle_group_click(cell.group, group_items))
-            }
-            role="button"
-            tabindex="0"
-            aria-pressed={group_visible}
-            aria-label="Toggle group {label_to_text(cell.group)}">
-            {@html sanitize_label(cell.group)}
+            class={[`group-chevron`, { collapsed: is_collapsed }]}
+            {...header_toggles ? { 'aria-hidden': true } : collapse_toggle(cell.group)}>
+            ▶
           </span>
+          {#if header_toggles}
+            <span class="group-label">{@html sanitize_label(cell.group)}</span>
+          {:else}
+            <span
+              class="group-label"
+              onclick={(event) =>
+                stop_and_run(event, () => handle_group_click(cell.group, group_items))
+              }
+              ondblclick={(event) =>
+                stop_and_run(event, () =>
+                  on_group_double_click?.(cell.group, group_indices(group_items)),
+                )
+              }
+              onkeydown={(event) =>
+                keyboard_activate(event, () => handle_group_click(cell.group, group_items))
+              }
+              role="button"
+              tabindex="0"
+              aria-pressed={group_visible}
+              aria-label="Toggle group {label_to_text(cell.group)}">
+              {@html sanitize_label(cell.group)}
+            </span>
+          {/if}
+        </div>
+      {:else}
+        {const series = $derived(series_data[cell.item_idx])}
+        {#if series}
+          {@render legend_item(
+            series,
+            series.legend_group != null,
+            tucked_items.has(cell.item_idx),
+          )}
         {/if}
-      </div>
-    {:else}
-      {const series = $derived(series_data[cell.item_idx])}
-      {#if series}
-        {@render legend_item(
-          series,
-          series.legend_group != null,
-          tucked_items.has(cell.item_idx),
-        )}
       {/if}
-    {/if}
-  {/each}
-</div>
+    {/each}
+  </div>
+{/if}
 
 <style>
   .legend {

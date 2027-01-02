@@ -295,7 +295,7 @@ export const scatter_legend_rows = <Metadata>(
   legend_key: string
 }[] =>
   series.flatMap((data_series, series_idx) => {
-    if (!data_series) return []
+    if (!data_series || data_series.show_in_legend === false) return []
     const { legend_id, id: identifier, legend_group } = data_series
     const key = legend_id ?? identifier ?? series_idx
     return {
@@ -370,11 +370,16 @@ export function build_series_legend_items<Metadata = Record<string, unknown>>(
         ? color_scale_fn(color_value)
         : (point_override?.color ?? point_style?.fill ?? series_default_color)
       display_style.symbol_opacity = point_override?.opacity ?? point_style?.fill_opacity
-      // Fall back to stroke when the fill is missing, none or fully transparent (zero alpha)
       const stroke = point_override?.stroke_color ?? point_style?.stroke
       const stroke_only = [`Plus`, `Times`, `Asterisk`].includes(display_style.symbol_type)
-      if (stroke_only || (stroke && is_transparent_or_none(display_style.symbol_color))) {
-        display_style.symbol_color = stroke ?? `currentColor`
+      // Outlined like the marker, whose stroke alone shows where the fill doesn't (zero alpha)
+      const hollow =
+        is_transparent_or_none(display_style.symbol_color) ||
+        display_style.symbol_opacity === 0
+      const stroke_width = point_override?.stroke_width ?? point_style?.stroke_width
+      if (!stroke_only && stroke && stroke_width !== 0) display_style.symbol_stroke = stroke
+      if (stroke_only || (stroke && hollow)) {
+        display_style.symbol_color = stroke_only ? (stroke ?? `currentColor`) : `none`
         display_style.symbol_opacity =
           point_override?.stroke_opacity ??
           point_style?.stroke_opacity ??
@@ -417,6 +422,7 @@ export const build_fill_legend_items = (computed_fills: readonly LegendFill[]): 
       // Pass gradient for swatch rendering, or solid color as fallback
       const fill_gradient = is_fill_gradient(fill.fill) ? fill.fill : undefined
       const fill_color = typeof fill.fill === `string` ? fill.fill : undefined
+      const edge = fill.edge_upper ?? fill.edge_lower ?? fill.edge_style
 
       return {
         series_idx: -1, // Not a series
@@ -430,7 +436,7 @@ export const build_fill_legend_items = (computed_fills: readonly LegendFill[]): 
         display_style: {
           fill_color,
           fill_opacity: fill.fill_opacity ?? 0.3,
-          edge_color: fill.edge_upper?.color,
+          edge_color: edge && (edge.color ?? fill_color),
           fill_gradient,
           pattern: fill.pattern,
         },

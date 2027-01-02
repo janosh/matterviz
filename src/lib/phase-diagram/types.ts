@@ -1,6 +1,6 @@
 import type { Point2D, Vec2 } from '#lib/math.ts'
 import type { Sides } from '#lib/plot/core/layout.ts'
-import type { AxisConfig, LegendItem } from '#lib/plot/core/types.ts'
+import type { AxisConfig, DataSeries, LegendItem } from '#lib/plot/core/types.ts'
 import type { TooltipConfig, TooltipProp } from '#lib/tooltip/index.ts'
 
 export const TEMP_UNITS = [`K`, `°C`, `°F`] as const
@@ -16,13 +16,20 @@ export const BINARY_DIAGRAM_FORMAT = `binary-phase-diagram/2`
 
 // A composition set: a miscibility gap gives two ids (FCC_A1#1, FCC_A1#2) for one model phase.
 // A single-phase field wrapping around the gap's critical point takes the bare id (FCC_A1).
-// Colors follow model_phase, so all ids of one model phase share a hue.
+// Colors follow model_phase, so all ids of one model phase share a hue, unless `color` sets one.
 export interface BinaryPhase {
   id: string
   model_phase: string
   label: string
   kind: `liquid` | `solid` | `gas`
+  color?: string // hex, rgb, hsl or named color of its regions (default: from the palette)
 }
+
+// Points and lines drawn over a diagram: x in mole fraction, y in K
+export type DiagramSeries = Pick<
+  DataSeries,
+  `x` | `y` | `markers` | `point_style` | `line_style` | `visible`
+>
 
 // Closed counterclockwise polygon of [x, T] vertices (closing vertex not repeated). A
 // two-phase region lists its phases left to right (the tie line's low-x end first).
@@ -306,6 +313,15 @@ export interface PhaseDiagramConfig {
   font_size?: number
   special_point_radius?: number
   tie_line?: TieLineConfig
+  regions?: {
+    opacity?: number // of the fills, which the grid shows through (default: 0.55)
+    // Fill of two-phase regions: `gradient` blends the phases' colors left to right (default),
+    // `mix` is their mean
+    two_phase?: `gradient` | `mix`
+    two_phase_opacity?: number // default: `opacity`
+  }
+  // One style for all of the diagram's boundaries instead of a color and dash per kind
+  boundary?: { color?: string; width?: number; dash?: string }
   colors?: {
     background?: string
     grid?: string

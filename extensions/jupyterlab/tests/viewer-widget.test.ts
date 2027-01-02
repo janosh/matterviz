@@ -14,7 +14,7 @@ let finish_unmount: () => void = () => {}
 const unmount = vi.fn(() => new Promise<void>((resolve) => (finish_unmount = resolve)))
 const parse_in_worker = vi.fn(
   (
-    content: string,
+    _content: string,
     filename: string,
     _is_base64: boolean,
     _options: { signal: AbortSignal },
@@ -27,15 +27,15 @@ vi.mock(`@jupyterlab/ui-components`, () => ({
     constructor(public readonly options: { name: string; svgstr: string }) {}
   },
 }))
-vi.mock(`@jupyterlab/apputils`, () => ({ WidgetTracker: class {} }))
+vi.mock(`@jupyterlab/apputils`, () => ({ WidgetTracker: Object }))
 vi.mock(`@jupyterlab/application`, () => ({ ILayoutRestorer: Symbol(`ILayoutRestorer`) }))
 vi.mock(`@jupyterlab/docregistry`, () => ({
   ABCWidgetFactory: class {
     widgetCreated = { connect: vi.fn() }
     constructor(public readonly options: FactoryOptions) {}
   },
-  Base64ModelFactory: class {},
-  DocumentWidget: class {},
+  Base64ModelFactory: Object,
+  DocumentWidget: Object,
 }))
 
 type FactoryOptions = { modelName: string; fileTypes: string[]; defaultFor: string[] }
@@ -87,11 +87,8 @@ test.each([`x`, `€`, `😀`])(
     )
 
     // Size guard unmounts before writing its error.
-    context.set_content(
-      character.repeat(
-        Math.floor(MAX_PARSE_BYTES / new TextEncoder().encode(character).length) + 1,
-      ),
-    )
+    const { length: character_bytes } = new TextEncoder().encode(character)
+    context.set_content(character.repeat(Math.floor(MAX_PARSE_BYTES / character_bytes) + 1))
     await vi.waitFor(() => expect(unmount).toHaveBeenCalledTimes(1))
 
     // Newer render wins while that unmount is still in flight.
@@ -116,7 +113,7 @@ test.each([false, true])(
   `base64 padding (76-column wrapped: %s) does not push an exactly-at-limit file over the cap`,
   async (wrapped) => {
     // 100 MiB leaves one byte in the final base64 quartet (two padding characters).
-    const payload = `A`.repeat(Math.ceil(MAX_PARSE_BYTES / 3) * 4 - 2) + `==`
+    const payload = `${`A`.repeat(Math.ceil(MAX_PARSE_BYTES / 3) * 4 - 2)}==`
     const content = wrapped ? `${payload.replaceAll(/.{76}/g, `$&\n`)}\n` : payload
     const context = make_context(content, Promise.resolve())
     context.contentsModel.format = `base64`
@@ -203,7 +200,7 @@ test.each([`superseded`, `disposed`, `load failure`, `mount failure`] as const)(
 test(`activate registers every file type and one text and one binary factory`, () => {
   const methods = [`addFileType`, `getModelFactory`, `addModelFactory`, `addWidgetFactory`]
   const docRegistry = Object.fromEntries(methods.map((method) => [method, vi.fn()]))
-  plugin.activate({ docRegistry } as never, null)
+  void plugin.activate({ docRegistry } as never, null)
   const names = (specs: { name: string }[]) => specs.map(({ name }) => name)
   const registered = docRegistry.addFileType.mock.calls.map(([spec]) => spec)
   expect(names(registered)).toEqual(names([...TEXT_FILE_TYPES, ...BASE64_FILE_TYPES]))

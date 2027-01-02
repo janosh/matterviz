@@ -1,5 +1,3 @@
 lib/
 data/
-node_modules/
-dist/
 *.tsbuildinfo

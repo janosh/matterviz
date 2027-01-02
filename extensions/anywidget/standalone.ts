@@ -1,6 +1,6 @@
 // MatterViz widgets outside a notebook, through a static model (no kernel): standalone HTML pages
-// (Python's to_html) mount one; headless exports (to_img, to_frames, to_video) capture, inspect,
-// export and film one widget at a time in a warm Playwright page. Loaded by the build entry's
+// (Python's to_html) mount them; headless exports (to_img, to_frames, to_video) capture, inspect,
+// export and film a widget, or a grid of them as one figure, in a warm Playwright page. Loaded by the build entry's
 // standalone().
 
 import type { AnyModel } from 'anywidget/types'
@@ -8,6 +8,7 @@ import { is_binary_envelope } from 'matterviz/io'
 import type { MovieRequest } from 'matterviz/trajectory'
 import { base64_to_array_buffer } from 'matterviz/utils'
 import type { Camera, Matrix4, Object3D } from 'three/webgpu'
+import { export_figure } from 'svelte-widgets/figure-export'
 import { is_plain_object, to_error } from 'svelte-widgets/utils'
 import { export_svg, render_widget, WIDGETS } from './anywidget.ts'
 
@@ -45,15 +46,26 @@ export async function mount(
   traits: Record<string, unknown>,
 ): Promise<() => void> {
   revive_buffers(traits)
-  return await render_widget(static_model(traits), element)
+  return render_widget(static_model(traits), element)
 }
 
 // === Headless capture ===
-// Python's _headless.py calls these: capture() mounts a widget into a fresh #widget-root (which
-// Playwright screenshots), draws_webgl() and capture_svg() read it, painted_clip() inspects its
-// screenshot, unmount() frees it
+// Python's _headless.py calls these: load_fonts() prepares the page, capture() mounts widgets into
+// a fresh #widget-root (which Playwright screenshots), mark_webgl() and capture_svg() read it,
+// painted_clip() inspects its screenshot, unmount() frees it
 
-let dispose_widget: (() => void) | undefined
+const disposers: (() => void)[] = []
+// @font-face rules of the page's loaded fonts, which SVG files carry along
+let font_css = ``
+
+// Load font files (base64, by family name) before anything is measured with them
+export async function load_fonts(fonts: [family: string, data: string][]): Promise<void> {
+  for (const [family, data] of fonts) {
+    const face = new FontFace(family, base64_to_array_buffer(data))
+    document.fonts.add(await face.load())
+    font_css += `@font-face{font-family:${JSON.stringify(family)};src:url(data:font/opentype;base64,${data})}`
+  }
+}
 // WebGL contexts the widget created, to report and to free on unmount: calling getContext() on its
 // canvases instead would create contexts on bare ones
 const gl_contexts = new Set<WebGLRenderingContext | WebGL2RenderingContext>()
@@ -83,9 +95,7 @@ function install_hooks(): void {
 }
 
 export function unmount(): void {
-  const dispose = dispose_widget
-  dispose_widget = undefined
-  dispose?.()
+  for (const dispose of disposers.splice(0)) dispose()
   // free WebGL contexts now, not at GC: Chromium caps live contexts per page
   for (const ctx of gl_contexts) ctx.getExtension(`WEBGL_lose_context`)?.loseContext()
   gl_contexts.clear()
@@ -110,60 +120,69 @@ const transparent_theme =
   `--elem-label-halo: transparent`
 const trim_pad = 4 // CSS px of margin kept around the painted content of transparent exports
 
-// Mount a widget, its controls hidden, its playback held and its site table closed unless the
-// traits open it (an `auto` one would dock into wide exports), into a fresh #widget-root and wait
-// up to max_wait ms for it to paint capturable content, then until it stops changing. The root
-// takes the transparent theme if asked for, the widget's css (which may override the theme), then
-// width and height, 800x600 where neither sets one (a self-sized figure keeps its own height: a
-// large tile grid is taller than 600 px).
+// Mount widgets, their controls hidden, their playback held and their site tables closed unless the
+// traits open them (an `auto` one would dock into wide exports), into a fresh #widget-root and wait
+// up to max_wait ms for each to paint capturable content, then until they stop changing. Several
+// fill the `.panel` elements of `body` (Python's grid markup) in order, a single one without a
+// body the root. The root takes the transparent theme if asked for, then width and height. Where
+// these are unset a lone widget's css (which may override the theme) sizes the root, else 800x600
+// (a self-sized figure keeps its own height: a large tile grid is taller than 600 px), and a grid
+// is as tall as its rows.
 // Resolves to an error message, or null on success (returned, not thrown, so Playwright needn't
 // translate them)
 export async function capture(
-  traits: Record<string, unknown>,
+  widgets: Record<string, unknown>[],
   options: {
     max_wait: number
     width: number | null
     height: number | null
     transparent: boolean
+    body?: string
   },
 ): Promise<string | null> {
-  const { max_wait, width, height, transparent } = options
+  const { max_wait, width, height, transparent, body = `` } = options
   install_hooks()
   unmount()
   uncaught = []
   const element = Object.assign(document.createElement(`div`), { id: `widget-root` })
-  // The root is only the box the widget fills: its size (given, else the widget css's, else
-  // 800x600) and the transparent theme. The rest of the css is the widget's alone, as in a
-  // notebook: on both, a padding or border applied twice and a relative width compounded
-  const user_css = typeof traits.css === `string` ? traits.css : ``
+  // The root is only the box the widgets fill: its size and the transparent theme. The rest of the
+  // css is the widget's alone, as in a notebook: on both, a padding or border applied twice and a
+  // relative width compounded
+  const user_css = ({ css }: Record<string, unknown>) => (typeof css === `string` ? css : ``)
   const styled = document.createElement(`div`)
-  styled.style.cssText = user_css
+  styled.style.cssText = body ? `height: auto` : user_css(widgets[0])
   element.style.cssText = transparent ? transparent_theme : ``
   element.style.width = width ? `${width}px` : styled.style.width || `800px`
   element.style.height = height ? `${height}px` : styled.style.height || `600px`
+  element.innerHTML = body
+  const panels = body ? [...element.querySelectorAll<HTMLElement>(`.panel`)] : [element]
   const old_root = document.querySelector(`#widget-root`)
   if (old_root) old_root.replaceWith(element)
   else document.body.append(element)
   let changed = false
   const changes = new MutationObserver(() => (changed = true))
   const two_frames = () =>
-    new Promise((done) => {
-      requestAnimationFrame(() => requestAnimationFrame(done))
+    new Promise((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(resolve))
     })
   try {
-    // the widget fills the root, borders and padding included: without a size, charts
-    // shrink to their 300 px minimum
-    const css = `${user_css}; width: 100%; height: 100%; box-sizing: border-box; margin: 0`
-    const site_sidebar = traits.site_sidebar ?? false
-    dispose_widget = await mount(element, {
-      ...traits,
-      css,
-      show_controls: false,
-      auto_play: false,
-      site_sidebar,
-    })
-    // an unknown widget_type has no spec: mount threw naming it
-    const { html_figure } = WIDGETS[String(traits.widget_type)]
+    for (const [idx, traits] of widgets.entries()) {
+      // the widget fills its panel, borders and padding included: without a size, charts
+      // shrink to their 300 px minimum
+      const css = `${user_css(traits)}; width: 100%; height: 100%; box-sizing: border-box; margin: 0`
+      const site_sidebar = traits.site_sidebar ?? false
+      const held = { css, show_controls: false, auto_play: false, site_sidebar }
+      disposers.push(await mount(panels[idx], { ...traits, ...held }))
+    }
+    // HTML-built figures (tile grids) may draw neither canvas nor SVG: their laid-out figure counts.
+    // An unknown widget_type has no spec: mount threw naming it.
+    const painted = (panel: HTMLElement, idx: number) => {
+      const { widget_type } = widgets[idx]
+      if (widget_type === `shared_legend`) return true // empty if no plot has entries
+      const { html_figure } = WIDGETS[String(widget_type)]
+      const figure = html_figure ? panel.querySelector(html_figure) : null
+      return panel.querySelector(`canvas, svg`) ?? figure?.getBoundingClientRect().height
+    }
     changes.observe(element, {
       subtree: true,
       childList: true,
@@ -178,11 +197,7 @@ export async function capture(
       changed = false
       await two_frames()
       if (uncaught.length) return uncaught.join(`; `)
-      // HTML-built figures (tile grids) may draw neither canvas nor SVG: their laid-out figure counts
-      const figure = html_figure ? element.querySelector(html_figure) : null
-      const painted =
-        element.querySelector(`canvas, svg`) || figure?.getBoundingClientRect().height
-      if (!painted || element.querySelector(busy_selector)) {
+      if (!panels.every(painted) || element.querySelector(busy_selector)) {
         ;[quiet_rounds, painted_at] = [0, 0]
         continue
       }
@@ -306,10 +321,13 @@ const encode_frame = (
   options: ImageEncodeOptions,
 ): Promise<string> =>
   new Promise((resolve, reject) => {
+    // assigned, so each frame's handlers replace (and free) the last frame's
+    // oxlint-disable-next-line unicorn/prefer-add-event-listener
     worker.onmessage = ({ data }: MessageEvent<{ data_url: string; error?: string }>) => {
       if (data.error) reject(new Error(`Frame encoding failed: ${data.error}`))
       else resolve(data.data_url)
     }
+    // oxlint-disable-next-line unicorn/prefer-add-event-listener
     worker.onerror = ({ message }) => reject(new Error(`Frame encoder failed: ${message}`))
     worker.postMessage({ bitmap, ...options }, [bitmap])
   })
@@ -373,8 +391,8 @@ export async function capture_frames(options: {
           const view = frame_camera(frame_cam, content)
           await sent[idx - n_encoders] // its encoder is this frame's
           const bitmap = await createImageBitmap(frame)
-          const options = { type: `image/${format}`, quality: quality / 100 }
-          const encoded = encode_frame(encoders[idx % n_encoders], bitmap, options)
+          const encoding = { type: `image/${format}`, quality: quality / 100 }
+          const encoded = encode_frame(encoders[idx % n_encoders], bitmap, encoding)
           handed_over = Promise.all([encoded, handed_over]).then(([data_url]) => ({
             written: send_frame(data_url, view),
           }))
@@ -393,26 +411,43 @@ export async function capture_frames(options: {
   }
 }
 
-// Whether the captured widget draws with WebGL, whose canvas printing to PDF leaves blank: on a
-// canvas of at least 50 px (smaller ones are decorations, as in export_svg)
-export const draws_webgl = (): boolean =>
-  [...gl_contexts].some(({ canvas }) => {
-    if (!(canvas instanceof HTMLCanvasElement) || !capture_root().contains(canvas))
-      return false
+// Mark the root or panels drawing with WebGL, whose canvas printing to PDF leaves blank, as
+// `data-webgl`: on a canvas of at least 50 px (smaller ones are decorations, as in export_svg)
+export function mark_webgl(): void {
+  for (const { canvas } of gl_contexts) {
+    if (!(canvas instanceof HTMLCanvasElement) || !capture_root().contains(canvas)) continue
     const { width, height } = canvas.getBoundingClientRect()
-    return width >= 50 && height >= 50
-  })
+    if (width < 50 || height < 50) continue
+    const panel = canvas.closest<HTMLElement>(`.panel`) ?? capture_root()
+    panel.dataset.webgl = ``
+  }
+}
 
-// The captured widget as a standalone SVG file (export_svg), canvas layers embedded at dpi, with
-// trim its viewBox shrunk to the painted pixels (see trim_svg). Resolves to { svg }, or { error }
-// with the reason there is none (e.g. a figure without vector form)
+// Show a screenshot of a marked panel in its place, which prints
+export async function show_image(panel: HTMLElement, png: string): Promise<void> {
+  const { width, height } = panel.getBoundingClientRect()
+  const img = new Image()
+  img.src = `data:image/png;base64,${png}`
+  img.style.cssText = `display: block; width: ${width}px; height: ${height}px`
+  await img.decode()
+  panel.replaceChildren(img)
+}
+
+// The captured widget (export_svg) or grid of them as a standalone SVG file, canvas layers and a
+// grid's 3D panels embedded at dpi, with trim its viewBox shrunk to the painted pixels (see
+// trim_svg). Resolves to { svg }, or { error } with the reason there is none (e.g. a figure
+// without vector form)
 export async function capture_svg(
   dpi: number,
   trim: boolean,
 ): Promise<{ svg: string } | { error: string }> {
   let svg: string
   try {
-    svg = await export_svg(capture_root(), dpi)
+    const root = capture_root()
+    svg = root.querySelector(`.panel`)
+      ? await (await export_figure(root, { format: `svg`, dpi })).text()
+      : await export_svg(root, dpi)
+    if (font_css) svg = svg.replace(/<svg[^>]*>/, (tag) => `${tag}<style>${font_css}</style>`)
   } catch (error) {
     return { error: to_error(error).message }
   }

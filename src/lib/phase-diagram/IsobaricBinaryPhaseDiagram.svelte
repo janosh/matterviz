@@ -2,6 +2,7 @@
   import { copy_text } from 'svelte-widgets/browser'
   import { format_num } from 'svelte-widgets/format'
   import { add_alpha } from '#lib/colors/index.ts'
+  import { color_stops_interpolator } from '#lib/colors/scale-names.ts'
   import EmptyState from 'svelte-widgets/EmptyState.svelte'
   import StatusMessage from 'svelte-widgets/StatusMessage.svelte'
   import ViewerNotices from '#lib/layout/ViewerNotices.svelte'
@@ -10,6 +11,7 @@
   import type { D3SymbolName } from '#lib/labels.ts'
   import { format_tick_values, humanize, subscript_runs } from '#lib/labels.ts'
   import { symbol_map } from '#lib/plot/core/symbols.ts'
+  import { range } from 'd3-array'
   import { symbol } from 'd3-shape'
   import { normalize_show_controls, type ShowControlsProp } from '#lib/controls.ts'
   import { ViewerChrome } from '#lib/layout/index.ts'
@@ -17,7 +19,9 @@
   import {
     array_extent,
     compute_bounding_box_2d,
+    euclidean_dist,
     in_range,
+    point_in_polygon,
     polygon_centroid,
     polygon_label_point,
     polygon_signed_area,
@@ -32,13 +36,30 @@
   } from '#lib/plot/core/decorations/outside.ts'
   import {
     centered_rect,
+    parse_text_segments,
     place_rect,
     type Rect,
     rect_within_rect,
     rects_overlap,
   } from '#lib/plot/core/layout.ts'
   import InsetLegend from '#lib/plot/core/components/InsetLegend.svelte'
-  import type { LegendConfig, LegendItem } from '#lib/plot/core/types.ts'
+  import Line from '#lib/plot/core/components/Line.svelte'
+  import TextSegments from '#lib/plot/core/components/TextSegments.svelte'
+  import ReferenceLine from '#lib/plot/core/components/ReferenceLine.svelte'
+  import { process_prop } from '#lib/plot/core/data-transform.ts'
+  import {
+    create_reference_annotation_candidates,
+    index_ref_lines,
+    resolve_line_endpoints,
+  } from '#lib/plot/core/reference-line.ts'
+  import {
+    assert_aligned_lengths,
+    has_marker,
+    type LegendConfig,
+    type LegendItem,
+    type RefLine,
+  } from '#lib/plot/core/types.ts'
+  import ScatterPoint from '#lib/plot/scatter/ScatterPoint.svelte'
   import { error_bar_path } from '#lib/plot/core/error-bars.ts'
   import { viewer_keys } from 'svelte-widgets/attachments'
   import { TooltipPin } from '#lib/tooltip/pin.svelte.ts'
@@ -80,6 +101,7 @@
     type DiagramHighlight,
     type DiagramPoint,
     type DiagramRegion,
+    type DiagramSeries,
     type DiagramXFrame,
     type ObservationMarker,
     type ObservationPrediction,
@@ -121,6 +143,8 @@
     temperature_bands = [],
     highlight = $bindable(null),
     phase_matches = {},
+    series = [],
+    ref_lines = [],
     isopleth = $bindable(null),
     lens = $bindable(PHASE_DIAGRAM_DEFAULTS.lens),
     cursor = $bindable(null),
@@ -186,6 +210,11 @@
       // This diagram's phase id or model phase -> the reference phase it stands in for, e.g.
       // { DIAMOND_A4: `(Sn)` }, named in the tooltip and matched by highlight.phases
       phase_matches?: Readonly<Record<string, string>>
+      // Points and lines drawn over the regions and boundaries, which region labels avoid
+      series?: readonly DiagramSeries[]
+      // Lines, arrows and text (a segment whose ends coincide) at mole fractions and
+      // temperatures in K, drawn under `series`. Region labels avoid their annotations.
+      ref_lines?: readonly RefLine[]
       // Composition of a vertical section: its phase-fraction strip sits right of the plot
       // and its phase changes are marked on the line. Shift+click sets or clears it.
       isopleth?: number | null
@@ -324,8 +353,6 @@
   })
 
   const merged_config = $derived(merge_phase_diagram_config(config))
-  // Opacity of region fills, so boundaries and the grid show through
-  const REGION_ALPHA = 0.55
   const DISAGREEMENT_COLOR = `#424242`
   const overlay_styles = $derived(
     valid_overlays.map((_, idx) => overlay_style(idx, merged_config.colors.overlay)),
@@ -334,7 +361,12 @@
   // Dimensions - use container size directly, no fallback to avoid layout shift
   let width = $state(0)
   let box_height = $state(0)
-  const margin = $derived(merged_config.margin)
+  // hidden tick labels give their room to the plot
+  const margin = $derived({
+    ...merged_config.margin,
+    ...(x_axis.tick_label?.hidden && { b: config.margin?.b ?? 32 }),
+    ...(y_axis.tick_label?.hidden && { l: config.margin?.l ?? 28 }),
+  })
   const max_strip = $derived(
     Math.min(
       LEGEND_STRIP_MAX_FRACTION * box_height,
@@ -475,38 +507,45 @@
       )
       const [x_min, x_max] = array_extent(svg_vertices.map(([svg_x]) => svg_x))
       const { phases } = region
+      const phase_fills = phases.map(color_of)
+      const { opacity, two_phase, two_phase_opacity = opacity } = merged_config.regions
+      const two_phases = phases.length === 2
+      const solid =
+        two_phases && two_phase === `mix`
+          ? color_stops_interpolator(phase_fills)(0.5)
+          : phase_fills[0]
       return {
         region,
         svg_path: generate_region_path(svg_vertices),
+        svg_vertices,
         label_pos: anchor?.at ?? polygon_centroid(svg_vertices),
         label_props,
         // area in px² ranks regions for label placement
         area: Math.abs(polygon_signed_area(svg_vertices)),
-        // two-phase regions blend their phases' colors left to right
-        gradient:
-          phases.length === 2
-            ? phases.map((id, stop_idx) => ({ offset: stop_idx, color: color_of(id) }))
-            : null,
+        gradient: two_phases && two_phase === `gradient` ? phase_fills : null,
+        opacity: two_phases ? two_phase_opacity : opacity,
+        solid,
         x_min,
         x_max,
       }
     }),
   )
 
-  // Boxes of the region labels drawn, by region index: largest regions first, each skipped
-  // where its box would cover an already placed label or a marked point. Narrow strips in dense
-  // diagrams (Fe-Fe3C's δ fields) lose their label this way; the tooltip still names them.
+  // Boxes of the region labels drawn, by region index: largest regions first. A box that would
+  // cover an already placed label, a marked point or a line moves to the nearest free spot of its
+  // field. Narrow strips in dense diagrams (Fe-Fe3C's δ fields) have none and lose their label;
+  // the tooltip still names them.
   const shown_label_boxes = $derived.by(() => {
     const { font_size } = merged_config
     const placed: Rect[] = show_special_points
-      ? [...marker_boxes, ...point_labels.map(({ box }) => box)]
-      : []
+      ? [...marker_boxes, ...point_labels.map(({ box }) => box), ...overlaid_boxes]
+      : [...overlaid_boxes]
     const shown = new Map<number, Rect>()
     const order = transformed_regions
       .map((region, idx) => [idx, region.area] as const)
       .toSorted(([, area_a], [, area_b]) => area_b - area_a)
     for (const [idx] of order) {
-      const { label_pos, label_props } = transformed_regions[idx]
+      const { label_pos, label_props, svg_vertices } = transformed_regions[idx]
       const { lines, scale, rotation } = label_props
       // a label clipped by a zoomed window must not block visible ones
       if (!lines.length || !in_plot(...label_pos)) continue
@@ -514,12 +553,79 @@
         Math.max(...lines.map((line) => line.length)) * font_size * CHAR_WIDTH_EM * scale
       const across = lines.length * font_size * LINE_HEIGHT_EM * scale
       const [box_w, box_h] = rotation ? [across, along] : [along, across]
-      const [cx, cy] = label_pos
-      const box = place_rect([centered_rect(cx, cy - box_h / 2, box_w, box_h)], placed)
+      const box_at = ([cx, cy]: Vec2) => centered_rect(cx, cy - box_h / 2, box_w, box_h)
+      const other_boxes = () => {
+        const { min, width: w, height: h } = compute_bounding_box_2d(svg_vertices)
+        const fractions = range(0.05, 1, 0.1)
+        return fractions
+          .flatMap((frac_x) =>
+            fractions.map((frac_y): Vec2 => [min[0] + frac_x * w, min[1] + frac_y * h]),
+          )
+          .toSorted(
+            (at_a, at_b) => euclidean_dist(at_a, label_pos) - euclidean_dist(at_b, label_pos),
+          )
+          .map(box_at)
+          .filter((box) =>
+            [box.x, box.x + box_w].every((corner_x) =>
+              [box.y, box.y + box_h].every(
+                (corner_y) =>
+                  in_plot(corner_x, corner_y) &&
+                  point_in_polygon(corner_x, corner_y, svg_vertices),
+              ),
+            ),
+          )
+      }
+      const box = place_rect([box_at(label_pos)], placed) ?? place_rect(other_boxes(), placed)
       if (box) shown.set(idx, box)
     }
     return shown
   })
+
+  // === Series and reference lines drawn over the diagram ===
+  const drawn_series = $derived(
+    series.flatMap((srs) => {
+      if (srs.visible === false) return []
+      assert_aligned_lengths(`Phase diagram series`, { x: srs.x, y: srs.y })
+      const at = Array.from(srs.x, (x_val, idx): Vec2 => [x_scale(x_val), y_scale(srs.y[idx])])
+      const points = at.flatMap(([svg_x, svg_y], idx) =>
+        has_marker(srs, `points`) && in_plot(svg_x, svg_y)
+          ? [{ svg_x, svg_y, style: process_prop(srs.point_style, idx) ?? {} }]
+          : [],
+      )
+      return [{ at, points, line_style: srs.line_style, draws_line: has_marker(srs, `line`) }]
+    }),
+  )
+  const drawn_ref_lines = $derived.by(() => {
+    const [x_min, x_max] = array_extent(x_domain)
+    const [y_min, y_max] = array_extent(t_domain)
+    const axes = { x_min, x_max, y_min, y_max, x_scale, y_scale }
+    return index_ref_lines(ref_lines).map((line) => {
+      const endpoints = resolve_line_endpoints(line, axes)
+      const placement =
+        endpoints && line.annotation
+          ? create_reference_annotation_candidates(endpoints, line.annotation)[0]
+          : null
+      return { line, axes, endpoints, placement }
+    })
+  })
+  const overlaid_boxes = $derived([
+    ...drawn_ref_lines.flatMap(({ endpoints, placement }) => {
+      if (!endpoints) return []
+      const [x1, y1, x2, y2] = endpoints
+      const n_steps = Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 4)
+      const along = range(n_steps + 1).map((step) => {
+        const frac = step / (n_steps || 1)
+        return centered_rect(x1 + frac * (x2 - x1), y1 + frac * (y2 - y1) - 2, 4, 4)
+      })
+      return [...along, ...(placement ? [placement.rect] : [])]
+    }),
+    ...drawn_series.flatMap(({ points }) =>
+      points.map(({ svg_x, svg_y, style }) => {
+        const reach = (style.radius ?? marker_radius) + 2
+        return centered_rect(svg_x, svg_y - reach, 2 * reach, 2 * reach)
+      }),
+    ),
+  ])
 
   // Box of a text `size` px high, anchored at x_val, with its top at y_min
   const text_rect = (
@@ -693,7 +799,8 @@
             x_scale,
             y_scale,
           )
-          return [{ path: generate_region_path(outline), color: BOUNDARY_STYLES[kind].color }]
+          const color = merged_config.boundary?.color ?? BOUNDARY_STYLES[kind].color
+          return [{ path: generate_region_path(outline), color }]
         })
       : [],
   )
@@ -781,7 +888,9 @@
         item: {
           label: diagram_name(data),
           visible: show_boundaries,
-          display_style: { line_color: BOUNDARY_STYLES.liquidus.color },
+          display_style: {
+            line_color: merged_config.boundary?.color ?? BOUNDARY_STYLES.liquidus.color,
+          },
         },
         target: { kind: `main` },
       },
@@ -865,6 +974,7 @@
     return [
       ...[...transformed_points, ...shown_markers].map(({ svg_x: x, svg_y: y }) => ({ x, y })),
       ...boundary_samples,
+      ...overlaid_boxes,
       ...region_labels,
       ...(isopleth_labels ?? []),
       ...band_labels,
@@ -1411,7 +1521,7 @@
         <clipPath id="{gradient_uid}-plot-area">
           <rect x={left} y={top} width={plot_width} height={plot_height} />
         </clipPath>
-        {#each transformed_regions as { gradient, x_min, x_max }, idx (idx)}
+        {#each transformed_regions as { gradient, opacity, x_min, x_max }, idx (idx)}
           {#if gradient}
             <linearGradient
               id="{gradient_uid}-{idx}"
@@ -1420,11 +1530,8 @@
               y1="0"
               y2="0"
               gradientUnits="userSpaceOnUse">
-              {#each gradient as stop, stop_idx (stop_idx)}
-                <stop
-                  offset="{stop.offset * 100}%"
-                  stop-color={stop.color}
-                  stop-opacity={REGION_ALPHA} />
+              {#each gradient as color, stop_idx (stop_idx)}
+                <stop offset={stop_idx} stop-color={color} stop-opacity={opacity} />
               {/each}
             </linearGradient>
           {/if}
@@ -1483,14 +1590,12 @@
       shows this group magnified (strokes keep their width there) -->
       <g id="{gradient_uid}-layers">
         <g class="phase-regions" clip-path={plot_clip}>
-          {#each transformed_regions as { region, svg_path, gradient }, idx (idx)}
+          {#each
+            transformed_regions as { region, svg_path, gradient, solid, opacity }, idx (idx)
+          }
             <path
               d={svg_path}
-              fill={
-                gradient
-                  ? `url(#${gradient_uid}-${idx})`
-                  : add_alpha(color_of(region.phases[0]), REGION_ALPHA)
-              }
+              fill={gradient ? `url(#${gradient_uid}-${idx})` : add_alpha(solid, opacity)}
               stroke="none"
               class={{ hovered: lit_region(region), lit: highlighted_region(region) }} />
           {/each}
@@ -1539,12 +1644,12 @@
         {#if show_boundaries}
           <g class="boundaries" clip-path={plot_clip}>
             {#each data.boundaries as { kind, points, side }, idx (idx)}
-              {const style = $derived(BOUNDARY_STYLES[kind])}
+              {const style = $derived(merged_config.boundary ?? BOUNDARY_STYLES[kind])}
               <path
                 d={boundary_path(points)}
                 fill="none"
-                stroke={style.color}
-                stroke-width={style.width}
+                stroke={style.color ?? merged_config.colors.axis}
+                stroke-width={style.width ?? 1}
                 stroke-dasharray={style.dash ?? ``}
                 stroke-linecap="round"
                 stroke-linejoin="round"
@@ -1611,11 +1716,13 @@
 
       {#if show_labels}
         <g class="region-labels" style="pointer-events: none" clip-path={plot_clip}>
-          {#each transformed_regions as { label_pos, label_props }, idx (idx)}
+          {#each transformed_regions as { label_props }, idx (idx)}
             {const line_height = $derived(merged_config.font_size * LINE_HEIGHT_EM)}
-            {#if shown_label_boxes.has(idx)}
+            {const box = $derived(shown_label_boxes.get(idx))}
+            {#if box}
               <g
-                transform="translate({label_pos[0]}, {label_pos[1]}) rotate({label_props.rotation}) scale({label_props.scale})">
+                transform="translate({box.x + box.width / 2}, {box.y +
+                box.height / 2}) rotate({label_props.rotation}) scale({label_props.scale})">
                 {#each label_props.lines as line, line_idx (line_idx)}
                   <text
                     x={0}
@@ -1745,6 +1852,36 @@
         </g>
       {/if}
 
+      {#each drawn_ref_lines as { line, axes, placement } (line.idx)}
+        <ReferenceLine
+          ref_line={line}
+          line_idx={line.idx}
+          {axes}
+          clip_path_id="{gradient_uid}-plot-area"
+          annotation_placement={placement} />
+      {/each}
+      {#each drawn_series as { at, points, line_style, draws_line }, idx (idx)}
+        <g class="series" style="pointer-events: none">
+          {#if draws_line}
+            <Line
+              points={at}
+              line_color={line_style?.color ?? merged_config.colors.axis}
+              line_width={line_style?.width}
+              line_dash={line_style?.dash}
+              curve={line_style?.curve}
+              line_tween={{ duration: 0 }}
+              clip-path={plot_clip} />
+          {/if}
+          {#each points as { svg_x, svg_y, style }, point_idx (point_idx)}
+            <ScatterPoint
+              x={svg_x}
+              y={svg_y}
+              style={{ radius: marker_radius, fill: merged_config.colors.axis, ...style }}
+              point_tween={{ duration: 0 }} />
+          {/each}
+        </g>
+      {/each}
+
       <!-- Observations: isotherm joining one row's phases, error bars, residual arrows to the
       predicted point, then markers colored by verdict or status -->
       {#if shown_markers.length}
@@ -1872,14 +2009,16 @@
         {#each x_ticks as tick (tick)}
           <g transform="translate({x_scale(tick)}, {bottom})">
             <line y2={6} stroke={merged_config.colors.axis} />
-            <text
-              y={20}
-              text-anchor="middle"
-              fill={merged_config.colors.text}
-              font-size={merged_config.font_size}>
-              {get_tick_label(tick, x_axis.ticks) ??
-                format_composition(tick, comp_unit, false)}
-            </text>
+            {#if !x_axis.tick_label?.hidden}
+              <text
+                y={20}
+                text-anchor="middle"
+                fill={merged_config.colors.text}
+                font-size={merged_config.font_size}>
+                {get_tick_label(tick, x_axis.ticks) ??
+                  format_composition(tick, comp_unit, false)}
+              </text>
+            {/if}
           </g>
         {/each}
         <text
@@ -1888,7 +2027,11 @@
           text-anchor="middle"
           fill={merged_config.colors.text}
           font-size={merged_config.font_size + 2}>
-          {@html sanitize_svg(x_axis.label ?? default_x_axis_label)}
+          {#if x_axis.label === undefined}
+            {@html sanitize_svg(default_x_axis_label)}
+          {:else}
+            <TextSegments segments={parse_text_segments(x_axis.label)} />
+          {/if}
         </text>
       </g>
 
@@ -1903,14 +2046,16 @@
         {#each y_ticks as tick, tick_idx (tick)}
           <g transform="translate({left}, {y_scale_display(tick)})">
             <line x2={-6} stroke={merged_config.colors.axis} />
-            <text
-              x={-10}
-              text-anchor="end"
-              dominant-baseline="middle"
-              fill={merged_config.colors.text}
-              font-size={merged_config.font_size}>
-              {get_tick_label(tick, y_axis.ticks) ?? y_tick_labels[tick_idx]}
-            </text>
+            {#if !y_axis.tick_label?.hidden}
+              <text
+                x={-10}
+                text-anchor="end"
+                dominant-baseline="middle"
+                fill={merged_config.colors.text}
+                font-size={merged_config.font_size}>
+                {get_tick_label(tick, y_axis.ticks) ?? y_tick_labels[tick_idx]}
+              </text>
+            {/if}
           </g>
         {/each}
         <text
@@ -1920,7 +2065,8 @@
           text-anchor="middle"
           fill={merged_config.colors.text}
           font-size={merged_config.font_size + 2}>
-          {@html sanitize_svg(y_axis.label ?? `Temperature (${temp_unit})`)}
+          <TextSegments
+            segments={parse_text_segments(y_axis.label ?? `Temperature (${temp_unit})`)} />
         </text>
       </g>
 

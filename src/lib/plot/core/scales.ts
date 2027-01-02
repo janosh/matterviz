@@ -1,5 +1,9 @@
 import { clamp } from 'svelte-widgets/utils'
-import { get_d3_interpolator, is_palette_range } from '#lib/colors/scale-names.ts'
+import {
+  color_stops_interpolator,
+  get_d3_interpolator,
+  is_palette_range,
+} from '#lib/colors/scale-names.ts'
 import type { D3InterpolateName } from '#lib/colors/scale-names.ts'
 import type { Vec2 } from '#lib/math.ts'
 import * as math from '#lib/math.ts'
@@ -927,7 +931,7 @@ export const range_input_end = ({
   return Number.isFinite(valueAsNumber) ? valueAsNumber : undefined
 }
 
-// ColorScaleSelect binding: the shown scheme name (null for a function, as MultiSelect's
+// ColorScaleSelect binding: the shown scheme name (null for a function or color stops, as MultiSelect's
 // empty single value) and the color scale with a picked scheme swapped in, a bare name
 // staying a name
 export const scheme_name = (color_scale: ColorScale): D3InterpolateName | null => {
@@ -950,7 +954,12 @@ export function color_interpolator(color_scale: ColorScale) {
   if (!is_palette_range(palette_range))
     throw new Error(`Invalid palette_range: ${palette_range}`)
   const [start, end] = palette_range
-  const interpolate = typeof scheme === `function` ? scheme : get_d3_interpolator(scheme)
+  const interpolate =
+    typeof scheme === `function`
+      ? scheme
+      : typeof scheme === `string`
+        ? get_d3_interpolator(scheme)
+        : color_stops_interpolator(scheme)
   return (fraction: number): string => interpolate(start + fraction * (end - start))
 }
 

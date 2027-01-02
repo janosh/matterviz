@@ -14,6 +14,7 @@ import {
 } from '../../src/vite-plugins.ts'
 import { scoped_app_css } from '../../src/elements/scoped-css.ts'
 import { COMPONENTS } from '../../src/elements/components.ts'
+import type * as widget_module from './index.ts'
 import { widget_model_schema } from './model-schema.ts'
 
 // dist/, where the `matterviz` imports resolve
@@ -23,7 +24,9 @@ const hdf5_stub = resolve(import.meta.dirname, `hdf5-stub.ts`)
 
 // The single-file bundle can't ship moyo's (spglib) symmetry WASM as a sibling asset, so the
 // page and its workers load the installed version from jsDelivr, only once an analysis runs
-const moyo_version = createRequire(import.meta.url)(`@spglib/moyo-wasm/package.json`).version
+const { version: moyo_version } = createRequire(import.meta.url)(
+  `@spglib/moyo-wasm/package.json`,
+) as { version: string }
 const moyo_wasm_cdn = `https://cdn.jsdelivr.net/npm/@spglib/moyo-wasm@${moyo_version}/moyo_wasm_bg.wasm`
 const moyo_wasm_from_cdn = () =>
   vite_plugin_moyo_wasm_source(`moyo-wasm-cdn`, JSON.stringify(moyo_wasm_cdn))
@@ -32,7 +35,7 @@ const moyo_wasm_from_cdn = () =>
 // start, so each `new Worker(new URL('./x.js', import.meta.url), options)` becomes Vite's inline
 // worker: shipped as a string, run from a blob: URL (same-origin with the notebook page)
 const worker_url_re =
-  /new Worker\(\s*new URL\(\s*([`'"])(\.\/[\w.-]+)\1,\s*import\.meta\.url\s*\)\s*,/g
+  /new Worker\(\s*new URL\(\s*(?<quote>[`'"])(?<path>\.\/[\w.-]+)\k<quote>,\s*import\.meta\.url\s*\)\s*,/g
 export const inline_workers: Plugin = {
   name: `inline-workers`,
   enforce: `pre`,
@@ -74,7 +77,7 @@ const emit_widget_model_keys: Rolldown.Plugin = {
     try {
       // import() caches by URL, so a watch rebuild needs a fresh one to read the new bundle
       const bundle_url = `${pathToFileURL(`${dir}/matterviz.js`).href}?build=${Date.now()}`
-      const bundle = await import(bundle_url)
+      const bundle = (await import(bundle_url)) as typeof widget_module
       const model_keys = await bundle.widget_model_keys()
       const schema = widget_model_schema(
         `${dist_dir}/types`,
@@ -88,7 +91,7 @@ const emit_widget_model_keys: Rolldown.Plugin = {
       write_json(`widget-model-keys.json`, model_keys)
       write_json(`widget-model-schema.json`, schema)
     } finally {
-      for (const key of [...added, `window`]) delete globals[key]
+      for (const key of [...added, `window`]) Reflect.deleteProperty(globals, key)
       await happy_window.happyDOM.close()
     }
   },

@@ -18,7 +18,6 @@
   },
   "scripts": {
     "build": "vp build",
-    "typecheck": "tsrs --noEmit --runExternalCode",
     "prepublishOnly": "vp run build"
   },
   "devDependencies": {

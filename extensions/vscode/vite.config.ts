@@ -69,7 +69,7 @@ export default defineConfig(({ mode }) => ({
   },
   build: {
     outDir: `dist`,
-    rollupOptions: {
+    rolldownOptions: {
       input: resolve(import.meta.dirname, `../../src/lib/file-viewer/main.ts`),
       output: { entryFileNames: `webview.js`, format: `es` },
     },

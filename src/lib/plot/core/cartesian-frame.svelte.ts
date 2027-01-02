@@ -45,6 +45,7 @@ import {
   axis_title_wrap_width,
   compute_auto_padding,
   DEFAULT_PLOT_PADDING,
+  tick_band_shift,
   filter_padding,
   resolve_axis_title_layout,
   sides_equal,
@@ -69,11 +70,7 @@ import {
   log_floor_scale,
 } from '#lib/plot/core/scales.ts'
 import type { FontSpec } from '#lib/plot/core/text-metrics.ts'
-import {
-  measured_axis,
-  resolve_tick_layout,
-  TICK_LABEL_HEIGHT,
-} from '#lib/plot/core/tick-layout.ts'
+import { measured_axis, resolve_tick_layout } from '#lib/plot/core/tick-layout.ts'
 import type {
   AxisConfig,
   AxisRanges,
@@ -879,12 +876,11 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
       chart_width,
       axis,
     )
-    const band_shift = config.tick_label?.inside ? 0 : Math.max(0, band - TICK_LABEL_HEIGHT)
     const title = resolve_axis_title_layout(
       stable_axes[axis],
       axis_title_wrap_width(true, chart_width),
     )
-    return band_shift + Math.max(0, (title.height - title.line_height) / 2)
+    return tick_band_shift(config, band) + Math.max(0, (title.height - title.line_height) / 2)
   }
   // Each axis title's center: PlotAxes draws the titles there and marginal strips line their
   // own value-axis titles up with them
@@ -1095,7 +1091,9 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
     // about to mount has no element yet, so it is unmeasured too
     legend_measured: () =>
       !opts.legend_visible() ||
-      (Boolean(legend_element) && legend_measured_element === legend_element),
+      (legend_element
+        ? legend_measured_element === legend_element
+        : Boolean(opts.legend()?.shared)),
     legend_collapsed_groups: () => legend_collapsed_groups,
     ref_lines: () => ref_lines,
     on_ref_line_click: () => opts.on_ref_line_click?.(),

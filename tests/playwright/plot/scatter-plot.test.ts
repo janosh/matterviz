@@ -95,6 +95,18 @@ test(`interactive axis labels hide export text and switch properties`, async ({ 
     await expect(export_label).toContainText(selected_text)
     await expect(export_label).toHaveCSS(`display`, `none`)
   }
+  // neither caret nor export text stretches a trigger past its line of text, pushing it off center
+  const stretch = await example.locator(`.popover-select-trigger`).evaluateAll((triggers) =>
+    triggers.map((trigger) => {
+      const { lineHeight, paddingTop, paddingBottom } = getComputedStyle(trigger)
+      const sizes = [lineHeight, paddingTop, paddingBottom].map((size) =>
+        Number(size.slice(0, -2)),
+      ) // px
+      return Math.abs(trigger.clientHeight - sizes.reduce((sum, size) => sum + size, 0))
+    }),
+  )
+  expect(stretch.length).toBeGreaterThan(2)
+  expect(Math.max(...stretch)).toBeLessThan(1)
 })
 
 // The docs demo: every curve is read at the hovered time, each ring on the guide and on its

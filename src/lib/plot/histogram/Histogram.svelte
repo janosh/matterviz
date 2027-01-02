@@ -372,8 +372,8 @@
   )
 
   // Controls read the resolved auto value and write back an explicit override.
-  const should_show_legend = $derived(
-    resolve_legend_visibility(show_legend, legend, series.length),
+  const should_show_legend = $derived.by(() =>
+    resolve_legend_visibility(show_legend, legend, legend_data.length),
   )
 
   // Histogram strips on the x sides inherit the bars' binning (count or edges); CDFs ignore it
