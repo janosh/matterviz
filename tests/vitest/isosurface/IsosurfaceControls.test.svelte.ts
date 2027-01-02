@@ -204,6 +204,13 @@ describe(`IsosurfaceControls`, () => {
     )
   })
 
+  test(`the negative lobe's swatch shows the surface color it falls back to`, () => {
+    const layer = make_layer(`0`, { show_negative: true, color: `#ff8800` })
+    mount_layers([{ ...layer, negative_color: undefined }], { volumes: [make_volume()] })
+    const swatch = doc_query<HTMLInputElement>(`input[aria-label="Negative lobe color"]`)
+    expect(swatch.value).toBe(`#ff8800`)
+  })
+
   test.each([`Wireframe`, `Halo`])(`%s edits notify a raw caller, keep layers`, (label) => {
     const initial = { ...DEFAULT_ISOSURFACE_SETTINGS, layers: [make_layer()] }
     const props = mount_controls({ settings: initial })

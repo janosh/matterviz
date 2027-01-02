@@ -225,6 +225,28 @@ def test_structure_dict_completes_dicts(left_out: str) -> None:
 
 
 @pytest.mark.parametrize(
+    ("cell", "completed"),
+    [
+        ([[3, 0, 0], [0, 4, 0], [0, 0, 0]], [[3, 0, 0], [0, 4, 0], [0, 0, 1]]),
+        ([[0, 0, 0], [0, 4, 0], [0, 1, 5]], [[1, 0, 0], [0, 4, 0], [0, 1, 5]]),
+        ([[0, 0, 0], [0, 2, 0], [0, 0, 0]], [[-1, 0, 0], [0, 2, 0], [0, 0, -1]]),
+    ],
+    ids=["sheet", "sheet-zero-a", "chain"],
+)
+def test_structure_dict_completes_zero_cell_vectors(
+    cell: list[list[float]], completed: list[list[float]]
+) -> None:
+    """Zero vectors of sheets and chains become unit normals, as for JSON files."""
+    site = {"species": [{"element": "C", "occu": 1}], "xyz": [1, 2, 3]}
+    struct = {"lattice": {"matrix": cell, "pbc": [True, True, False]}, "sites": [site]}
+    out = structure_dict(struct)
+    np.testing.assert_allclose(out["lattice"]["matrix"], completed, rtol=0, atol=1e-15)
+    assert out["lattice"]["pbc"] == [True, True, False]
+    abc = np.array(out["sites"][0]["abc"])
+    np.testing.assert_allclose(abc @ np.array(completed), site["xyz"], rtol=1e-14)
+
+
+@pytest.mark.parametrize(
     ("struct", "match"),
     [
         (
@@ -232,6 +254,10 @@ def test_structure_dict_completes_dicts(left_out: str) -> None:
             r"sites\[0\] needs abc or xyz",
         ),
         ({"sites": [{"xyz": [0, 0, 0]}, {"abc": [0, 0, 0]}]}, r"sites\[1\] needs xyz"),
+        (
+            {"lattice": {"matrix": np.ones((3, 3))}, "sites": [{"xyz": [0, 0, 0]}]},
+            r"sites\[0\] needs abc: .* has no volume",
+        ),
     ],
 )
 def test_structure_dict_rejects_sites_without_position(

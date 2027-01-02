@@ -265,9 +265,31 @@ def make_structure(
     }
 
 
+def _completed_cell(cell: np.ndarray) -> np.ndarray:
+    """Cell with unit normals to the others in place of zero vectors (the c of a 2D
+    sheet), as MatterViz's ``complete_lattice_matrix`` does.
+    """
+    cell = cell.copy()
+    zero_axes = [axis for axis in range(3) if np.linalg.norm(cell[axis]) < 1e-10]
+    if len(zero_axes) == 2:
+        axis = 3 - sum(zero_axes)
+        direction = cell[axis] / np.linalg.norm(cell[axis])
+        seed = np.eye(3)[int(abs(direction[0]) >= 0.9)]  # not parallel to direction
+        normal = np.cross(direction, seed)
+        cell[axis - 2] = normal / np.linalg.norm(normal)
+        zero_axes = [(axis + 2) % 3]
+    if len(zero_axes) == 1:
+        (axis,) = zero_axes
+        normal = np.cross(cell[axis - 2], cell[axis - 1])
+        if (length := np.linalg.norm(normal)) >= 1e-10:  # else the others are parallel
+            cell[axis] = normal / length
+    return cell
+
+
 def _completed(struct: Mapping[str, Any]) -> dict[str, Any]:
     """Structure dict with what MatterViz derives for JSON files too: a lattice without
-    ``pbc`` is periodic, and each site's ``abc`` and ``xyz`` follow from one another.
+    ``pbc`` is periodic, zero cell vectors become unit normals to the others, and each
+    site's ``abc`` and ``xyz`` follow from one another.
     """
     filled = {**struct, "sites": [*struct["sites"]]}
     lattice, sites = struct.get("lattice"), filled["sites"]
@@ -277,15 +299,22 @@ def _completed(struct: Mapping[str, Any]) -> dict[str, Any]:
             raise ValueError(f"sites[{idx}] needs {' or '.join(sorted(needed))}")
     if not lattice:
         return filled
-    if "pbc" not in lattice:
-        filled["lattice"] = {**lattice, "pbc": [True, True, True]}
+    pbc = lattice.get("pbc", [True, True, True])
+    filled["lattice"] = {**lattice, "pbc": pbc}
+    given_cell = np.asarray(lattice["matrix"], dtype=float)
+    cell = _completed_cell(given_cell)
+    if (cell != given_cell).any():
+        filled["lattice"] = lattice_dict(cell, pbc)
     for key, given in (("xyz", "abc"), ("abc", "xyz")):
         lacking = [idx for idx, site in enumerate(sites) if key not in site]
         if not lacking:
             continue
-        matrix = np.asarray(lattice["matrix"], dtype=float)
+        if key == "abc" and abs(np.linalg.det(cell)) < 1e-12:
+            raise ValueError(
+                f"sites[{lacking[0]}] needs abc: lattice {cell.tolist()} has no volume"
+            )
         coords = np.array([sites[idx][given] for idx in lacking], dtype=float)
-        rows = coords @ (matrix if key == "xyz" else np.linalg.inv(matrix))
+        rows = coords @ (cell if key == "xyz" else np.linalg.inv(cell))
         for idx, row in zip(lacking, rows.tolist(), strict=True):
             sites[idx] = {**sites[idx], key: row}
     return filled

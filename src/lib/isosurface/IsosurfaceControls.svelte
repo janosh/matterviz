@@ -480,7 +480,7 @@
           {#if layer.show_negative}
             <input
               type="color"
-              value={layer.negative_color}
+              value={layer.negative_color ?? layer.color}
               onchange={(event) =>
                 update_layer(layer_idx, { negative_color: event.currentTarget.value })
               }
