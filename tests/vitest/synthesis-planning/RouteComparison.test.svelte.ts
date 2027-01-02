@@ -147,7 +147,7 @@ test(`comparison explains weighted tradeoffs, two-step adjustments, downhill win
   preview.focus()
   await vi.waitFor(() => {
     const popup = document.querySelector(`[role="dialog"]`)
-    expect(popup?.textContent).toBe(preview.textContent)
+    expect(popup?.textContent?.trim()).toBe(preview.textContent) // the arrow adds a space
     expect(preview.getAttribute(`aria-expanded`)).toBe(`true`)
   })
   expect(document.querySelectorAll(`tbody tr`)).toHaveLength(16)
