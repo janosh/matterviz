@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import gzip
 import inspect
+import itertools
 import json
 from typing import TYPE_CHECKING, Any
 from unittest.mock import Mock
@@ -926,6 +927,12 @@ def test_scalar_traits_take_numpy_reject_non_finite(
             "series",
             [{"x": [0], "y": [1], "point_style": np.array([{"raduis": 4}])}],
             r"point_style\[0\]: .+ 'raduis', .+ 'radius'",
+        ),
+        (  # an iterator failing inside an option
+            mv.scatter_plot,
+            "series",
+            [{"x": [0], "y": [1], "point_style": map(int, itertools.repeat("a"))}],
+            "ValueError: invalid literal",
         ),
         (mv.structure, "vector_configs", {"a": {"colour": 1}}, r"s\.a: .+ 'color'"),
         (lambda: mv.xrd({"x": [1], "y": [1]}), "patterns", {"x": [1], "y": []}, "x"),

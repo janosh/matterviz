@@ -195,7 +195,8 @@ class _JsonNormalized(tl.TraitType):
         label = f"{type(obj).__name__}.{self.name}"
         if not any(self.name in vars(cls).get("_raw_json_traits", ()) for cls in mro):
             value = trait_errors(normalize_plot_json, value, label)
-        value = checked_options(value, self.metadata.get("options", {}), label)
+        rule = self.metadata.get("options", {})
+        value = trait_errors(checked_options, value, rule, label)
         return super()._validate(obj, value)
 
 
