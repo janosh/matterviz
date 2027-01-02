@@ -84,10 +84,11 @@ def test_sankey_data() -> None:
     assert type(widget.data["links"][0]["value"]) is int
     widget.data = {"nodes": ({"label": "a"},), "links": ()}  # tuples sync as lists
     assert widget.data == {"nodes": [{"label": "a"}], "links": []}
-    with pytest.raises(tl.TraitError, match="'nodes' and 'links'"):
+    with pytest.raises(tl.TraitError, match="missing 'links'"):
         widget.data = {"nodes": []}
+    link = {"source": 0, "target": 0, "value": float("nan")}
     with pytest.raises(tl.TraitError, match="finite"):
-        widget.data = {"nodes": [], "links": [{"value": float("nan")}]}
+        widget.data = {"nodes": [{"label": "a"}], "links": [link]}
     with pytest.raises(tl.TraitError, match=r"'link_color_mode' trait.*'rainbow'"):
         widget.link_color_mode = "rainbow"
 

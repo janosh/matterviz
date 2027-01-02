@@ -456,8 +456,8 @@ def test_trajectory_widget_structure_sequence(n_frames: int) -> None:
     "species", [["Si"], [{"element": "Si", "occu": 0.5}, {"element": "Ge"}]]
 )
 def test_trajectory_widget_dict_frames_pass_through(species: list[Any]) -> None:
-    """Dict frames sync as given, NumPy values as JSON: MatterViz fills species,
-    labels and steps and moves per-atom forces to the sites.
+    """Dict frames sync with pbc and xyz filled in, NumPy values as JSON: MatterViz
+    fills species, labels and steps and moves per-atom forces to the sites.
     """
     site = {"species": species, "abc": [0.25, 0.5, 0.75]}
     structure = {"lattice": {"matrix": np.eye(3) * 4}, "sites": [site]}
@@ -481,8 +481,10 @@ def test_trajectory_widget_dict_frames_pass_through(species: list[Any]) -> None:
         "force_max": 0.5,
     }
     for frame in exported["frames"]:
-        assert frame["structure"]["lattice"] == {"matrix": (np.eye(3) * 4).tolist()}
-        assert frame["structure"]["sites"] == [site]
+        assert frame["structure"] == {
+            "lattice": {"matrix": (np.eye(3) * 4).tolist(), "pbc": [True] * 3},
+            "sites": [site | {"xyz": [1, 2, 3]}],
+        }
 
 
 @pytest.mark.parametrize(

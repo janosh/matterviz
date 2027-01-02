@@ -352,7 +352,7 @@ def test_normalize_plot_json_errors(
     ("series_data", "keys", "error_cls", "match"),
     [
         ("bad", ("x", "y"), TypeError, "must be a list/tuple"),
-        ([{"x": [0, 1]}], ("x", "y"), ValueError, "must include keys 'x' and 'y'"),
+        ([{"x": [0, 1]}], ("x", "y"), TypeError, "y must be list-like"),
         ([{"x": [0], "y": [0, 1]}], ("x", "y"), ValueError, "lengths must match"),
         ([{"x": [0, float("nan")], "y": [1, 2]}], ("x", "y"), ValueError, "non-finite"),
         (
@@ -365,14 +365,7 @@ def test_normalize_plot_json_errors(
         ([{"x": [0, 1], "y": ["a", "b"]}], ("x", "y"), TypeError, r"y\[0\]='a'"),
         # Histograms require samples in `values`, including when x/y are present.
         ([[1, 2]], ("values",), TypeError, "entries must be dicts"),
-        (
-            [{"label": "no samples"}],
-            ("values",),
-            ValueError,
-            "must include key 'values'",
-        ),
-        ([{"y": [1, 2]}], ("values",), ValueError, "must include key 'values'"),
-        ([{"x": [0, 1], "y": [0, 1]}], ("values",), ValueError, "key 'values'"),
+        ([{"x": [0, 1], "y": [0, 1]}], ("values",), TypeError, "must be list-like"),
         ([{"values": 3}], ("values",), TypeError, "values must be list-like"),
         ([{"values": [1, "two"]}], ("values",), TypeError, "must be numeric"),
         ([{"values": [1, True]}], ("values",), TypeError, "must be numeric"),

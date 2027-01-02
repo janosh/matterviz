@@ -41,7 +41,10 @@ const scale_by = (factor: number) => (value: number) => value * factor
 
 describe(`normalize_categorical`, () => {
   test(`rejects a misaligned series`, () => {
-    expect(() => normalize_categorical([{ x: [1, 2], y: [3] }])).toThrow(`aligned arrays`)
+    for (const short of [{ y: [3] }, { labels: [`a`] }, { bar_width: [0.5] }])
+      expect(() => normalize_categorical([{ x: [1, 2], y: [3, 4], ...short }])).toThrow(
+        `aligned arrays`,
+      )
   })
 
   test(`passes numeric-only series through with same identity`, () => {
@@ -212,13 +215,13 @@ describe(`compute_bar_auto_ranges`, () => {
 
   test(`log value axis skips zero-clamping and ignores zero bars`, () => {
     const log_y = { axes: { y: { scale_type: `log` } } } as const
-    expect(auto_ranges([bar({ y: [4, 5] })], log_y).y[0]).toBeGreaterThan(0)
+    expect(auto_ranges([bar({ y: [4, 5] })], log_y).y).toStrictEqual([1, 10])
     // Zero-height bars have no log image. Only the positive bars set the range.
     const with_zeros = auto_ranges([bar({ x: [0, 1, 2], y: [0, 10, 1000] })], log_y)
     expect(with_zeros.y).toStrictEqual(
       auto_ranges([bar({ x: [1, 2], y: [10, 1000] })], log_y).y,
     )
-    expect(with_zeros.y[0]).toBeGreaterThan(0)
+    expect(with_zeros.y).toStrictEqual([10, 1000])
     // A stack's lower segments end below the smallest total. The floor must reach them.
     const stacked = [bar({ y: [1, 1] }), bar({ y: [1000, 50] })]
     const stacked_floor = auto_ranges(stacked, { ...log_y, mode: `stacked` }).y[0]

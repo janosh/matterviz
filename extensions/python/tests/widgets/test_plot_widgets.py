@@ -62,7 +62,7 @@ def test_histogram_series_updates_normalize(
     ("series", "match"),
     # a ValueError and a TypeError of normalize_plot_series (see test_normalize.py)
     [
-        ([{"label": "a"}], "must include key 'values'"),
+        ([{"label": "a"}], "missing 'counts' and 'edges', or 'values'"),
         ([{"values": [float("nan")]}], "non-finite"),
         ([1], r"series\[0\]: expected object, got 1"),
     ],
@@ -95,7 +95,7 @@ def test_histogram_series_updates_reject_invalid(
             [{"x": [1, 2], "y": [3.0, 4.0], "label": "b"}],
         ),
         ([{"x": [1, 2], "y": np.array([np.nan, 2.0])}], "non-finite"),
-        ([{"x": [1, 2]}], "must include keys 'x' and 'y'"),
+        ([{"x": [1, 2]}], "missing 'y'"),
     ],
 )
 def test_bar_plot_series_updates_normalize(series: Any, expected: Any) -> None:
@@ -124,7 +124,7 @@ def test_histogram_series_updates_clear(series: Any) -> None:
 @pytest.mark.parametrize(
     ("series", "match"),
     [
-        ([{"x": [1], "y": [2], "label": "no-z"}], "keys 'x' and 'y' and 'z'"),
+        ([{"x": [1], "y": [2], "label": "no-z"}], "missing 'z'"),
         ([{1: [0], "y": [1], "z": [2]}], "unknown key 1"),
         ([{"x": np.array([1, np.nan]), "y": [2, 3], "z": [3, 4]}], "non-finite"),
         ([{"x": [1], "y": [2], "z": ["a"]}], "must be numeric"),

@@ -109,12 +109,17 @@ class JsonBool(tl.Bool):
         return super().validate(obj, value)
 
 
-# {type name: {key: rule}} of the objects options hold, see checked_options
+# {type name: {"keys": {key: rule}, "required": [[key, ...], ...]}} of the objects
+# options hold, see checked_options
 with open(f"{os.path.dirname(__file__)}/_option_types.json", encoding="utf-8") as _file:
-    _OPTION_TYPES: dict[str, dict[str, dict[str, Any]]] = json.load(_file)
+    _OPTION_TYPES: dict[str, dict[str, Any]] = json.load(_file)
 # the keys of every object passed on to an HTML element
 _HTML_ATTRIBUTES = frozenset.intersection(
-    *(frozenset(fields) for fields in _OPTION_TYPES.values() if "accesskey" in fields)
+    *(
+        frozenset(option_type["keys"])
+        for option_type in _OPTION_TYPES.values()
+        if "accesskey" in option_type["keys"]
+    )
 )
 
 
@@ -135,7 +140,8 @@ def checked_options(value: Any, rule: dict[str, Any], label: str) -> Any:
     list or a dict with free keys, {} allows anything.
 
     Raises:
-        TraitError: For a key, word or kind of value the component would ignore.
+        TraitError: For a key, word or kind of value the component would ignore, or
+            a missing key it can't do without.
     """
     if not rule:
         return value
@@ -150,15 +156,20 @@ def checked_options(value: Any, rule: dict[str, Any], label: str) -> Any:
         raise tl.TraitError(f"{label}: expected {expected}, got {reprlib.repr(value)}")
     items = rule.get("items", {})
     if isinstance(value, dict) and value.get("format") != BINARY_FORMAT:
-        fields = _OPTION_TYPES[rule["type"]] if "type" in rule else {}
+        option_type = _OPTION_TYPES[rule["type"]] if "type" in rule else {}
+        fields = option_type.get("keys", {})
         for key in value if fields else ():
             # fields hold HTML attributes but for these
             if key not in fields and not str(key).startswith(("aria-", "data-")):
                 raise tl.TraitError(f"{label}: {_unknown('key', key, fields)}")
-        return {
+        checked = {
             key: checked_options(val, fields.get(key, items), f"{label}.{key}")
             for key, val in value.items()
         }
+        required = option_type.get("required", [[]])
+        if not any(value.keys() >= set(keys) for keys in required):
+            raise tl.TraitError(f"{label}: {_missing(value, required)}")
+        return checked
     if isinstance(value, list | tuple):
         if len(value) not in rule.get("lengths", [len(value)]):
             lengths = " or ".join(map(str, rule["lengths"]))
@@ -175,6 +186,17 @@ def checked_options(value: Any, rule: dict[str, Any], label: str) -> Any:
                 return word
         raise tl.TraitError(f"{label}: {_unknown('value', value, rule['values'])}")
     return value
+
+
+def _missing(given: dict[str, Any], required: list[list[str]]) -> str:
+    """Error naming what is left out of the key lists that share most with given."""
+    shared = [len(given.keys() & keys) for keys in required]
+    left_out = (
+        " and ".join(repr(key) for key in keys if key not in given)
+        for keys, n_shared in zip(required, shared, strict=True)
+        if n_shared == max(shared)
+    )
+    return f"missing {', or '.join(left_out)}"
 
 
 def _unknown(kind: str, given: Any, known: Iterable[str]) -> str:

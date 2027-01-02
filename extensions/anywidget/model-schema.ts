@@ -10,6 +10,7 @@ import {
   ModuleKind,
   ModuleResolutionKind,
   ScriptTarget,
+  SymbolFlags,
   TypeFlags,
   type Checker,
   type Type,
@@ -120,8 +121,14 @@ export type OptionRule = {
   lengths?: readonly number[]
   items?: OptionRule
 }
-// Name (the path an object type was first found at) -> key -> rule of its value
-export type OptionTypes = Record<string, Record<string, OptionRule>>
+// An object's keys with their rules and, unless it may be empty, the keys it can't do without:
+// one list per member of a union (a fill region needs `lower` and `upper`, or `polygon`)
+export type OptionType = {
+  keys: Record<string, OptionRule>
+  required?: readonly (readonly string[])[]
+}
+// By name: the path an object type was first found at
+export type OptionTypes = Record<string, OptionType>
 
 // Whether a type holds more than functions, null and undefined
 const takes_json = (type: Type): boolean =>
@@ -203,6 +210,16 @@ const option_rules = (checker: Checker, option_types: OptionTypes) => {
       ...(Object.keys(items).length && !has_data && { items }),
     }
   }
+  const is_required = (object: Type, key: string): boolean => {
+    const symbol = checker.getPropertyOfType(object, key)
+    if (!symbol || symbol.flags & SymbolFlags.Optional) return false
+    const type = checker.getTypeOfSymbol(symbol)
+    const { Undefined, Any, Unknown } = TypeFlags
+    return (
+      takes_json(type) &&
+      !union_members([type]).some(({ flags }) => flags & (Undefined | Any | Unknown))
+    )
+  }
   // undefined for objects without keys JSON can hold
   const object_name = (objects: readonly Type[], path: string): string | undefined => {
     const fields = new Map<string, Type[]>()
@@ -218,10 +235,22 @@ const option_rules = (checker: Checker, option_types: OptionTypes) => {
     const known = names.get(id)
     if (known) return known
     names.set(id, path) // before its fields, which may hold the type again
-    const rules: Record<string, OptionRule> = {}
-    option_types[path] = rules
-    for (const key of [...fields.keys()].toSorted())
-      rules[key] = rule_of(fields.get(key) ?? [], `${path}.${key}`)
+    const sorted_keys = [...fields.keys()].toSorted()
+    const needs = objects.map((object) =>
+      sorted_keys.filter((key) => is_required(object, key)),
+    )
+    // without repeats and lists holding all of another
+    const required = needs.filter(
+      (own, idx) =>
+        !needs.some(
+          (other, other_idx) =>
+            other.every((key) => own.includes(key)) &&
+            (other.length < own.length || other_idx < idx),
+        ),
+    )
+    const keys: Record<string, OptionRule> = {}
+    option_types[path] = { keys, ...(required[0].length && { required }) }
+    for (const key of sorted_keys) keys[key] = rule_of(fields.get(key) ?? [], `${path}.${key}`)
     return path
   }
   return rule_of

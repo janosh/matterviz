@@ -221,6 +221,8 @@
     )
     atom_color_config = scale_type ? { ...next, scale_type } : next
   }
+  const get_atom_color_scale = () =>
+    atom_color_config.color_scale ?? DEFAULTS.structure.atom_color_scale
   const set_atom_color_scale = (color_scale: ColorScale): void => {
     atom_color_config = { ...atom_color_config, color_scale }
   }
@@ -1115,10 +1117,7 @@
     atoms: scene_section(`Atoms`, atom_rows, {
       color_scheme: local({ get: () => color_scheme, set: (value) => (color_scheme = value) }),
       atom_color_mode: atom_coloring,
-      atom_color_scale: local({
-        get: () => atom_color_config.color_scale,
-        set: set_atom_color_scale,
-      }),
+      atom_color_scale: local({ get: get_atom_color_scale, set: set_atom_color_scale }),
       atom_color_property_key: atom_coloring,
     }),
     tensors: scene_section(`Site tensors`, [], {}, [`site_tensor`]),
@@ -1485,7 +1484,7 @@
           <label {...setting_row(`atom_color_scale`)}>
             <span>Color scale</span>
             <ColorScaleSelect
-              bind:value={() => atom_color_config.color_scale, set_atom_color_scale}
+              bind:value={get_atom_color_scale, set_atom_color_scale}
               color_bar={{ tick_labels: 0, wrapper_style: `width: 100%;` }}
               style="min-width: 0; border: none"
               aria-label="Color scale" />

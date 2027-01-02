@@ -326,7 +326,7 @@ def normalize_plot_series(
     ``z`` for 3D scatter, or the raw samples of histograms (``values``) and box plots
     (``y``). Per-point ``metadata`` may be a pandas DataFrame with one row per point
     (columnar, so binary series send numeric columns as arrays). Raises TypeError for
-    wrong container/entry/sample types and ValueError for missing keys, length
+    wrong container/entry/sample types or a missing key and ValueError for length
     mismatches and non-finite numbers.
     """
     if series_data is None:
@@ -374,18 +374,11 @@ def normalize_plot_series(
             records = metadata_records(meta, n_points, name)
             raw_entry = {**series_entry, "metadata": records}
         entry = normalize_plot_json(raw_entry, f"{component_name}.series")
-        if not all(key in entry for key in keys):
-            quoted = " and ".join(f"'{key}'" for key in keys)
-            what = f"key{'s' * (len(keys) > 1)} {quoted}"
-            raise ValueError(
-                f"{component_name} series entry must include {what}. "
-                f"Got keys at index {series_index}: {sorted(entry)}."
-            )
         for key in keys:
-            if not isinstance(entry[key], list):
+            if not isinstance(values := entry.get(key), list):
                 raise TypeError(
                     f"{component_name} series {key} must be list-like after "
-                    f"normalization. Got {type(entry[key])} at index {series_index}."
+                    f"normalization. Got {type(values)} at index {series_index}."
                 )
         if len({len(entry[key]) for key in keys}) > 1:
             lengths = {key: len(entry[key]) for key in keys}

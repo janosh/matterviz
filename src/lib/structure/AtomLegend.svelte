@@ -17,6 +17,7 @@
   import type { AnyStructure } from '#lib/structure/index.ts'
   import { get_element_palette } from '#lib/structure/element-palette.svelte.ts'
   import type { AtomColorMode } from '#lib/settings.ts'
+  import { DEFAULTS } from '#lib/settings.ts'
   import type { AtomColorConfig, AtomPropertyColors } from '#lib/structure/atom-properties.ts'
   import {
     DEFAULT_ATOM_COLOR_CONFIG,
@@ -547,7 +548,7 @@
       {const { color_scale } = $derived(
         fit_color_scale(
           property_colors.unique_values.filter((val) => typeof val === `number`),
-          atom_color_config.color_scale,
+          atom_color_config.color_scale ?? DEFAULTS.structure.atom_color_scale,
         ),
       )}
       <!-- ticks at the ends of the range the gradient spans (a set value_range, else the data's).

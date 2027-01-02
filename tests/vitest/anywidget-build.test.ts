@@ -175,24 +175,31 @@ describe.runIf(has_build)(`widget-model-schema.json`, () => {
   test(`option types list the keys, words, kinds and lengths of nested options`, () => {
     const types = read_json(`widget-option-types.json`) as Record<
       string,
-      Record<string, OptionRule>
+      { keys: Record<string, OptionRule>; required?: string[][] }
     >
-    expect(types[`scatter_plot.title.font`]).toHaveProperty(`font_size`)
+    expect(types[`scatter_plot.title.font`]).toStrictEqual({
+      keys: expect.objectContaining({ font_size: expect.any(Object) }),
+    })
+    // any one list of keys does, here of a region between curves or of a polygon
+    expect(types[`scatter_plot.fill_regions[]`].required).toStrictEqual([
+      [`lower`, `upper`],
+      [`polygon`],
+    ])
     // numbers of any count are data, checked where Python converts them
-    expect(types[`scatter_plot.series[]`].y).toStrictEqual({ kinds: [`array`] })
-    expect(types[`box_plot.series[]`].clip).toStrictEqual({
+    expect(types[`scatter_plot.series[]`].keys.y).toStrictEqual({ kinds: [`array`] })
+    expect(types[`box_plot.series[]`].keys.clip).toStrictEqual({
       kinds: [`array`],
       lengths: [2],
       items: { kinds: [`number`] },
     })
-    expect(types[`scatter_plot.x2_axis`].scale_type.values).toContain(`log`)
-    expect(types[`structure.slice_settings`].symmetric).toStrictEqual({
+    expect(types[`scatter_plot.x2_axis`].keys.scale_type.values).toContain(`log`)
+    expect(types[`structure.slice_settings`].keys.symmetric).toStrictEqual({
       kinds: [`string`, `boolean`],
       values: [`auto`],
     })
-    expect(types[`structure.vector_configs[]`]).toHaveProperty(`color`)
+    expect(types[`structure.vector_configs[]`].keys).toHaveProperty(`color`)
     // every rule names an existing type
-    for (let rule of Object.values(types).flatMap((fields) => Object.values(fields))) {
+    for (let rule of Object.values(types).flatMap(({ keys }) => Object.values(keys))) {
       while (rule.items) rule = rule.items
       if (rule.type) expect(types).toHaveProperty([rule.type])
     }

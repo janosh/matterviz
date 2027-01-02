@@ -36,6 +36,15 @@ if TYPE_CHECKING:
 
 
 FE = make_structure(np.eye(3) * 3, ["Fe"], [[0, 0, 0]])
+BZ_DATA = {
+    "order": 1,
+    "volume": 1,
+    "vertices": [],
+    "faces": [],
+    "edges": [],
+    "k_lattice": np.eye(3).tolist(),
+}
+LINK = {"source": 0, "target": 0}
 
 
 @pytest.mark.parametrize(
@@ -48,7 +57,7 @@ FE = make_structure(np.eye(3) * 3, ["Fe"], [[0, 0, 0]])
         ("fermi_surface", {"fermi_data": {"isosurfaces": []}}),
         ("fermi_surface", {"band_data": {"energies": []}}),
         ("brillouin_zone", {"structure": {"lattice": {}, "sites": []}}),
-        ("phase_diagram", {"data": {"components": ["A", "B"]}}),
+        ("phase_diagram", {"data": None}),
         ("xrd", {"patterns": {"x": [10], "y": [100], "kind": "profile"}}),
         ("scatter_plot", {"series": [{"x": [0, 1], "y": [1, 2], "label": "curve"}]}),
         ("bar_plot", {"series": [{"x": [0, 1], "y": [2, 3], "label": "bars"}]}),
@@ -257,8 +266,8 @@ def test_widget_traitlet_defaults(widget_cls: type, attr: str, expected: Any) ->
         ),
         (
             mv.brillouin_zone,
-            {"bz_data": {"vertices": np.eye(3)}},
-            {"vertices": np.eye(3).tolist()},
+            {"bz_data": BZ_DATA | {"vertices": np.eye(3)}},
+            BZ_DATA | {"vertices": np.eye(3).tolist()},
         ),
         (
             mv.fermi_surface,
@@ -610,7 +619,7 @@ def test_unknown_kwargs_raise(make_widget: Any, option: str) -> None:
 
 def test_positional_traits() -> None:
     """Constructors take their _positional_traits in order, each once."""
-    assert mv.brillouin_zone(None, {"vertices": []}).bz_data == {"vertices": []}
+    assert mv.brillouin_zone(None, BZ_DATA).bz_data == BZ_DATA
     # a class generated whole from the bundle schema, data keys in its order
     assert mv.eos_plot([36, 40], [-8.1, -8.4]).energies == [-8.1, -8.4]
     with pytest.raises(
@@ -800,7 +809,16 @@ def _sample(rule: dict[str, Any], kind: str) -> tuple[Any, Any]:
     items = rule.get("items", {})
     raw, plain = _sample(items, items.get("kinds", ["number"])[0])
     if kind == "object":  # data-* keys pass where the others are checked
-        return {"data-a": raw}, {"data-a": plain}
+        option_type = _traits._OPTION_TYPES.get(rule.get("type", ""), {})
+        fields = {"data-a": (raw, plain)}
+        for key in option_type.get("required", [[]])[0]:
+            field = option_type["keys"][key]
+            fields[key] = _sample(field, field["kinds"][0])
+        raws, plains = zip(*fields.values(), strict=True)
+        return (
+            dict(zip(fields, raws, strict=True)),
+            dict(zip(fields, plains, strict=True)),
+        )
     size = rule.get("lengths", [2])[0]
     return np.array([raw] * size), [plain] * size
 
@@ -818,8 +836,8 @@ def test_config_traits_normalize_on_assignment(
             {"x_range": [0.0, 1.5], "bins": 2},
         ),
         "data": (
-            {"nodes": [{"label": "a"}], "links": [{"value": np.float32(3)}]},
-            {"nodes": [{"label": "a"}], "links": [{"value": 3.0}]},
+            {"nodes": [], "links": [LINK | {"value": np.float32(3)}]},
+            {"nodes": [], "links": [LINK | {"value": 3.0}]},
         ),
         "selected_point": (
             {"series_idx": np.int64(0), "point_idx": np.int64(1)},
@@ -827,6 +845,11 @@ def test_config_traits_normalize_on_assignment(
         ),
         "atom_type_mapping": ({1: np.str_("Fe")}, {"1": "Fe"}),
     }
+    band = {"series": {"type": "series", "series_idx": 0}}
+    valid_values["error_bands"] = (
+        [band | {"error": np.int64(1)}],
+        [band | {"error": 1}],
+    )
     if widget.widget_type != "sankey":
         del valid_values["data"]
     assigned: dict[str, Any] = {}
@@ -845,7 +868,7 @@ def test_config_traits_normalize_on_assignment(
         if "object" in kinds and any(isinstance(sub, tl.Dict) for sub in sub_traits):
             value, expected = valid_values.get(name) or _sample(rule, "object")
         elif any(isinstance(sub, tl.List) and sub._trait is None for sub in sub_traits):
-            value, expected = _sample(rule, "array")
+            value, expected = valid_values.get(name) or _sample(rule, "array")
         else:
             continue
         setattr(widget, name, value)
@@ -906,7 +929,12 @@ def test_scalar_traits_take_numpy_reject_non_finite(
             "Invalid element symbol",
         ),
         (mv.scatter_plot, "y_axis", {"label": np.nan}, "non-finite"),
-        (mv.scatter_plot, "heatmap", {"x": [np.nan], "values": []}, "non-finite"),
+        (
+            mv.scatter_plot,
+            "heatmap",
+            {"x": [np.nan], "y": [], "values": []},
+            "non-finite",
+        ),
         # keys and words no component reads raise with the known ones, at any depth
         (
             mv.scatter_plot,
@@ -971,13 +999,13 @@ def test_scalar_traits_take_numpy_reject_non_finite(
             (
                 lambda: mv.scatter_plot([{"x": [1], "y": [1], "id": "a"}]),
                 trait,
-                [{side: {"type": "series"} | ref}],
+                [{side: {"type": "series"} | ref, other: value}],
                 rf"{trait}\[0\]\.{side} names no series: .*{next(iter(ref))}",
             )
-            for trait, side, ref in (
-                ("error_bands", "series", {"series_idx": 1}),
-                ("error_bands", "series", {"series_id": "b"}),
-                ("fill_regions", "lower", {"series_idx": -1}),
+            for trait, side, ref, other, value in (
+                ("error_bands", "series", {"series_idx": 1}, "error", 1),
+                ("error_bands", "series", {"series_id": "b"}, "error", 1),
+                ("fill_regions", "lower", {"series_idx": -1}, "upper", 0),
             )
         ),
         *(
@@ -1061,6 +1089,14 @@ def test_scalar_traits_take_numpy_reject_non_finite(
         *(
             (widget_cls, "structures", {1: SI_STRUCT, "1": SI_STRUCT}, "unique as str")
             for widget_cls in (CoordinationBarPlotWidget, mv.rdf_plot)
+        ),
+        # all of one list of keys, the closest named
+        (mv.scatter_plot, "fill_regions", [{"lower": 0}], r"\[0\]: missing 'upper'$"),
+        (
+            mv.scatter_plot,
+            "ref_lines",
+            [{"type": "horizontal"}],
+            "missing 'y', or 'x', or 'intercept' and 'slope', or 'p1' and 'p2'$",
         ),
         (mv.structure, "volumetric_data", None, "list of volumes or a {prefix"),
         (mv.treemap, "zoom_root_id", True, "string or number, got True"),

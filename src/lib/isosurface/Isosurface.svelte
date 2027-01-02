@@ -176,7 +176,7 @@
 
   // Only mirrored surfaces use the negative color. A zero level has no mirror.
   const lobe_color = (layer: ResolvedLayer, isovalue: number): string =>
-    layer.show_negative && isovalue < 0 ? layer.negative_color : layer.color
+    (layer.show_negative && isovalue < 0 && layer.negative_color) || layer.color
 
   // A local color grid can be sampled on any mesh. Only remote inputs affect host work.
   const groups = $derived(

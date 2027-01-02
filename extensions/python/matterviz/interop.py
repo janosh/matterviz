@@ -265,17 +265,45 @@ def make_structure(
     }
 
 
+def _completed(struct: Mapping[str, Any]) -> dict[str, Any]:
+    """Structure dict with what MatterViz derives for JSON files too: a lattice without
+    ``pbc`` is periodic, and each site's ``abc`` and ``xyz`` follow from one another.
+    """
+    filled = {**struct, "sites": [*struct["sites"]]}
+    lattice, sites = struct.get("lattice"), filled["sites"]
+    needed = {"abc", "xyz"} if lattice else {"xyz"}
+    for idx, site in enumerate(sites):
+        if not needed & site.keys():
+            raise ValueError(f"sites[{idx}] needs {' or '.join(sorted(needed))}")
+    if not lattice:
+        return filled
+    if "pbc" not in lattice:
+        filled["lattice"] = {**lattice, "pbc": [True, True, True]}
+    for key, given in (("xyz", "abc"), ("abc", "xyz")):
+        lacking = [idx for idx, site in enumerate(sites) if key not in site]
+        if not lacking:
+            continue
+        matrix = np.asarray(lattice["matrix"], dtype=float)
+        coords = np.array([sites[idx][given] for idx in lacking], dtype=float)
+        rows = coords @ (matrix if key == "xyz" else np.linalg.inv(matrix))
+        for idx, row in zip(lacking, rows.tolist(), strict=True):
+            sites[idx] = {**sites[idx], key: row}
+    return filled
+
+
 def structure_dict(obj: Any) -> dict[str, Any]:
     """pymatgen-layout dict (MatterViz's JSON structure format) of a structure-like
     object: pymatgen's own ``as_dict()``, a conversion of ASE ``Atoms`` or
-    ``PhonopyAtoms``, or a structure dict as is.
+    ``PhonopyAtoms``, or a structure dict, completed where ``pbc``, ``abc`` or
+    ``xyz`` are left out.
 
     Raises:
         TypeError: If ``obj`` is not structure-like, e.g. a dict without a sites
             list.
+        ValueError: If a site has no usable coordinates.
     """
     if is_structure_dict(obj):
-        return dict(obj)
+        return _completed(obj)
     if has_class(obj, *_PYMATGEN_STRUCTURES):
         return obj.as_dict()
     if has_class(obj, *_ASE_ATOMS):

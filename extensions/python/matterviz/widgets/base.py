@@ -580,7 +580,7 @@ class MatterVizWidget(AnyWidget):
                 gray and trimmed to the painted content, so the image reads on light
                 and dark pages alike (e.g. READMEs).
             gpu: Render on the GPU where the machine has one: a 3D widget takes about
-                0.3 s instead of 2 s, most of which the software renderer spends
+                0.2 s instead of 0.9 s, most of which the software renderer spends
                 compiling shaders. The default renders in software, with the same
                 pixels on every machine.
             fonts: Font files by the family name the widget's ``css`` or its plot's

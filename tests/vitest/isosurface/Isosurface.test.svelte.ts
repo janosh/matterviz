@@ -323,7 +323,9 @@ test(`provider skips style edits and supersedes pending interpolation changes`, 
     color_volume_id: undefined,
   })
   await change({ color_volume_id: `color` })
-  expect(first_geometry().getAttribute(`color`)).toBeDefined()
+  expect(first_geometry().getAttribute(`color`).count).toBe(
+    first_geometry().getAttribute(`position`).count,
+  )
   await change({ opacity: 0.4, color_scale: { value_range: [0, 3] } })
   props.volume_provider = { geometry: provider, scalars: sample } // only the object is new
   await settle()
@@ -388,6 +390,9 @@ test(`a failed sign change preserves both geometries and their polarity`, async 
   expect(meshes()).toHaveLength(2)
   for (const [idx, geometry] of geometries().entries()) expect(geometry).toBe(previous[idx])
   expect(polarity()).toStrictEqual([color, negative_color])
+  settings.layers[0].negative_color = undefined
+  await settle()
+  expect(polarity()).toStrictEqual([color, color])
 })
 
 test(`local layers survive a stalled remote request and its failure`, async () => {
@@ -518,7 +523,6 @@ test(`a remote color field gets transferable positions and resamples only on fie
   })
   expect(first_geometry()).toBe(geometry)
   expect(geometry.getAttribute(`position`)).toBe(positions)
-  expect(positions.array.length).toBeGreaterThan(0)
   const original = vertex_colors()
   await change({ color_scale: { value_range: [-2, 2] } })
   expect(vertex_colors()).not.toStrictEqual(original)

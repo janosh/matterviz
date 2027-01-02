@@ -452,8 +452,9 @@ describe(`BarPlot`, () => {
   // A centred label on the first bar spilled onto the y-axis tick labels (XRD peak labels)
   test(`shifts an edge bar's wide label inside the plot area`, async () => {
     const label_x = async (text: string) => {
+      const labels = [text, ``, ``, ``, ``, ``, ``, ``]
       const plot = await mount_sized_bar_plot({
-        series: [{ x: [1, 2, 3, 4, 5, 6, 7, 8], y: [9, 1, 1, 1, 1, 1, 1, 1], labels: [text] }],
+        series: [{ x: [1, 2, 3, 4, 5, 6, 7, 8], y: [9, 1, 1, 1, 1, 1, 1, 1], labels }],
       })
       const clip_x = Number(plot.querySelector(`clipPath rect`)?.getAttribute(`x`))
       return [Number(plot.querySelector(`.bar-label`)?.getAttribute(`x`)), clip_x]
@@ -801,7 +802,7 @@ describe(`BarPlot`, () => {
       { width: 800, height: 400 },
     )
     const series_groups = plot.querySelectorAll(`.bar-series`)
-    expect(series_groups.length).toBeGreaterThan(0)
+    expect(series_groups).toHaveLength(props.series?.length ?? 0)
     // each series' first bar leaves the 140x50 fallback tooltip room to sit at anchor + offset
     for (const group of series_groups) {
       const [{ x: rect_x, y: rect_y, width, height }] = bar_rects(group)

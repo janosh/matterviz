@@ -29,8 +29,8 @@ type SimpleAtomColorMode = Exclude<AtomColorMode, `property` | `custom`>
 type AtomColorFn = (site: Site, idx: number) => number | string
 
 interface AtomColorBase {
-  color_scale: ColorScale
-  scale_type: ColorScaleType
+  color_scale?: ColorScale
+  scale_type?: ColorScaleType
 }
 
 // Keyed on `mode` so the fields a mode depends on cannot go missing (`{ mode: 'property' }`
@@ -333,7 +333,7 @@ const default_scale_type = (mode: AtomColorMode, property_key?: unknown): ColorS
   (mode === `property` && property_key === CNA_TYPE_PROPERTY)
     ? `categorical`
     : `continuous`
-const element_config = (color_scale: ColorScale): AtomColorConfig => ({
+const element_config = (color_scale = DEFAULT_COLOR_SCALE): AtomColorConfig => ({
   mode: `element`,
   color_scale,
   scale_type: default_scale_type(`element`),

@@ -189,9 +189,9 @@ export interface IsosurfaceLayer {
   opacity: number
   visible: boolean
   // When true, also render the -isovalue surface; of the two, the lobe drawn at a negative
-  // value takes `negative_color` and the positive one `color`
-  show_negative: boolean
-  negative_color: string
+  // value takes `negative_color` (default `color`) and the positive one `color`
+  show_negative?: boolean
+  negative_color?: string
   // Geometry-source volume ID
   volume_id: string
   // Scalar-color-source volume ID; unset preserves solid-color behavior
@@ -351,7 +351,7 @@ export const auto_volume_layer = (
 // mirrored lobe -max <= isovalue < -min; these meet in one interval (null if neither draws)
 export function surface_isovalue_band(
   { min, max }: Pick<DataRange, `min` | `max`>,
-  show_negative: boolean,
+  show_negative = false,
 ): Vec2 | null {
   const intervals: Vec2[] = []
   if (max > 0) intervals.push([Math.max(min, 0), max])
@@ -404,7 +404,7 @@ const histogram_cache = new WeakMap<VolumetricData, Map<string, Uint32Array>>()
 export function isovalue_histogram(
   volume: VolumeSource,
   [low, high]: Vec2,
-  mirror: boolean,
+  mirror = false,
   n_bins = 64,
 ): Uint32Array {
   if (!is_local_volume(volume)) return new Uint32Array(n_bins)

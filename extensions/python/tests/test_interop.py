@@ -5,6 +5,7 @@ the plot functions and widgets taking them. Dict inputs are tested with each mod
 
 from __future__ import annotations
 
+import copy
 import json
 import lzma
 from collections.abc import Mapping
@@ -208,6 +209,37 @@ def test_structure_dict_pymatgen(pmg_structures: tuple[Structure, Structure]) ->
     ):
         assert structure_dict(obj) == obj.as_dict()
     assert structure_dict(oxidized)["sites"][0]["species"][0]["oxidation_state"] == 4
+
+
+@pytest.mark.parametrize("left_out", ["pbc", "xyz", "abc"])
+def test_structure_dict_completes_dicts(left_out: str) -> None:
+    """A dict without pbc, xyz or abc gets what MatterViz derives for JSON files."""
+    full = make_structure(TRICLINIC, ["Fe", "Fe"], BCC_COORDS)
+    lattice = {key: val for key, val in full["lattice"].items() if key != left_out}
+    first, second = full["sites"]
+    partial = {key: val for key, val in first.items() if key != left_out}
+    struct = {**full, "lattice": lattice, "sites": [partial, second]}
+    given = copy.deepcopy(struct)
+    assert_structs_close(structure_dict(struct), full)
+    assert struct == given  # not filled in place
+
+
+@pytest.mark.parametrize(
+    ("struct", "match"),
+    [
+        (
+            {"lattice": {"matrix": TRICLINIC}, "sites": [{}]},
+            r"sites\[0\] needs abc or xyz",
+        ),
+        ({"sites": [{"xyz": [0, 0, 0]}, {"abc": [0, 0, 0]}]}, r"sites\[1\] needs xyz"),
+    ],
+)
+def test_structure_dict_rejects_sites_without_position(
+    struct: dict[str, Any], match: str
+) -> None:
+    """A site needs Cartesian coordinates, or fractional ones in a lattice."""
+    with pytest.raises(ValueError, match=match):
+        structure_dict(struct)
 
 
 def test_structure_dict_ase(ase_atoms: tuple[Atoms, Atoms]) -> None:
