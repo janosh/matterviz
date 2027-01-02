@@ -812,8 +812,8 @@
       element={lanth_act_element as unknown as ChemicalElement}
       backdrop={page_backdrop.current}
       {style}
-      onmouseenter={() => (active_category = category)}
-      onmouseleave={() => (active_category = null)}
+      onmouseenter={() => !disabled && (active_category = category)}
+      onmouseleave={() => !disabled && (active_category = null)}
       symbol_style="font-size: 30cqw;"
       segments={placeholder_segments(category)} />
   {/each}
@@ -880,7 +880,9 @@
                 .map(
                   (val, idx) =>
                     `${names ? `${names[idx]}: ` : ``}${
-                      typeof val === `number` ? format_num(val, tile_props?.float_fmt) : val
+                      typeof val === `number` && Number.isFinite(val)
+                        ? format_num(val, tile_props?.float_fmt)
+                        : val || `n/a`
                     }`,
                 )
                 .join(`, `)}
