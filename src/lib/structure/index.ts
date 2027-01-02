@@ -61,7 +61,7 @@ export {
 } from './site.ts'
 export { default as Structure } from './Structure.svelte'
 export { structures_from_binary } from './binary.ts'
-export { structure_from_json } from './parsers/json.ts'
+export { is_structure_like, structure_from_json, type StructureLike } from './parsers/json.ts'
 export { default as StructureExplorer } from './StructureExplorer.svelte'
 export type { StructureSettings, StructureOptions } from './settings.ts'
 export { default as StructureGallery } from './StructureGallery.svelte'
