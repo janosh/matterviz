@@ -109,9 +109,15 @@ const schema_of = (
 }
 
 // What an option may hold, for the Python wrappers to reject typos: `type` names an object's
-// entry in OptionTypes, `values` are the words a string may be, `items` is the rule of a list's
-// items or a record's values. {} is anything: other kinds, free strings
-export type OptionRule = { type?: string; values?: readonly string[]; items?: OptionRule }
+// entry in OptionTypes, `values` are the words a string may be, with `scalars` if numbers or
+// booleans do too, `items` is the rule of a list's items or a record's values. {} is anything:
+// other kinds, free strings
+export type OptionRule = {
+  type?: string
+  values?: readonly string[]
+  scalars?: true
+  items?: OptionRule
+}
 // Name (the path an object type was first found at) -> key -> rule of its value
 export type OptionTypes = Record<string, Record<string, OptionRule>>
 
@@ -137,11 +143,12 @@ const option_rules = (checker: Checker, option_types: OptionTypes) => {
   // around: the lists and records holding these types
   const rule_of = (types: readonly Type[], path: string, around: Type[] = []): OptionRule => {
     const [objects, holders, words]: [Type[], Type[], string[]] = [[], [], []]
-    let [any_string, has_record] = [false, false]
+    let [any_string, has_record, scalars] = [false, false, false]
     for (const type of union_members(types)) {
       if (type.flags & (TypeFlags.Any | TypeFlags.Unknown | TypeFlags.TypeParameter)) return {}
       if (type.isStringLiteralType()) words.push(type.value)
       else if (is_string(type)) any_string = true
+      else if (type.flags & (TypeFlags.NumberLike | TypeFlags.BooleanLike)) scalars = true
       else if (type.flags & (TypeFlags.Object | TypeFlags.Intersection)) {
         const kind = object_kind(checker, type)
         if (kind) (item_of(type) ? holders : objects).push(type)
@@ -158,7 +165,8 @@ const option_rules = (checker: Checker, option_types: OptionTypes) => {
     const type = object_name(objects, path)
     return {
       ...(type && { type }),
-      ...(words.length && !any_string && { values: words.toSorted() }),
+      ...(words.length &&
+        !any_string && { values: words.toSorted(), ...(scalars && { scalars }) }),
       ...(Object.keys(items).length && { items }),
     }
   }

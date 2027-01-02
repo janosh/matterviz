@@ -153,6 +153,10 @@ describe.runIf(has_build)(`widget-model-schema.json`, () => {
     expect(types[`scatter_plot.title.font`]).toHaveProperty(`font_size`, {})
     expect(types[`scatter_plot.series[]`]).toHaveProperty(`y_error`)
     expect(types[`scatter_plot.x2_axis`].scale_type.values).toContain(`log`)
+    expect(types[`structure.slice_settings`].symmetric).toStrictEqual({
+      values: [`auto`],
+      scalars: true,
+    })
     expect(types[`structure.vector_configs[]`]).toHaveProperty(`color`)
     // every rule names an existing type
     for (let rule of Object.values(types).flatMap((fields) => Object.values(fields))) {

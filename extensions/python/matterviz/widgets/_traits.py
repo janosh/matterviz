@@ -119,8 +119,9 @@ _HTML_ATTRIBUTES = frozenset.intersection(
 
 def checked_options(value: Any, rule: dict[str, Any], label: str) -> Any:
     """Value of an option, its words in the case the component reads. A rule
-    (OptionRule in model-schema.ts) names a dict's ``type``, a string's ``values`` and
-    the ``items`` rule of a list or a dict with free keys, {} allows anything.
+    (OptionRule in model-schema.ts) names a dict's ``type``, a string's ``values``
+    (``scalars`` if numbers and bools are fine too) and the ``items`` rule of a list or
+    a dict with free keys, {} allows anything.
 
     Raises:
         TraitError: For a key or word the component would ignore.
@@ -147,9 +148,10 @@ def checked_options(value: Any, rule: dict[str, Any], label: str) -> Any:
             checked_options(val, items, f"{label}[{idx}]")
             for idx, val in enumerate(value)
         ]
-    if isinstance(value, str) and "values" in rule:
+    checked_types = str if "scalars" in rule else (str, int, float)
+    if "values" in rule and isinstance(value, checked_types):
         for word in rule["values"]:
-            if word.lower() == value.lower():
+            if word.lower() == str(value).lower():
                 return word
         raise tl.TraitError(f"{label}: {_unknown('value', value, rule['values'])}")
     return value

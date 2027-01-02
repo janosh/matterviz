@@ -387,6 +387,12 @@ describe(`scales`, () => {
       },
       { values: [-0], error: 0, expected: { min: -0, max: -0, n_finite: 2 } },
       { values: [1, 2], error: undefined, expected: { n_finite: 0 } },
+      // NaN for one side arrives from Python as null: no bar there
+      {
+        values: [3],
+        error: { lower: 1, upper: null } as unknown as ErrorValues,
+        expected: { min: 2, max: 3, min_positive: 2, n_finite: 2 },
+      },
       // a null gap is no point, though null - 1 is a finite -1
       {
         values: [100, null, 102] as number[],

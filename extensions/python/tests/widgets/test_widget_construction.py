@@ -807,6 +807,7 @@ def test_config_traits_normalize_on_assignment(
             {"series_idx": np.int64(0), "point_idx": np.int64(1)},
             {"series_idx": 0, "point_idx": 1},
         ),
+        "atom_type_mapping": ({1: np.str_("Fe")}, {"1": "Fe"}),
     }
     if widget.widget_type != "sankey":
         del valid_values["data"]
@@ -828,7 +829,10 @@ def test_config_traits_normalize_on_assignment(
             value = {"data-range": np.array([0.0, 1.5]), "data-count": np.int64(2)}
             expected: Any = {"data-range": [0.0, 1.5], "data-count": 2}
         elif any(isinstance(sub, tl.List) and sub._trait is None for sub in sub_traits):
-            value, expected = np.array([0.5, 1.0]), [0.5, 1.0]
+            # a list of words takes no numbers
+            words = trait.metadata.get("options", {}).get("items", {}).get("values")
+            expected = words[:2] if words else [0.5, 1.0]
+            value = np.array(expected)
         else:
             continue
         setattr(widget, name, value)
@@ -909,6 +913,7 @@ def test_scalar_traits_take_numpy_reject_non_finite(
             {"scale_type": "ln"},
             r"scale_type: .+ \['arcsinh', ",
         ),
+        (mv.scatter_plot, "color_scale", {"scheme": 42}, "scheme: unknown value 42"),
         (mv.scatter_plot, "ref_lines", [{"type": "line2"}], r"s\[0\].type: .+ 'line'"),
         (
             mv.scatter_plot,

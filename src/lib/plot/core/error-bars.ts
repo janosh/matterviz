@@ -30,9 +30,10 @@ export const error_bar_path = (span: Vec2, across: number, vertical: boolean, ca
 const is_asymmetric = (error: ErrorValues): error is AsymmetricError =>
   typeof error === `object` && !Array.isArray(error)
 
-// [lower, upper]. Untyped (Python/JSON) hosts can send one side only, which would crash per point
+// [lower, upper]. Untyped (Python/JSON) hosts can send one side only, which would crash per
+// point, or null for a side without a bar
 const two_sides = (error: AsymmetricError): AsymmetricError[`lower`][] => {
-  if (error.lower == null || error.upper == null) {
+  if (error.lower === undefined || error.upper === undefined) {
     throw new TypeError(
       `Asymmetric error needs both upper and lower, got ${JSON.stringify(error)}`,
     )
@@ -40,9 +41,9 @@ const two_sides = (error: AsymmetricError): AsymmetricError[`lower`][] => {
   return [error.lower, error.upper]
 }
 
-const side_getter = (side: number | readonly number[]): ((idx: number) => number) => {
-  if (typeof side === `number`) {
-    const magnitude = Number.isFinite(side) ? Math.abs(side) : 0
+const side_getter = (side: number | readonly number[] | null): ((idx: number) => number) => {
+  if (side === null || typeof side === `number`) {
+    const magnitude = is_finite_number(side) ? Math.abs(side) : 0
     return () => magnitude
   }
   return (idx) => {
