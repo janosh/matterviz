@@ -217,9 +217,10 @@ export default defineConfig({
     dedupe: [`three`],
   },
   plugins,
-  // One file per module worker (an inline worker has no URL to load chunks from)
+  // One file per worker (an inline one has no URL to load chunks from), as classic scripts:
+  // Chromium refuses module workers on file:// pages, i.e. in offline HTML exports
   worker: {
-    format: `es`,
+    format: `iife`,
     plugins: () => [moyo_wasm_from_cdn(), vite_plugin_json_gz()],
     rolldownOptions: { output: { codeSplitting: false } },
   },

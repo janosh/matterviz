@@ -377,12 +377,16 @@ def test_to_html_inline_renders_offline(
     ):
         page_errors: list[str] = []
         page.on("pageerror", lambda err: page_errors.append(str(err)))
+        logs: list[str] = []
+        page.on("console", lambda msg: logs.append(msg.text))
         page.goto(out_path.as_uri(), wait_until="domcontentloaded")
         page.wait_for_selector(f"#widget-root {selector}", timeout=20000)
         page.wait_for_timeout(1000)
         png_bytes = page.locator("#widget-root").screenshot(type="png")
 
     assert page_errors == []
+    # Chromium refuses module workers on file:// pages, the bundle's classic ones start
+    assert not [log for log in logs if "blob: workers refused" in log]
     assert png_bytes[:4] == b"\x89PNG"
     assert _blank_fraction(png_bytes) < 0.99  # real chart, not a blank frame
 

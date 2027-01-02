@@ -41,7 +41,7 @@ import {
 } from './reactive.svelte.ts'
 
 // Workers ship inline and run from blob: URLs (see vite.config.ts), which a page CSP may refuse
-await check_blob_workers(`MatterViz`)
+await check_blob_workers(`MatterViz`, `classic`)
 // Notebook cells clip their output: fixed panes overflow the cell instead of being cut off
 host.pane_position = `fixed`
 

@@ -148,7 +148,7 @@ for (const { load } of Object.values(WIDGETS).flatMap(({ drive }) => drive)) {
 }
 
 test(`importing the widget bundle probes blob: workers once and floats panes fixed`, () => {
-  expect(check_blob_workers_calls).toStrictEqual([[`MatterViz`]])
+  expect(check_blob_workers_calls).toStrictEqual([[`MatterViz`, `classic`]])
   // so a pane overflows its notebook cell instead of being cut off at the cell's bottom
   expect(host.pane_position).toBe(`fixed`)
 })
