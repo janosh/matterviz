@@ -274,7 +274,7 @@ describe(`canvas-draw: markers and hit testing`, () => {
   test(`find_hull_entry_at_mouse uses the scaled marker radius plus 5px slack, front point first`, () => {
     const canvas = {
       getBoundingClientRect: () => ({ left: 10, top: 10 }),
-    } as unknown as HTMLCanvasElement
+    } as HTMLCanvasElement
     const entry = { x: 100, y: 100, z: 0, is_stable: false } as ConvexHullEntry
     const point = { entry, projected: { x: 100, y: 100, depth: 0 } }
     const hit = (client_x: number, scale = 1, points = [point]) =>

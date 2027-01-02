@@ -437,7 +437,7 @@ const C4_OPS = [IDENTITY_MAT, ROT_Z_90, ROT_Z_180, ROT_Z_270]
 // moyo-wasm serializes nalgebra Matrix3 rotations as flat 9-arrays in COLUMN-major order
 // (number[] substitutes for Float64Array in tests)
 const make_op = (rot: Matrix3x3, translation: Vec3 = [0, 0, 0]) =>
-  ({ rotation: col_major(rot), translation }) as unknown as MoyoDataset[`operations`][number]
+  ({ rotation: col_major(rot), translation }) as MoyoDataset[`operations`][number]
 
 describe(`point_group_rotations`, () => {
   const ops_of = (rots: Matrix3x3[]) => rots.map((rot) => make_op(rot))

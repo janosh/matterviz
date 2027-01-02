@@ -184,7 +184,7 @@ describe(`parse_in_worker`, () => {
           terminate: vi.fn(),
         })
         prepare_workers.push(prepare_worker)
-        return prepare_worker as unknown as WorkerLike
+        return prepare_worker as WorkerLike
       }
       vi.spyOn(navigator, `hardwareConcurrency`, `get`).mockReturnValue(4)
       const content = filename.endsWith(`.h5`) ? new File([`HDF5`], filename) : `text`

@@ -14,6 +14,7 @@ import type { Group, PerspectiveCamera, Scene, WebGPURenderer } from 'three/webg
 import { Quaternion } from 'three/webgpu'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { stub_state, threlte_stub } from '../isosurface/threlte-stub.ts'
+import { stub } from '../stub.ts'
 
 // One shared context, so the test sees the camera and scene the component reads
 vi.mock(`@threlte/core`, async (original) => {
@@ -121,7 +122,7 @@ test(`captures light and fade the scene for the camera they render with`, () => 
   film_camera.position.set(20, 0, 0)
   film_camera.lookAt(0, 0, 0)
   const render = vi.fn()
-  render_scene({ render } as unknown as WebGPURenderer, scene, film_camera)
+  render_scene(stub<WebGPURenderer>({ render }), scene, film_camera)
   expect(render).toHaveBeenCalledWith(scene, film_camera)
   const cue = depth_cues.get(scene)
   expect([cue?.near.value, cue?.span.value]).toStrictEqual([
@@ -183,7 +184,7 @@ test(`css_background_rgb composites translucent ancestors across a shadow root, 
     getImageData: () => ({ data: Uint8ClampedArray.from(pixel) }),
   }
   vi.spyOn(HTMLCanvasElement.prototype, `getContext`).mockReturnValue(
-    context as unknown as CanvasRenderingContext2D,
+    stub<CanvasRenderingContext2D>(context),
   )
   vi.spyOn(window, `getComputedStyle`).mockImplementation(
     (node) =>

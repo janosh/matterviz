@@ -297,7 +297,7 @@ describe(`Export functionality`, () => {
     ])(
       `refuses a site with species %j in every format`,
       (species, problem) => {
-        const site = { ...make_site(`H`), species } as unknown as Site
+        const site = { ...make_site(`H`), species } as Site
         const structure: AnyStructure = {
           sites: [make_site(`H`), site],
           lattice: diag_lattice(2),

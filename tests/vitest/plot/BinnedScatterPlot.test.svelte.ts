@@ -31,6 +31,7 @@ import {
   trigger_intersection,
   trigger_resize_observer,
 } from '../setup.ts'
+import { stub } from '../stub.ts'
 
 // Shared deterministic point cloud; spreads y values without RNG overhead.
 const PSEUDO_RANDOM_MULTIPLIER = 48_271
@@ -696,12 +697,12 @@ describe(`BinnedScatterPlot`, () => {
       this: HTMLCanvasElement,
     ) {
       const layer = this.classList.contains(`marked-points`) ? `overlay` : `base`
-      return {
+      return stub<CanvasRenderingContext2D>({
         font: ``,
         measureText: () => ({ width: 0 }),
         ...Object.fromEntries(CANVAS_NOOP_METHODS.map((name) => [name, vi.fn()])),
         clearRect: () => clears[layer]++,
-      } as unknown as CanvasRenderingContext2D
+      })
     })
     const component = await mount_plot({
       series: [{ x: [0.4, 0.6], y: [0.5, 0.5], point_ids: [`selected`, `other`] }],

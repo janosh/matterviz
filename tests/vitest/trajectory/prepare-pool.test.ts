@@ -59,7 +59,7 @@ const make_workers = ({ hold = false } = {}) => {
       terminate: () => (worker.terminated = true),
       fail: (message: string) =>
         target.dispatchEvent(new ErrorEvent(`error`, { message, cancelable: true })),
-    }) as unknown as (typeof workers)[number]
+    }) as (typeof workers)[number]
     workers.push(worker)
     return worker
   }

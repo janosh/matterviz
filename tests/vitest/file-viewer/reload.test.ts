@@ -7,6 +7,7 @@ import type * as ParseWorkerModule from '#lib/file-viewer/parse-in-worker.ts'
 import { ParseWorkerError } from '#lib/file-viewer/parse-in-worker.ts'
 import { request_large_file_content } from '#lib/file-viewer/host-bridge.ts'
 import type { TrajectoryRun } from '#lib/trajectory/index.ts'
+import { stub } from '../stub.ts'
 import type * as SvelteModule from 'svelte'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 import { AlertCircle } from 'svelte-widgets/icons'
@@ -307,7 +308,7 @@ test(`settingsChanged re-applies theme and remounts the parsed result without re
 test(`settingsChanged remount keeps the trajectory run alive and never leaks it`, async () => {
   reset()
   const make_run = (): TrajectoryRun =>
-    ({ dispose: vi.fn(), frame_count: 3, metadata: {} }) as unknown as TrajectoryRun
+    stub<TrajectoryRun>({ dispose: vi.fn(), frame_count: 3, metadata: {} })
   const init_run = async (name: string): Promise<TrajectoryRun> => {
     const run = make_run()
     parse_file_content.mockResolvedValueOnce({ type: `trajectory`, data: run, filename: name })

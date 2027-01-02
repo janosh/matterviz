@@ -12,13 +12,13 @@ import {
   mouse,
   set_input,
 } from '../setup.ts'
+import { stub } from '../stub.ts'
 
-const mock_sym_data = {
+const mock_sym_data = stub<SymmetryDataset>({
   number: 225,
   hall_number: 523,
-  international_short: `Fm-3m`,
-  choice: ``,
-} as unknown as SymmetryDataset
+  hm_symbol: `F m -3 m`,
+})
 
 type CellSelectProps = ComponentProps<typeof CellSelect>
 

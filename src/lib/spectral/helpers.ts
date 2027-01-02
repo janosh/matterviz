@@ -670,7 +670,7 @@ export function normalize_band_structure(
     }),
     nb_bands: typeof rest.nb_bands === `number` ? rest.nb_bands : bands.length,
     labels_dict: rest.labels_dict ?? {},
-  } as unknown as types.BaseBandStructure
+  } as types.BaseBandStructure
 }
 
 // Electronic DOS in eV (null for a malformed `unit`), or kept as given when `energy_unit` is

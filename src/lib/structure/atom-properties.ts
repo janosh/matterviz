@@ -352,7 +352,7 @@ export function normalize_atom_color_config(config: unknown): AtomColorConfig {
   const scale_type = is_color_scale_type(candidate.scale_type)
     ? candidate.scale_type
     : default_scale_type(mode, candidate.property_key)
-  const candidate_config = candidate as unknown as AtomColorConfig
+  const candidate_config = config as AtomColorConfig
   const finalize = (normalized: AtomColorConfig): AtomColorConfig =>
     configs_equal(candidate_config, normalized) ? candidate_config : normalized
 

@@ -414,7 +414,7 @@ describe(`scales`, () => {
 
     // untyped hosts can send one side of an asymmetric error
     test(`rejects a one-sided asymmetric error`, () => {
-      const error = { upper: 1 } as unknown as ErrorValues
+      const error = { upper: 1 } as ErrorValues
       expect(() => accumulate_error_extent(empty_extent(), [1], error)).toThrow(
         `Asymmetric error needs both upper and lower, got {"upper":1}`,
       )

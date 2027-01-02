@@ -115,7 +115,7 @@ describe(`parity`, () => {
   test.each([`r2`, `toString`])(
     `an unknown metric %s throws naming the known ones`,
     (name) => {
-      const config = { metrics: [name] } as unknown as Parameters<typeof parity_overlays>[1]
+      const config = { metrics: [name] } as Parameters<typeof parity_overlays>[1]
       expect(() => parity_overlays(pairs, config, {})).toThrow(
         `parity: unknown metric '${name}', expected one of MAE, RMSE, MSE, MAPE, R2, R2_adj`,
       )

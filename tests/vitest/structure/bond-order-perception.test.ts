@@ -31,7 +31,7 @@ function make_input(elements: ElementSymbol[], coords: Vec3[], edges: Vec2[]) {
     xyz: coords[idx],
     abc: [0, 0, 0],
     label: `${element}${idx}`,
-  })) as unknown as Site[]
+  })) as Site[]
   const bonds: BondPair[] = edges.map(([idx_1, idx_2]) => ({
     pos_1: coords[idx_1],
     pos_2: coords[idx_2],

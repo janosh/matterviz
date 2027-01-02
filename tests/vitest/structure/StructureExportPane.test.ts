@@ -18,6 +18,7 @@ import { set_download_handler } from 'svelte-widgets/browser'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test'
 import { type_into, doc_query, mock_canvas_context } from '../setup.ts'
 import { simple_structure } from '../test-fixtures.ts'
+import { stub } from '../stub.ts'
 
 const mount_pane = (props: ComponentProps<typeof StructureExportPane>) =>
   mount(StructureExportPane, {
@@ -224,10 +225,7 @@ describe(`StructureExportPane`, () => {
       vi.fn(),
     )
     camera_flight_registry.set(canvas, controller)
-    renderer_registry.set(canvas, {
-      init: async () => {},
-      render: vi.fn(),
-    } as unknown as WebGPURenderer)
+    renderer_registry.set(canvas, stub<WebGPURenderer>({ init: vi.fn(), render: vi.fn() }))
     scene_registry.set(canvas, { scene: mock_scene, camera })
     return { canvas, controller }
   }

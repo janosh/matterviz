@@ -499,7 +499,7 @@ describe(`perf baselines`, { timeout: 120_000 }, () => {
       font: ``,
       measureText: (text: string) => ({ width: 6 * text.length }),
       ...Object.fromEntries(stubs.map((name) => [name, () => undefined])),
-    } as unknown as CanvasRenderingContext2D)
+    } as CanvasRenderingContext2D)
   })
   afterEach(cleanup)
   afterAll(() => {
@@ -694,7 +694,7 @@ describe(`perf baselines`, { timeout: 120_000 }, () => {
       std_linear: eye,
       std_origin_shift: [0, 0, 0],
       std_rotation_matrix: eye,
-    } as unknown as SymmetryDataset
+    } as SymmetryDataset
     await measure(`transform_cell 4000 sites with site properties`, () => {
       const { sites: transformed } = transform_cell(structure, `conventional`, sym_data)
       expect(transformed[0].properties.tag).toBe(3999)

@@ -82,9 +82,7 @@ describe(`group_axis_series`, () => {
 
 describe(`assign_axes`, () => {
   test.each([`right`, `y3`, null])(`rejects explicit y_axis=%j`, (y_axis) => {
-    const series = [
-      create_series(`Energy`, `eV`, { y_axis } as unknown as Partial<AxisValueSeries>),
-    ]
+    const series = [create_series(`Energy`, `eV`, { y_axis } as Partial<AxisValueSeries>)]
     expect(() => assign_axes(series)).toThrow(/expected 'y' or 'y2'/)
   })
 

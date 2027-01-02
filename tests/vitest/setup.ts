@@ -392,7 +392,7 @@ export const flush_set = <State extends object>(state: State, patch: Partial<Sta
 export const set_select = (select: HTMLSelectElement, value: string): void => {
   // Svelte's select bind reads `option:checked`; happy-dom does not match that selector.
   type QueryableSelect = { querySelector: (selector: string) => Element | null }
-  const queryable_select = select as unknown as QueryableSelect
+  const queryable_select = select as QueryableSelect
   const original_query = queryable_select.querySelector
   queryable_select.querySelector = (selector: string) => {
     if (selector === `:checked`) {
@@ -784,7 +784,7 @@ export const mock_canvas_context = (
       height,
     }),
     ...overrides,
-  } as unknown as CanvasRenderingContext2D
+  } as CanvasRenderingContext2D
   vi.spyOn(HTMLCanvasElement.prototype, `getContext`).mockImplementation(function (
     this: HTMLCanvasElement,
   ) {

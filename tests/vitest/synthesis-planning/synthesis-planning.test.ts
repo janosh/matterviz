@@ -410,7 +410,7 @@ describe(`analyze_selectivity`, () => {
       })),
       energy_per_atom: energy,
       driving_force: energy,
-    }) as unknown as SynthesisReaction
+    }) as SynthesisReaction
 
   const rival = { phase: { formula: `A2O3` }, driving_force: 0 } as CompetingPhase
   // oxfmt-ignore

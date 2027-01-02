@@ -171,7 +171,7 @@ describe(`collect_trajectory_rdf`, () => {
     ),
     [
       `a lattice-less frame`,
-      () => run_of([{ sites: rocksalt().sites } as unknown as Crystal]),
+      () => run_of([{ sites: rocksalt().sites } as Crystal]),
       /this structure has no lattice/,
     ],
     [

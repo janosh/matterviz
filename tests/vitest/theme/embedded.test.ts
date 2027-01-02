@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { detect_parent_theme, watch_theme } from '#lib/theme/embedded.ts'
+import { stub } from '../stub.ts'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test'
 
 const observers: FakeMutationObserver[] = []
@@ -32,12 +33,12 @@ beforeEach(() => {
   observed_targets.length = 0
   prefers_dark = false
   globalThis.MutationObserver = FakeMutationObserver
-  globalThis.matchMedia = ((query: string) => ({
+  globalThis.matchMedia = stub<typeof matchMedia>((query: string) => ({
     matches: query.includes(`dark`) ? prefers_dark : !prefers_dark,
     media: query,
     addEventListener: () => {},
     removeEventListener: () => {},
-  })) as unknown as typeof matchMedia
+  }))
 })
 
 afterEach(() => {
@@ -60,12 +61,12 @@ const make_shadow_element = (): { host: HTMLElement; inner: HTMLElement } => {
 
 // a class change on <body>, which every widget's ancestor chain passes through
 const trigger_dom_mutation = (): void => {
-  const record = {
+  const record = stub<MutationRecord>({
     type: `attributes`,
     attributeName: `class`,
     target: document.body,
     oldValue: `stale-theme-class`,
-  } as unknown as MutationRecord
+  })
   for (const observer of observers) {
     if (!observer.disconnected) observer.callback_fn([record], observer)
   }

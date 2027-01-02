@@ -19,6 +19,7 @@ import { crc32 } from 'node:zlib'
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vite-plus/test'
 import { png_blob } from '../test-fixtures.ts'
 import { pose } from './mount.ts'
+import { stub } from '../stub.ts'
 
 vi.mock(`svelte-widgets/browser`, async (import_original) => ({
   ...(await import_original<Record<string, unknown>>()),
@@ -116,7 +117,7 @@ function make_canvas_with_renderer(toBlob_impl?: (callback_fn: BlobCallback) => 
           .mockReturnValue({ device: { limits: { maxTextureDimension2D: 8192 } } }),
       }),
   }
-  renderer_registry.set(canvas, renderer as unknown as WebGPURenderer)
+  renderer_registry.set(canvas, stub<WebGPURenderer>(renderer))
   // supersampled PNGs are downscaled into an offscreen canvas that encodes like the live one
   const offscreen = mock_offscreen_canvas()
   offscreen.toBlob = canvas.toBlob
@@ -321,8 +322,8 @@ const mock_offscreen_canvas = (): HTMLCanvasElement & {
     }),
     toBlob: make_mock_canvas().toBlob,
   }
-  vi.spyOn(document, `createElement`).mockReturnValue(canvas as unknown as HTMLElement)
-  return canvas as unknown as HTMLCanvasElement & { getContext: ReturnType<typeof vi.fn> }
+  vi.spyOn(document, `createElement`).mockReturnValue(stub<HTMLCanvasElement>(canvas))
+  return canvas as HTMLCanvasElement & { getContext: ReturnType<typeof vi.fn> }
 }
 
 describe(`canvas_to_png_blob`, () => {
@@ -866,7 +867,7 @@ describe(`record_video`, () => {
       }),
     }
     vi.spyOn(document, `createElement`).mockReturnValue(
-      capture_canvas as unknown as HTMLCanvasElement,
+      stub<HTMLCanvasElement>(capture_canvas),
     )
     const expected_error = new Error(error_message)
     if (outcome === `restore-size-error`)

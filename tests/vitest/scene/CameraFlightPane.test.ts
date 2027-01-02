@@ -6,6 +6,7 @@ import { type WebGPURenderer, PerspectiveCamera, Scene } from 'three/webgpu'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { doc_query, drag, fire, keydown, mock_canvas_context, pointer } from '../setup.ts'
 import { flight_controller } from './mount.ts'
+import { stub } from '../stub.ts'
 import type { ExportProps } from 'svelte-widgets/export'
 
 // A flight pane over a 10-frame timeline, with an orbit planned
@@ -19,8 +20,8 @@ async function mount_orbit(extra: Pick<ExportProps, `export_formats` | `on_expor
   const camera = new PerspectiveCamera(50)
   camera.position.set(0, 0, 10)
   camera_flight_registry.set(canvas, flight_controller(camera))
-  const renderer = { init: async () => {}, render: vi.fn() }
-  renderer_registry.set(canvas, renderer as unknown as WebGPURenderer)
+  const renderer = { init: vi.fn(), render: vi.fn() }
+  renderer_registry.set(canvas, stub<WebGPURenderer>(renderer))
   scene_registry.set(canvas, { scene: new Scene(), camera })
   const timeline = { start: 0, end: 9, current: 4, prepare: async () => {} }
   const props = { open: true, canvas, timeline, on_show_export: vi.fn(), ...extra }

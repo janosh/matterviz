@@ -638,7 +638,7 @@ describe(`characteristic_atom_spacing`, () => {
       good.lattice.pbc = [periodic, periodic, periodic]
       const expected = characteristic_atom_spacing(good)
       const sites = good.sites.map((site, idx) => ({ ...site, label: `Au${idx + 1}`, abc }))
-      const damaged = { ...good, sites } as unknown as Crystal
+      const damaged = { ...good, sites } as Crystal
       expect(characteristic_atom_spacing(damaged)).toBeCloseTo(expected, 6)
       if (abc) {
         const encoded = encode_frame({ step: 0, structure: damaged })

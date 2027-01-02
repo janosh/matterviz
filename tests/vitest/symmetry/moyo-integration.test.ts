@@ -762,7 +762,7 @@ describe(`transform_cell carries site properties`, () => {
       std_linear: eye,
       std_origin_shift: [0, 0, 0],
       std_rotation_matrix: eye,
-    } as unknown as SymmetryDataset)
+    } as SymmetryDataset)
     expect(result.sites.map((site) => site.properties.tag)).toStrictEqual(
       [...input_abc.keys()].toReversed(),
     )

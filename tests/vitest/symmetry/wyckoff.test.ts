@@ -19,6 +19,7 @@ import {
   make_crystal,
   make_wyckoff_dataset,
 } from '../test-fixtures.ts'
+import { stub } from '../stub.ts'
 
 describe(`wyckoff_positions_from_moyo`, () => {
   // A plain MoyoDataset (straight from @spglib/moyo-wasm, never through analyze_structure) has
@@ -26,7 +27,7 @@ describe(`wyckoff_positions_from_moyo`, () => {
   test(`returns [] for null or a plain MoyoDataset without input_cell`, () => {
     expect(wyckoff_positions_from_moyo(null)).toStrictEqual([])
     const { input_cell: _input, ...plain } = make_wyckoff_dataset([[0, 0, 0]], [1], [`1a`])
-    expect(wyckoff_positions_from_moyo(plain as unknown as MoyoDataset)).toStrictEqual([])
+    expect(wyckoff_positions_from_moyo(plain as MoyoDataset)).toStrictEqual([])
   })
 
   // moyo echoes back the atomic numbers analyze_structure handed it, so one off the table
@@ -201,7 +202,7 @@ describe(`wyckoff_positions_from_moyo`, () => {
       std_linear: [1, 0, 0, 0, 1, 0, 0, 0, 1],
       std_origin_shift: [0, 0, 0],
       orig_site_indices_by_input_idx: [[0]],
-    } as unknown as SymmetryDataset
+    } as SymmetryDataset
     expect(wyckoff_positions_from_moyo(primitive_input)).toStrictEqual([
       { wyckoff: `4a`, elem: `Cu`, abc: [0, 0, 0], site_indices: [0], site_symmetry: `m-3m` },
     ])
@@ -277,7 +278,7 @@ describe(`map_wyckoff_to_all_atoms`, () => {
     make_crystal(1, sites)
 
   const mock_sym_data = (): MoyoDataset =>
-    ({
+    stub<MoyoDataset>({
       operations: [
         { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [0, 0, 0] }, // Identity
         { rotation: [-1, 0, 0, 0, -1, 0, 0, 0, -1], translation: [0, 0, 0] }, // Inversion
@@ -296,7 +297,7 @@ describe(`map_wyckoff_to_all_atoms`, () => {
       site_symmetry_symbols: [],
       std_origin_shift: [0, 0, 0],
       symprec: 1e-6,
-    }) as unknown as MoyoDataset
+    })
 
   const h_row: WyckoffPos = { wyckoff: `1a`, elem: `H`, abc: [0, 0, 0], site_indices: [0] }
   const h_crystal = mock_structure([{ abc: [0, 0, 0], element: `H` }])

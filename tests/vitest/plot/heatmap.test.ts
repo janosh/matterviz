@@ -119,7 +119,7 @@ test.each([
     },
   }
   const rows = [Uint32Array.of(1, 2), Uint32Array.of(3, 4)]
-  paint_cells(ctx as unknown as CanvasRenderingContext2D, rows, x_edges, y_edges)
+  paint_cells(ctx as CanvasRenderingContext2D, rows, x_edges, y_edges)
   expect(canvas.map((line) => line.join(``))).toStrictEqual(expected)
 })
 

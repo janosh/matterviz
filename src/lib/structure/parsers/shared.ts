@@ -173,7 +173,7 @@ export const row_tokens = (row: string, min_tokens: number, expected: string): s
 }
 
 // Arrays and typed arrays (HDF5 readers hand out Float64Array rows) both count as rows
-const is_array_like = (value: unknown): value is ArrayLike<unknown> =>
+export const is_array_like = (value: unknown): value is ArrayLike<unknown> =>
   Array.isArray(value) || ArrayBuffer.isView(value)
 
 export const vec3_from_values = (values: unknown, context: string): Vec3 => {

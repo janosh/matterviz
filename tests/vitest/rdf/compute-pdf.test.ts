@@ -283,7 +283,7 @@ describe(`reduced PDF G(r)`, () => {
   // fail to exist has to say so rather than return NaN or Infinity.
   // oxfmt-ignore
   test.each([
-    [`no lattice`, { sites: cubic_cell(`Cu`, FCC_FACE_CENTRES).sites } as unknown as Crystal, /must have a lattice/],
+    [`no lattice`, { sites: cubic_cell(`Cu`, FCC_FACE_CENTRES).sites } as Crystal, /must have a lattice/],
     [`zero cell volume`, make_crystal([[1, 0, 0], [2, 0, 0], [0, 0, 1]], [[`Cu`, [0, 0, 0]]]), /volume is 0 Å³/],
     [`no sites`, make_crystal(4, []), /has 0 atoms/],
   ])(`number_density rejects a crystal with %s`, (_name, structure, pattern) => {

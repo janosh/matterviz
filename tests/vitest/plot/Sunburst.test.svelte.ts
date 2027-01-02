@@ -572,7 +572,7 @@ describe(`Sunburst label selection`, () => {
     vi.spyOn(globalThis, `getSelection`).mockReturnValue({
       isCollapsed: false,
       anchorNode: label,
-    } as unknown as Selection)
+    } as Selection)
     await fire(arc_path(plot, `A`))
     // the mouseup ending a selection drag must not zoom or fire click handlers
     expect(on_zoom).not.toHaveBeenCalled()

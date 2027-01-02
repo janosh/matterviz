@@ -21,6 +21,7 @@ import {
   fire,
 } from '../setup.ts'
 import HeatmapMatrixReplacementHarness from './HeatmapMatrixReplacementHarness.svelte'
+import { stub } from '../stub.ts'
 import * as figure_export from 'svelte-widgets/figure-export'
 
 // the real drawing, which one test replaces: happy-dom encodes no raster image
@@ -1280,9 +1281,9 @@ test.each([
     vi.spyOn(Element.prototype, `getBoundingClientRect`).mockReturnValue(
       DOMRect.fromRect({ width: 40, height: 20 }),
     )
-    vi.spyOn(Range.prototype, `getClientRects`).mockReturnValue([
-      DOMRect.fromRect({ width: 8, height: 12 }),
-    ] as unknown as DOMRectList)
+    vi.spyOn(Range.prototype, `getClientRects`).mockReturnValue(
+      stub<DOMRectList>([DOMRect.fromRect({ width: 8, height: 12 })]),
+    )
     const props = { show_controls: `hover`, show_values: true, on_export } as const
     mount_matrix({ values: numbered_values, ...axes, ...props })
     await tick()

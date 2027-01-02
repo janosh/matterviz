@@ -280,7 +280,7 @@ describe(`scattering_length dispatch`, () => {
   })
 
   test(`unknown radiation type throws`, () => {
-    expect(() => scattering_length(`Fe`, `muon` as unknown as RadiationType)).toThrow(
+    expect(() => scattering_length(`Fe`, `muon` as RadiationType)).toThrow(
       /Unknown radiation type muon/,
     )
   })

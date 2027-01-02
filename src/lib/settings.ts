@@ -152,7 +152,7 @@ type NormalizeSettings<Definition> = {
     : NormalizeSettings<Definition[Key]>
 }
 const define_settings = <Definition extends SettingsDefinition>(definition: Definition) =>
-  definition as unknown as NormalizeSettings<Definition>
+  definition as NormalizeSettings<Definition>
 const typed_setting = <Value>(definition: SettingType<Value>): SettingType<Value> => definition
 const color_scale_setting = (target: string) =>
   typed_setting<ColorScale>({

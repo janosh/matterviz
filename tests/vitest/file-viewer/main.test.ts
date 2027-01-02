@@ -57,7 +57,7 @@ const fixture_base64 = (name: string, gzip = false): string => {
   const bytes = readFileSync(resolve(import.meta.dirname, `../fixtures/vasp-hdf5/${name}`))
   return (gzip ? gzip_sync(bytes) : bytes).toString(`base64`)
 }
-const make_container = () => ({ style: {}, innerHTML: `` }) as unknown as HTMLElement
+const make_container = () => ({ style: {}, innerHTML: `` }) as HTMLElement
 const last_mount_props = () =>
   vi.mocked(mount).mock.calls.at(-1)?.[1]?.props as Record<string, unknown>
 // Run `body` with host `defaults` in the bootstrap payload create_display reads, then restore

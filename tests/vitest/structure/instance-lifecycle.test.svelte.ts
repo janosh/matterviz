@@ -1426,7 +1426,7 @@ test.each([
 
 test(`Scene resolves bond colors per mode and reuses them for matching inputs`, () => {
   // Vitest's TS loader sees the legacy *.svelte declaration; this is a Svelte 5 component.
-  const component_module = bond_component as unknown as {
+  const component_module = bond_component as {
     default: Component<ComponentProps<typeof Bond>>
   }
   const original_bond = component_module.default

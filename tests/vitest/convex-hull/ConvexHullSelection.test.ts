@@ -84,7 +84,7 @@ const make_canvas_context = (
         return vi.fn()
       },
     },
-  ) as unknown as CanvasRenderingContext2D
+  ) as CanvasRenderingContext2D
 const canvas_context = make_canvas_context(document.createElement(`canvas`))
 // clearRect opens every repaint, so counting it per layer says which canvas actually redrew.
 const count_canvas_clears = (): { base: number; overlay: number } => {

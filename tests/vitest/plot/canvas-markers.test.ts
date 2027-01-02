@@ -10,6 +10,7 @@ import {
   SPRITE_MIN_MARKERS,
 } from '#lib/plot/core/canvas-markers.svelte.ts'
 import { prepare_canvas } from '#lib/plot/core/utils.ts'
+import { stub } from '../stub.ts'
 import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
 
 afterEach(() => {
@@ -44,7 +45,7 @@ const fake_ctx = () => {
       },
     })
   }
-  return ctx as unknown as CanvasRenderingContext2D & { calls: Call[] }
+  return stub<CanvasRenderingContext2D & { calls: Call[] }>(ctx)
 }
 // One marker as the tests write it, flat: position, opacity and its style fields
 type CanvasMarker = { cx: number; cy: number; opacity: number; style: MarkerStyle }

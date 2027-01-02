@@ -182,7 +182,7 @@ describe(`RdfPlot`, () => {
   // the right structure; a pattern has no structure to point into
   test(`mixed patterns and structures: hovers report the curve and the atoms behind it`, async () => {
     const scatter = vi.spyOn(
-      plot_module as unknown as {
+      plot_module as {
         ScatterPlot: Component<{
           series?: { label?: string; y: readonly number[] }[]
           on_point_hover?: (event: {
@@ -544,7 +544,7 @@ describe(`PdfPlot`, () => {
       pdf_structure: {
         first: po_crystal(3.35),
         second: po_crystal(3.4),
-        third: { sites: po_crystal(3).sites } as unknown as Crystal, // fails before the search
+        third: { sites: po_crystal(3).sites } as Crystal, // fails before the search
       },
       pdf_error: `parent note`,
     })

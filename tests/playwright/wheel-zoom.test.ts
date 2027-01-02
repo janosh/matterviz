@@ -59,7 +59,7 @@ async function wheel_over(page: Page, root: Locator, zoom = false) {
       .not.toBe(start_y)
   }
   return page.evaluate((start) => {
-    const { last_wheel } = globalThis as unknown as { last_wheel?: WheelEvent }
+    const { last_wheel } = globalThis as { last_wheel?: WheelEvent }
     return { scrolled: globalThis.scrollY - start, prevented: last_wheel?.defaultPrevented }
   }, start_y)
 }

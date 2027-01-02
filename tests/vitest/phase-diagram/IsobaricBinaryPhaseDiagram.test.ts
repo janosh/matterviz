@@ -1193,12 +1193,7 @@ describe(`IsobaricBinaryPhaseDiagram`, () => {
     ],
     [
       `boundary without phases or points`,
-      {
-        data: {
-          ...eutectic,
-          boundaries: [{ kind: `liquidus` }],
-        } as unknown as BinaryPhaseDiagram,
-      },
+      { data: { ...eutectic, boundaries: [{ kind: `liquidus` }] } as BinaryPhaseDiagram },
       /boundaries\[0\] phases must be an array of ids; boundaries\[0\] has 0 points/,
       false,
     ],

@@ -684,10 +684,7 @@ describe(`NebViewer`, () => {
 
   test(`passes path-wide vector maxima per key to Structure`, async () => {
     type StructProps = ComponentProps<typeof structure_index.Structure>
-    const spy = vi.spyOn(
-      structure_index as unknown as { Structure: Component<StructProps> },
-      `Structure`,
-    )
+    const spy = vi.spyOn(structure_index as { Structure: Component<StructProps> }, `Structure`)
     // forces peak at image 1, magmoms at image 2: each key keeps its own path max
     const paths = [
       [0.2, 1],

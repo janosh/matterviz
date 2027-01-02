@@ -643,7 +643,7 @@ export const make_wyckoff_dataset = (
     std_linear: [1, 0, 0, 0, 1, 0, 0, 0, 1],
     orig_site_indices_by_input_idx:
       orig_site_indices_by_input_idx ?? positions.map((_pos, idx) => [idx]),
-  } as unknown as SymmetryDataset
+  } as SymmetryDataset
 }
 
 // Test structure fixtures

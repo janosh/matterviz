@@ -1,3 +1,4 @@
+import { stub } from '../stub.ts'
 import { stub_reduced_motion } from '../setup.ts'
 import { create_placed_tween } from '#lib/plot/core/placed-tween.svelte.ts'
 import { flushSync } from 'svelte'
@@ -128,7 +129,7 @@ test(`create_placed_tween refreshes frozen placements when decorations change`, 
 
   flushSync()
   expect(observed_targets).toStrictEqual(new Set([decoration, tick_label]))
-  const resize_entry = { target: tick_label } as unknown as ResizeObserverEntry
+  const resize_entry = stub<ResizeObserverEntry>({ target: tick_label })
   const resize = (): void =>
     flushSync(() => resize_callback?.([resize_entry], {} as ResizeObserver))
   resize()

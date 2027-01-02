@@ -79,7 +79,7 @@ describe(`HullSelection: copy and hover preview`, () => {
   const with_structure = (entry_id: string) => ({
     ...entry,
     entry_id,
-    structure: { sites: [], entry_id } as unknown as AnyStructure,
+    structure: { sites: [], entry_id } as AnyStructure,
   })
   const [entry_a, entry_b] = [with_structure(`a`), with_structure(`b`)]
   const no_structure = { ...entry, entry_id: `c` }

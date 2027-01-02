@@ -167,7 +167,7 @@ function simulate_copy(
     isCollapsed: is_collapsed,
     anchorNode: selection_outside ? node_outside : node_inside,
     focusNode: selection_outside ? node_outside : node_inside,
-  } as unknown as Selection)
+  } as Selection)
 
   let text = ``
   let type = ``
