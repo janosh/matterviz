@@ -41,47 +41,24 @@ test(`every d3-scale-chromatic interpolate* export is a registered interpolator`
   )
 })
 
+// oxfmt-ignore
 test.each([
   [[`white`, `red`], 0.5, `rgb(255, 128, 128)`],
   [[`#000`, `#f00`, `#fff`], 0.25, `rgb(128, 0, 0)`],
-  [
-    [
-      [0, `white`],
-      [0.8, `white`],
-      [1, `black`],
-    ],
-    0.9,
-    `rgb(128, 128, 128)`,
-  ],
-  [[`white`, `red`], 2, `rgb(255, 0, 0)`], // clamped
-] as [ColorStops, number, string][])(
-  `color stops %j at %f give %s`,
-  (scheme, at, expected) => {
-    expect(color_stops_interpolator(scheme)(at)).toBe(expected)
-    expect(is_color_scale({ scheme })).toBe(true)
-  },
-)
+  [[[0, `white`], [0.8, `white`], [1, `black`]], 0.9, `rgb(128, 128, 128)`],
+  [[`#000`, `#808080`], 2, `rgb(128, 128, 128)`], // clamped
+] as [ColorStops, number, string][])(`color stops %j at %f give %s`, (scheme, at, expected) => {
+  expect(color_stops_interpolator(scheme)(at)).toBe(expected)
+  expect(is_color_scale({ scheme })).toBe(true)
+})
 
+// oxfmt-ignore
 test.each([
   [[`red`], `needs at least two colors`],
   [[`red`, `nope`], `"nope" is not a hex, rgb, hsl or named color`],
   [[[0, `red`], `blue`], `is not a hex`],
-  [
-    [
-      [0, `red`],
-      [0.5, `blue`],
-    ],
-    `fractions must ascend from 0 to 1, got 0, 0.5`,
-  ],
-  [
-    [
-      [0, `red`],
-      [0.7, `tan`],
-      [0.3, `tan`],
-      [1, `blue`],
-    ],
-    `fractions must ascend`,
-  ],
+  [[[0, `red`], [0.5, `blue`]], `fractions must ascend from 0 to 1, got 0, 0.5`],
+  [[[0, `red`], [0.7, `tan`], [0.3, `tan`], [1, `blue`]], `fractions must ascend`],
 ])(`color stops %j throw: %s`, (scheme, message) => {
   expect(() => color_stops_interpolator(scheme as ColorStops)).toThrow(message)
   expect(is_color_scale({ scheme })).toBe(false)

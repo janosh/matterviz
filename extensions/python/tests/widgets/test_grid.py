@@ -68,10 +68,9 @@ def test_widget_grid_static_repr(monkeypatch: pytest.MonkeyPatch) -> None:
     assert bundle == {"image/png": (grid, {"width": 720, "dpi": 96})}
     # used to crash with AttributeError: 'Label' object has no attribute 'to_img'
     mixed_grid = widget_grid({"plot": BarPlotWidget(), "note": ipw.Label("hi")})
+    message = r"got \{\"<b style=.*>note</b>\": 'Label'\}"
     for export in (mixed_grid.to_html, mixed_grid.to_img):
-        with pytest.raises(
-            TypeError, match=r"got \{\"<b style=.*>note</b>\": 'Label'\}"
-        ):
+        with pytest.raises(TypeError, match=message):
             export()
 
 
@@ -79,21 +78,20 @@ def test_grid_export_markup() -> None:
     """Nested grids become nested markup whose panels take the widgets in order. Columns
     keep their relative widths; a row is as tall as its panel where css sets a height.
     """
-    plots = [
-        BarPlotWidget(css=css)
-        for css in ("", "height: 9em; color: red", "max-height: 1px", "")
-    ]
+    css_rules = ("", "height: 9em; color: red", "max-height: 1px", "")
+    plots = [BarPlotWidget(css=css) for css in css_rules]
     stack = widget_grid(plots[1:], n_cols=1)
     grid = widget_grid({"a<b": plots[0], "": stack}, n_cols=[450, 300])
     body, widgets = grid._markup()
     assert [id(one) for one in widgets] == list(map(id, plots))
-    cols = "minmax(0, 1.5fr) minmax(0, 1.0fr)"
-    assert f"style='grid-template:min-content minmax(0, 1fr) / {cols}'" in body
     assert body.count("class='panel' style=''") == 3
     assert "class='panel' style='min-height:0;height: 9em'" in body
-    rows = ["auto", "minmax(0, 1fr)", "minmax(0, 1fr)"]
-    stacked = " ".join(f"min-content {row}" for row in rows)
-    assert f"style='grid-template:{stacked} / repeat(1, minmax(0, 1fr))'" in body
+    row = "min-content minmax(0, 1fr)"
+    for template in (
+        f"{row} / minmax(0, 1.5fr) minmax(0, 1.0fr)",
+        f"min-content auto {row} {row} / repeat(1, minmax(0, 1fr))",
+    ):
+        assert f"style='grid-template:{template}'" in body
     assert f"<figcaption>{TITLE_HTML.format('a&lt;b')}</figcaption>" in body
     with pytest.raises(ValueError, match="empty widget grid"):
         WidgetGrid().to_html()
@@ -131,8 +129,7 @@ def test_grid_shared_legend() -> None:
     assert first.legend == {"shared": name}
     assert nested.legend == {"wrap": True, "shared": name}
     assert hides.legend is None
-    assert len(grid.children) == 5
-    assert grid.children[-1] is grid.legend
+    assert (len(grid.children), grid.children[-1]) == (5, grid.legend)
     assert grid.legend.layout.grid_column == "1 / -1"
 
     grid = widget_grid([first], shared_legend=True)  # again, as when a cell reruns

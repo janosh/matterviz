@@ -52,6 +52,7 @@ import {
   pointer,
   query,
   resize_element,
+  shown_text,
   mock_legend_box,
   svg_query,
   svg_rect,
@@ -94,52 +95,48 @@ const mount_sized_scatter_plot = async (
 const mount_canvas = (props: Partial<ScatterProps> = {}) =>
   mount_sized_scatter_plot({ series: [dense], marker_renderer: `canvas`, ...props })
 
+// The points of a path of straight lines
+const path_xy = (path: Element): Vec2[] =>
+  [...(path.getAttribute(`d`) ?? ``).matchAll(/(?<x>[-\d.e]+),(?<y>[-\d.e]+)/g)].map(
+    ([, x, y]) => [Number(x), Number(y)],
+  )
+
 describe(`heatmap`, () => {
   const heatmap = { x: [0, 1, 2], y: [0, 10, 20], values: [[1, 2], [null, 4]] } // oxfmt-ignore
 
   test(`draws alone under the data, its cells filling the plot, colored by the shared scale`, async () => {
     const ctx = mock_canvas_context()
-    const plot = await mount_sized_scatter_plot({
-      ...bare,
-      series: [],
-      heatmap,
-      color_scale: { scheme: [`#000`, `#f00`] },
-    })
-    expect(
-      plot.querySelector(`foreignObject.heatmap, .heatmap canvas, canvas.heatmap`),
-    ).not.toBeNull()
+    const color_scale = { scheme: [`#000`, `#f00`] }
+    const plot = await mount_sized_scatter_plot({ ...bare, series: [], heatmap, color_scale })
+    expect(plot.querySelector(`canvas.heatmap`)).not.toBeNull()
     // the last paint: cells of 1, 2 and 4 on a range of 1 to 4, none for the missing one
     const [image, left, top] = vi.mocked(ctx.putImageData).mock.lastCall ?? []
     if (!image) throw new Error(`no heatmap painted`)
     const pixel = (idx: number) => Array.from(image.data.subarray(4 * idx, 4 * idx + 4))
     const n_pixels = image.width * image.height
-    expect(
-      [n_pixels - image.width, n_pixels - 1, image.width - 1, 0].map(pixel),
-    ).toStrictEqual([
-      [0, 0, 0, 255],
-      [85, 0, 0, 255],
-      [255, 0, 0, 255],
-      [0, 0, 0, 0],
-    ])
-    const area = clip_rect(plot)
-    expect(left).toBeCloseTo(area.x, 0)
-    expect(top).toBeCloseTo(area.y, 0)
-    expect(image.width).toBeCloseTo(area.width, 0)
-    expect(image.height).toBeCloseTo(area.height, 0)
+    expect(pixel(n_pixels - image.width)).toStrictEqual([0, 0, 0, 255])
+    expect(pixel(n_pixels - 1)).toStrictEqual([85, 0, 0, 255])
+    expect(pixel(image.width - 1)).toStrictEqual([255, 0, 0, 255])
+    expect(pixel(0)).toStrictEqual([0, 0, 0, 0])
+    const area = Object.values(clip_rect(plot)).map((px): unknown => expect.closeTo(px, 0))
+    expect([left, top, image.width, image.height]).toStrictEqual(area)
     expect(plot.querySelector(`.colorbar`)).not.toBeNull()
   })
 
-  test(`names the cell under the pointer, not a missing one`, async () => {
-    const plot = await mount_sized_scatter_plot({ ...bare, series: [], heatmap })
+  test(`names the cell under the pointer, not one missing or out of view`, async () => {
+    const x_axis = { range: [0.5, 2] as Vec2 }
+    const plot = await mount_sized_scatter_plot({ ...bare, series: [], heatmap, x_axis })
     const { x, y, width, height } = clip_rect(plot)
     const text_at = async (frac_x: number, frac_y: number) => {
       const [clientX, clientY] = [x + frac_x * width, y + (1 - frac_y) * height]
       await fire(plot_svg(plot), mouse(`mousemove`, { clientX, clientY }))
       await next_animation_frame()
-      return plot.querySelector(`.plot-tooltip`)?.textContent?.replaceAll(/\s+/g, ` `) ?? null
+      return shown_text(plot.querySelector(`.plot-tooltip`))
     }
     expect(await text_at(0.75, 0.75)).toContain(`4`)
-    expect(await text_at(0.25, 0.75)).toBeNull()
+    expect(await text_at(0.25, 0.75)).toBe(``)
+    expect(await text_at(0.02, 0.25)).toContain(`1`)
+    expect(await text_at(-0.02, 0.25)).toBe(``) // the cell goes on past the plot area
   })
 
   test(`contours and unstyled arrows contrast with the cells under them`, async () => {
@@ -162,17 +159,12 @@ describe(`heatmap`, () => {
       [...plot.querySelectorAll(selector)].map((node) =>
         names.map((name) => node.getAttribute(name)),
       )
-    expect(
-      attrs(`.heatmap-contours path`, [`stroke`, `stroke-width`, `stroke-dasharray`]),
-    ).toStrictEqual([
-      [`white`, `1`, null],
-      [`teal`, `2`, `4 2`],
-    ])
+    const style = [`stroke`, `stroke-width`, `stroke-dasharray`]
+    expect(attrs(`.heatmap-contours path`, style)).toStrictEqual([[`white`, `1`, null], [`teal`, `2`, `4 2`]]) // oxfmt-ignore
     expect(attrs(`.arrowheads`, [`fill`])).toStrictEqual([[`white`], [`black`]])
     // straight up the middle between the columns of 1 and 2
     const area = clip_rect(plot)
-    const path = query(plot, `.heatmap-contours path`).getAttribute(`d`) ?? ``
-    const points = path.slice(1).split(`L`).map((xy) => xy.split(`,`).map(Number)) // oxfmt-ignore
+    const points = path_xy(query(plot, `.heatmap-contours path`))
     for (const [x] of points) expect(x).toBeCloseTo(area.x + area.width / 3, 0)
     const ys = points.map(([, y]) => y)
     expect(Math.max(...ys) - Math.min(...ys)).toBeCloseTo(area.height, 0)
@@ -189,15 +181,12 @@ test.each([
 
 test(`a polygon region draws its own outline, folds included`, async () => {
   const polygon: Vec2[] = [[1, 2], [5, 2], [3, 4], [5, 8], [1, 8]] // oxfmt-ignore
-  const plot = await mount_sized_scatter_plot({
-    ...bare,
-    series: [basic],
-    fill_regions: [{ polygon, fill: `teal`, edge_style: { color: `red` } }],
-  })
-  const path = query(plot, `.fill-region path`).getAttribute(`d`) ?? ``
+  const fill_regions = [{ polygon, fill: `teal`, edge_style: { color: `red` } }]
+  const plot = await mount_sized_scatter_plot({ ...bare, series: [basic], fill_regions })
+  const path = query(plot, `.fill-region path`)
   const edges = [...plot.querySelectorAll(`.fill-edge`)].map((edge) => edge.getAttribute(`d`))
-  expect(edges).toStrictEqual([path])
-  const points = path.slice(1, -1).split(`L`).map((xy) => xy.split(`,`).map(Number)) // oxfmt-ignore
+  expect(edges).toStrictEqual([path.getAttribute(`d`)])
+  const points = path_xy(path)
   expect(points).toHaveLength(5)
   // the fold's x lies midway between the outer ones
   expect(points[2][0]).toBeCloseTo((points[0][0] + points[1][0]) / 2, 6)
@@ -1223,7 +1212,7 @@ describe(`ScatterPlot`, () => {
       [{ fill: `red`, stroke: `teal` }, undefined, `red`],
       [{ fill: `red` }, `black`, `black`],
     ])(
-      `point style %j with error_color %s draws %s bars`,
+      `point style %j with error_color %s: %s bars`,
       async (point_style, error_color, color) => {
         const series = [{ ...basic, point_style, y_error: 1, error_color }]
         const plot = await mount_sized_scatter_plot({ series })

@@ -60,14 +60,8 @@ describe(`PlotTitle`, () => {
       { width: 500 },
     )
     const parts = [...svg.querySelectorAll(`.plot-title-text > tspan > tspan`)]
-    expect(
-      parts.map((part) => [part.textContent, part.getAttribute(`baseline-shift`)]),
-    ).toStrictEqual([
-      [`Li`, null],
-      [`2`, `sub`],
-      [`O 10`, null],
-      [`5`, `super`],
-    ])
+    const shifts = parts.map((part) => [part.textContent, part.getAttribute(`baseline-shift`)])
+    expect(shifts).toStrictEqual([[`Li`, null], [`2`, `sub`], [`O 10`, null], [`5`, `super`]]) // oxfmt-ignore
     expect(svg.querySelector(`.plot-title-text`)?.getAttribute(`font-family`)).toBe(`Serif`)
     await unmount(component)
   })

@@ -30,11 +30,9 @@ describe(`create_site_index`, () => {
         .toSorted((site_1, site_2) => site_1.distance - site_2.distance)
       n_found[near.length ? `some` : `none`]++
       expect(index.nearest(query)).toBe(near[0]?.idx)
-      const seen: number[] = []
-      expect(index.site_at(query, (idx) => seen.push(idx) < 0)).toBeUndefined()
-      expect([...new Set(seen)].toSorted((idx_1, idx_2) => idx_1 - idx_2)).toStrictEqual(
-        near.map(({ idx }) => idx).toSorted((idx_1, idx_2) => idx_1 - idx_2),
-      )
+      const seen = new Set<number>()
+      expect(index.site_at(query, (idx) => !seen.add(idx))).toBeUndefined()
+      expect(seen).toStrictEqual(new Set(near.map(({ idx }) => idx)))
     }
     expect(Math.min(n_found.some, n_found.none)).toBeGreaterThan(10)
   })
@@ -42,8 +40,8 @@ describe(`create_site_index`, () => {
   test(`ties go to the lowest index, non-finite positions are near nothing`, () => {
     const index = create_site_index([[5, 0, 0], [0, 5, 0], [0, 0, 5]], 0.5, 4) // oxfmt-ignore
     index.add([Number.NaN, 0, 0], 0)
-    index.add([0.0625, 0, 0], 2)
-    index.add([0.9375, 0, 0], 1)
+    index.add([0.0625, 0, 0], 1)
+    index.add([0.9375, 0, 0], 2) // visited first
     expect(index.nearest([0, 0, 0])).toBe(1)
     expect(index.site_at([0, 0, 0], (idx) => idx === 2)).toBe(2)
     expect(index.site_at([0, 0, 0], (idx) => idx === 0)).toBeUndefined()

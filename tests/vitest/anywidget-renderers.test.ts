@@ -25,7 +25,7 @@ import { widget_components } from '../../src/vite-plugins.ts'
 import { COMPONENTS } from '../../src/elements/components.ts'
 import { scoped_app_css } from '../../src/elements/scoped-css.ts'
 import { MockModel } from './anywidget-mock-model.ts'
-import { library_prop_docs, PROP_DOCS_TIMEOUT } from './setup.ts'
+import { doc_query, library_prop_docs, PROP_DOCS_TIMEOUT } from './setup.ts'
 
 const component_name = (path: string): string => path.slice(path.lastIndexOf(`/`) + 1)
 const { check_blob_workers, spectral_doc } = vi.hoisted(() => ({
@@ -1566,14 +1566,14 @@ describe(`standalone mount and headless capture`, () => {
       },
     })
   }
-  const capture = (max_wait: number, traits: object = {}, options: object = {}) =>
-    standalone.capture([{ widget_type: `capture_probe`, _synced_keys: [], ...traits }], {
-      max_wait,
-      width: null,
-      height: null,
-      transparent: false,
-      ...options,
-    })
+  // one probe, or one per entry of a list of traits
+  const capture = (max_wait: number, traits: object | object[] = {}, options: object = {}) =>
+    standalone.capture(
+      [traits]
+        .flat()
+        .map((own) => ({ widget_type: `capture_probe`, _synced_keys: [], ...own })),
+      { max_wait, width: null, height: null, transparent: false, ...options },
+    )
 
   test(`mount revives base64 binary envelopes wherever they sit and returns the disposer`, async () => {
     register({}, (root) => root.append(svg()))
@@ -1736,19 +1736,14 @@ describe(`standalone mount and headless capture`, () => {
       return {}
     }
     const body = `<div class="grid"><div class="panel"></div><div class="panel"></div></div>`
-    const grid = (height: number | null) =>
-      standalone.capture(
-        [`red`, `blue`].map((color) => ({
-          widget_type: `capture_probe`,
-          _synced_keys: [],
-          css: `color: ${color}; height: 90px`,
-        })),
-        { max_wait: 400, width: 700, height, transparent: false, body },
-      )
-    const panels = () => [...document.querySelectorAll<HTMLElement>(`#widget-root .panel`)]
+    const traits = [`red`, `blue`].map((color) => ({ css: `color: ${color}; height: 90px` }))
+    const grid = (height: number | null) => capture(400, traits, { width: 700, height, body })
     const painted = (n_panels: number) => () => {
-      const last = panels().findLast((panel) => panel.classList.contains(`matterviz-widget`))
-      if (last && panels().indexOf(last) < n_panels) last.append(svg())
+      const panels = [...document.querySelectorAll(`#widget-root .panel`)]
+      const last = panels.findLastIndex((panel) =>
+        panel.classList.contains(`matterviz-widget`),
+      )
+      if (last < n_panels) panels[last]?.append(svg())
     }
     register({ interactions }, painted(1))
     expect(await grid(null)).toBe(
@@ -1761,8 +1756,7 @@ describe(`standalone mount and headless capture`, () => {
       expect.stringContaining(`blue`),
     ])
     const root_size = () => {
-      const { width, height } =
-        document.querySelector<HTMLElement>(`#widget-root`)?.style ?? {}
+      const { width, height } = doc_query(`#widget-root`).style
       return [width, height]
     }
     expect(root_size()).toStrictEqual([`700px`, `auto`])

@@ -607,12 +607,7 @@ describe(`layout utility functions`, () => {
         true,
         DEFAULT_PLOT_PADDING.t,
       ],
-      [
-        `hidden y2 tick labels leave the default`,
-        slot_axis([0, 50, 100], { tick_label: { hidden: true } }),
-        true,
-        DEFAULT_PLOT_PADDING.t,
-      ],
+      [`hidden y2 tick labels leave the default`, slot_axis([0, 50, 100], { tick_label: { hidden: true } }), true, DEFAULT_PLOT_PADDING.t], // oxfmt-ignore
       [`no y2 axis leaves the default`, undefined, true, DEFAULT_PLOT_PADDING.t],
     ])(`top pad: %s`, (_desc, y2_axis, controls_row, expected) => {
       const config = {
@@ -676,11 +671,7 @@ describe(`layout utility functions`, () => {
       [`an explicit rotation of 0`, { x_axis: { tick_label: { rotation: 0 } } }, default_b],
       [`labels rendered inside`, { x_axis: { tick_label: { inside: true } } }, default_b],
       [`a bottom padding the caller set`, { padding: { b: 30 } }, 30],
-      [
-        `a bottom padding the caller set over hidden labels`,
-        { padding: { b: 30 }, x_axis: { tick_label: { hidden: true } } },
-        30,
-      ],
+      [`a bottom padding the caller set over hidden labels`, { padding: { b: 30 }, x_axis: { tick_label: { hidden: true } } }, 30], // oxfmt-ignore
     ])(`leaves the bottom padding alone with %s`, (_label, config, expected) => {
       expect(pad_for(config as Partial<AutoPaddingConfig>).b).toBe(expected)
     })

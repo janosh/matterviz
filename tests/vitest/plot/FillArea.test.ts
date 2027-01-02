@@ -111,22 +111,11 @@ describe(`FillArea`, () => {
     },
   )
 
+  // oxfmt-ignore
   test.each([
     [{}, []],
-    [
-      { edge_style: {} },
-      [
-        [`upper`, `tomato`, `1`, null],
-        [`lower`, `tomato`, `1`, null],
-      ],
-    ],
-    [
-      { edge_style: { color: `red`, width: 2 }, edge_lower: { dash: `4 2` } },
-      [
-        [`upper`, `red`, `2`, null],
-        [`lower`, `tomato`, `1`, `4 2`],
-      ],
-    ],
+    [{ edge_style: {} }, [[`upper`, `tomato`, `1`, null], [`lower`, `tomato`, `1`, null]]],
+    [{ edge_style: { color: `red`, width: 2 }, edge_lower: { dash: `4 2` } }, [[`upper`, `red`, `2`, null], [`lower`, `tomato`, `1`, `4 2`]]],
   ] as const)(`region with %j draws edges %j`, (styles, expected) => {
     mount_fill({ region: { ...base_region, ...styles } })
     const edges = [...document.querySelectorAll(`.fill-region > .fill-edge`)].map((edge) => [

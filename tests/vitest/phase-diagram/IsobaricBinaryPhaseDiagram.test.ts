@@ -25,6 +25,8 @@ import {
   mouse,
   plot_svg,
   resize_element,
+  shown_text,
+  translate_of,
 } from '../setup.ts'
 import {
   eutectic,
@@ -68,6 +70,10 @@ const hover_at = async (
   await tick()
   return svg
 }
+const label_pos = (wrapper: HTMLElement, text: string) =>
+  translate_of(
+    [...wrapper.querySelectorAll(`.region-labels > g`)].find((el) => shown_text(el) === text),
+  )
 const tooltip_text = (wrapper: HTMLElement) =>
   wrapper.querySelector(`.tooltip-container`)?.textContent?.replaceAll(/\s+/g, ` `).trim() ??
   null
@@ -326,18 +332,12 @@ describe(`IsobaricBinaryPhaseDiagram`, () => {
       { phases: [`LIQUID`], vertices: pts(0.3, 200, 1, 200, 1, 1000, 0.3, 1000) },
     ]
     const wrapper = await mount_diagram({ data: { ...eutectic, regions } })
-    const label = [...wrapper.querySelectorAll(`.region-labels > g`)].find(
-      (group) => group.textContent === `α`,
-    )
-    const [, label_x, label_y] =
-      /translate\((?<x>[-\d.e]+), (?<y>[-\d.e]+)\)/.exec(
-        label?.getAttribute(`transform`) ?? ``,
-      ) ?? []
+    const { x, y } = label_pos(wrapper, `α`)
     const to_svg = ([comp, temp]: Vec2): Vec2 => {
       const { clientX, clientY } = to_client(comp, temp)
       return [clientX, clientY]
     }
-    expect(point_in_polygon(Number(label_x), Number(label_y), l_shape.map(to_svg))).toBe(true)
+    expect(point_in_polygon(x, y, l_shape.map(to_svg))).toBe(true)
   })
 
   // a snippet replaces the default tooltip content, false hides the tooltip
@@ -995,35 +995,24 @@ describe(`IsobaricBinaryPhaseDiagram`, () => {
   })
 
   test(`a label in the way of a line or point moves within its field`, async () => {
-    const label_at = (wrapper: HTMLElement, label: string): Vec2 => {
-      const group = [...wrapper.querySelectorAll(`.region-labels > g`)].find((el) =>
-        el.textContent?.includes(label),
-      )
-      const [x, y] = group?.getAttribute(`transform`)?.match(/-?[\d.]+/g) ?? []
-      return [Number(x), Number(y)]
-    }
     const show_special_points = false
-    const [free_x, free_y] = label_at(await mount_diagram({ show_special_points }), `L`)
-    const [free_comp, temp] = [
-      (free_x - left) / (right - left),
-      1000 * ((bottom - free_y) / (bottom - top)),
-    ]
+    const free = label_pos(await mount_diagram({ show_special_points }), `L`)
+    const comp = (free.x - left) / (right - left)
+    const temp = 1000 * ((bottom - free.y) / (bottom - top))
     for (const overlay of [
-      { ref_lines: [{ type: `vertical`, x: free_comp }] },
-      { series: [{ x: [free_comp], y: [temp], markers: `points` }] },
+      { ref_lines: [{ type: `vertical`, x: comp }] },
+      { series: [{ x: [comp], y: [temp], markers: `points` }] },
       { series: [{ x: [0, 1], y: [temp, temp], markers: `line` }] },
-    ] satisfies Partial<ComponentProps<typeof IsobaricBinaryPhaseDiagram>>[]) {
-      const [x, y] = label_at(await mount_diagram({ show_special_points, ...overlay }), `L`)
-      expect(Math.hypot(x - free_x, y - free_y)).toBeGreaterThan(5)
+    ] satisfies Parameters<typeof mount_diagram>[0][]) {
+      const { x, y } = label_pos(await mount_diagram({ show_special_points, ...overlay }), `L`)
+      expect(Math.hypot(x - free.x, y - free.y)).toBeGreaterThan(5)
       expect(y).toBeLessThan(to_client(0, 500).clientY) // still in the liquid
     }
   })
 
   test(`phase colors, solid two-phase fields and the boundary style follow the config`, async () => {
-    const phases = eutectic.phases.map((phase, idx) => ({
-      ...phase,
-      color: [`#0000ff`, `#ff0000`, `#00ff00`][idx],
-    }))
+    const colors = [`#0000ff`, `#ff0000`, `#00ff00`]
+    const phases = eutectic.phases.map((phase, idx) => ({ ...phase, color: colors[idx] }))
     const wrapper = await mount_diagram({
       data: { ...eutectic, phases },
       config: {
@@ -1037,23 +1026,15 @@ describe(`IsobaricBinaryPhaseDiagram`, () => {
       `rgba(128, 128, 0, 0.4)`,
     ])
     const boundary = wrapper.querySelector(`.boundaries path`)
-    const style = [`stroke`, `stroke-width`, `stroke-dasharray`]
-    expect(style.map((name) => boundary?.getAttribute(name))).toStrictEqual([
-      `teal`,
-      `0.5`,
-      `1 2`,
-    ])
+    expect(boundary?.getAttribute(`stroke`)).toBe(`teal`)
+    expect(boundary?.getAttribute(`stroke-width`)).toBe(`0.5`)
+    expect(boundary?.getAttribute(`stroke-dasharray`)).toBe(`1 2`)
   })
 
   test(`draws series and reference lines at their composition and temperature`, async () => {
     const wrapper = await mount_diagram({
       series: [
-        {
-          x: [0.25, 0.5],
-          y: [200, 400],
-          markers: `line+points`,
-          point_style: { fill: `red` },
-        },
+        { x: [0.25, 0.5], y: [200, 400], markers: `line+points` },
         { x: [0.1], y: [100], visible: false },
         { x: [0.3], y: [5000], markers: `points` }, // off the window
       ],
@@ -1062,18 +1043,13 @@ describe(`IsobaricBinaryPhaseDiagram`, () => {
     })
     expect(wrapper.querySelectorAll(`.series path.marker`)).toHaveLength(2)
     expect(wrapper.querySelectorAll(`.series path[fill="none"]`)).toHaveLength(1)
-    const tip = to_client(0.5, 900)
-    expect(wrapper.querySelector(`path.arrowheads`)?.getAttribute(`d`)).toMatch(
-      new RegExp(`^M${tip.clientX},${tip.clientY}L`),
-    )
+    const { clientX, clientY } = to_client(0.5, 900)
+    const head = wrapper.querySelector(`path.arrowheads`)?.getAttribute(`d`)
+    expect(head?.startsWith(`M${clientX},${clientY}L`)).toBe(true)
     const shifted = wrapper.querySelectorAll(`.x-axis tspan[baseline-shift="sub"]`)
     expect([...shifted].map((node) => node.textContent)).toStrictEqual([`1-x`, `x`])
-    expect(
-      wrapper
-        .querySelector(`.x-axis > text:last-of-type`)
-        ?.textContent?.replaceAll(/\s+/g, ` `)
-        .trim(),
-    ).toBe(`x in A1-xBx`)
+    const title = wrapper.querySelector(`.x-axis > text:last-of-type`)
+    expect(shown_text(title)).toBe(`x in A1-xBx`)
   })
 
   // the controls offer the marked-points toggle exactly when the diagram marks a point, of

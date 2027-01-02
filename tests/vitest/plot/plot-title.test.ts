@@ -61,21 +61,14 @@ describe(`resolve_plot_title`, () => {
 
   it(`reads a title's markup: shifted segments, entities, a numeric font weight`, () => {
     const { title, subtitle } = resolve_plot_title(
-      {
-        text: ` E<sub>F</sub> shift `,
-        subtitle: `x &lt; 1`,
-        font: { font_weight: 400 as unknown as string },
-      },
+      { text: ` E<sub>F</sub> shift `, subtitle: `x &lt; 1`, font: { font_weight: 400 as unknown as string } }, // oxfmt-ignore
       { width: 500 },
       fixed_width_measure(5),
     )
     expect([title?.label, subtitle?.label]).toStrictEqual([`EF shift`, `x < 1`])
     expect(title?.lines.map((line) => line.text)).toStrictEqual([`EF shift`])
-    expect(title?.lines[0].segments).toMatchObject([
-      { text: `E` },
-      { text: `F`, shift: `sub` },
-      { text: ` shift` },
-    ])
+    const segments = [{ text: `E` }, { text: `F`, shift: `sub` }, { text: ` shift` }]
+    expect(title?.lines[0].segments).toMatchObject(segments)
     expect(title?.font.font_weight).toBe(`400`)
   })
 

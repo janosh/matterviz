@@ -117,7 +117,11 @@ describe(`ReferenceLine`, () => {
       { annotation_placement, fill_at },
     )
     expect(visible_line()?.getAttribute(`stroke`)).toBe(line_color)
-    expect(doc_query(`path.arrowheads`).getAttribute(`fill`)).toBe(line_color)
+    const head = doc_query(`path.arrowheads`)
+    expect(head.getAttribute(`fill`)).toBe(line_color)
+    // the tip is at the segment's end, the shaft stops short of it
+    expect(head.getAttribute(`d`)).toMatch(/^M260,300L/)
+    expect(Number(visible_line()?.getAttribute(`x2`))).toBeLessThan(260)
     expect(doc_query(`text`).getAttribute(`fill`)).toBe(text_color)
     expect(query_all(`.halo`)).toHaveLength(0)
   })
@@ -134,28 +138,18 @@ describe(`ReferenceLine`, () => {
     expect(query_all(`path`).at(-1)?.getAttribute(`stroke`)).toBe(`white`)
   })
 
-  test(`a line under 4 px long contrasts with the fill between its ends`, () => {
-    const [start, end] = [x_scale(10), x_scale(10.4)]
-    const fill_at = (x: number) => (x > start && x < end ? `black` : null)
-    mount_line({ type: `segment`, p1: [10, 50], p2: [10.4, 50] }, { fill_at })
-    expect(visible_line()?.getAttribute(`stroke`)).toBe(`white`)
-  })
-
-  test(`a line over dark and light fills gets a halo`, () => {
-    const fill_at = (x: number) => (x < 500 ? `black` : `white`)
-    mount_line({ type: `horizontal`, y: 50 }, { fill_at })
-    const strokes = query_all(`line`).map((line) => line.getAttribute(`stroke`))
-    expect(strokes).toStrictEqual([`transparent`, `black`, `white`])
-  })
-
-  test(`draws a segment's arrowhead in the line's color at the end of a shorter shaft`, () => {
-    const style = { color: `teal` }
-    mount_line({ type: `segment`, p1: [0, 50], p2: [100, 50], arrow: `end`, style })
-    const head = doc_query(`path.arrowheads`)
-    expect(head.getAttribute(`fill`)).toBe(`teal`)
-    expect(head.getAttribute(`d`)).toMatch(/^M750,300L/)
-    expect(Number(visible_line()?.getAttribute(`x2`))).toBeLessThan(750)
-  })
+  // the short line, from 120 to 122.8 px, lies over a fill only between its ends
+  test.each([
+    [`under 4 px long`, 10.4, (x: number) => (x > 120 && x < 122.8 ? `black` : null), []],
+    [`over dark and light fills`, 90, (x: number) => (x < 500 ? `black` : `white`), [`black`]],
+  ])(
+    `a line %s contrasts, with a halo only where fills are mixed`,
+    (_name, end, fill_at, halo) => {
+      mount_line({ type: `segment`, p1: [10, 50], p2: [end, 50] }, { fill_at })
+      const strokes = query_all(`line`).map((line) => line.getAttribute(`stroke`))
+      expect(strokes).toStrictEqual([`transparent`, ...halo, `white`])
+    },
+  )
 
   test(`applies custom style`, () => {
     mount_line({

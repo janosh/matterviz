@@ -164,30 +164,31 @@ function mock_label_measurement(width: number, height: number) {
 }
 
 describe(`BinnedScatterPlot`, () => {
-  test.each<[string, Vec2, Vec2, number, number]>([
-    [`ascending axes`, [0, 1], [0, 1], 0, 1],
-    [`reversed axes`, [1, 0], [1, 0], 1, 0],
+  // the one low point lies bottom left on ascending axes, the three high ones across from it
+  test.each<[Vec2, number, number]>([
+    [[0, 1], 0, 1],
+    [[1, 0], 1, 0],
   ])(
-    `paints shared density bins translucent by count on %s`,
-    async (_name, x_range, y_range, x_side, y_side) => {
+    `paints density bins translucent by count on axes over %j`,
+    async (range, right, bottom) => {
       const ctx = mock_canvas_context()
       await mount_plot({
         ...density_mode({ bin_px: 20, color_scale: `interpolateReds` }),
-        series: [{ x: [0, 1, 1, 1], y: [0, 1, 1, 1] }], // one point low, three high
-        x_axis: { range: x_range },
-        y_axis: { range: y_range },
+        series: [{ x: [0, 1, 1, 1], y: [0, 1, 1, 1] }],
+        x_axis: { range },
+        y_axis: { range },
       })
       const [image] = vi.mocked(ctx.putImageData).mock.lastCall ?? []
       if (!image) throw new Error(`no density painted`)
       const { data, width, height } = image
-      const corner = (right: number, bottom: number) => {
-        const start = 4 * ((bottom * height - bottom) * width + right * (width - 1))
+      const corner = (at_right: number, at_bottom: number) => {
+        const start = 4 * (at_bottom * (height - 1) * width + at_right * (width - 1))
         return Array.from(data.subarray(start, start + 4))
       }
       const { r: red, g: green, b: blue } = rgb(interpolateReds(1))
-      expect(corner(1 - x_side, 1 - y_side)).toStrictEqual([red, green, blue, 242]) // 0.95
-      expect(corner(x_side, y_side)[3]).toBe(178) // 0.2 + log(2) / log(4)
-      expect(corner(x_side, 1 - y_side)).toStrictEqual([0, 0, 0, 0])
+      expect(corner(1 - right, 1 - bottom)).toStrictEqual([red, green, blue, 242]) // 0.95
+      expect(corner(right, bottom)[3]).toBe(178) // 0.2 + log(2) / log(4)
+      expect(corner(right, 1 - bottom)).toStrictEqual([0, 0, 0, 0])
     },
   )
 

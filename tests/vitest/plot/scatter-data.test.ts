@@ -275,10 +275,7 @@ describe(`build_series_legend_items and build_fill_legend_items`, () => {
   test(`a series hidden from the legend leaves the others' numbering`, () => {
     const at = { x: [1], y: [1] }
     const rows = legend_rows([at, { ...at, show_in_legend: false }, at])
-    expect(rows.map(({ label, series_idx }) => [label, series_idx])).toStrictEqual([
-      [`Series 1`, 0],
-      [`Series 3`, 2],
-    ])
+    expect(rows.map((row) => `${row.label} ${row.series_idx}`)).toStrictEqual([`Series 1 0`, `Series 3 2`]) // oxfmt-ignore
   })
 
   test(`a shared entry shows its legend_label and a solid line`, () => {
@@ -429,12 +426,8 @@ describe(`build_series_legend_items and build_fill_legend_items`, () => {
         `rgba(255, 0, 0, 0.5)`,
         `blue`,
       ])
-      expect(items.map((item) => item.display_style.symbol_stroke)).toStrictEqual([
-        `purple`,
-        `teal`,
-        `teal`,
-        undefined,
-      ])
+      const strokes = items.map((item) => item.display_style.symbol_stroke)
+      expect(strokes).toStrictEqual([`purple`, `teal`, `teal`, undefined])
       expect(items[3].display_style.symbol_opacity).toBe(0.75)
       const styles = { point: { stroke_color: `orange`, stroke_opacity: 0.25 } }
       const overridden = build_series_legend_items(series, color_scale, styles, 3)

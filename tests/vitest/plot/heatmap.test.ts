@@ -19,13 +19,14 @@ describe(`resolve_heatmap`, () => {
     [`edges`, [0, 1, 3, 4], undefined, [0, 1, 3, 4], [0.5, 2, 3.5]],
     [`centers on a log axis`, [1, 100, 1e4], `log`, [0.1, 10, 1e3, 1e5], [1, 100, 1e4]],
     [`edges on a log axis`, [1, 100, 1e4, 1e6], `log`, [1, 100, 1e4, 1e6], [10, 1e3, 1e5]],
+    [`lone center on a log axis`, [0.3], `log`, [0.3 * Math.exp(-0.5), 0.3 * Math.exp(0.5)], [0.3]], // oxfmt-ignore
   ] as const)(`%s`, (_name, x, scale, x_edges, x_centers) => {
-    const grid = resolve_heatmap({ x: [...x], y: [7], values: [row] }, { x: scale })
+    const grid = resolve_heatmap({ x: [...x], y: [7], values: [[...x_centers]] }, { x: scale })
     const close = (values: readonly number[]) =>
       values.map((value): unknown => expect.closeTo(value, 8))
     expect(grid?.x_edges).toStrictEqual(close(x_edges))
     expect(grid?.x_centers).toStrictEqual(close(x_centers))
-    expect([grid?.y_edges, grid?.y_centers]).toStrictEqual([[6.5, 7.5], [7]])
+    expect([grid?.y_edges, grid?.y_centers]).toStrictEqual([[6.5, 7.5], [7]]) // one unit wide
   })
 
   test.each([
@@ -36,14 +37,6 @@ describe(`resolve_heatmap`, () => {
     [{ x: row, y: [1, 2], values: [row, [1]] }, `row 1 has 1 values, row 0 has 3`],
   ])(`%j throws %s`, (heatmap, message) => {
     expect(() => resolve_heatmap(heatmap)).toThrow(message)
-  })
-
-  test(`a lone center's cell is one unit wide on its axis`, () => {
-    const at = (x: `log` | undefined) =>
-      resolve_heatmap({ x: [0.3], y: [7], values: [[1]] }, { x })?.x_edges
-    expect(at(undefined)).toStrictEqual([-0.2, 0.8])
-    const [low, high] = [0.3 * Math.exp(-0.5), 0.3 * Math.exp(0.5)]
-    expect(at(`log`)).toStrictEqual([expect.closeTo(low, 8), expect.closeTo(high, 8)])
   })
 
   test(`no cells make no grid`, () => {
@@ -83,25 +76,12 @@ test(`exports the present cells as one series`, () => {
 })
 
 test(`runs cover each row's adjacent present cells, clipped to the unit square`, () => {
-  const values = [
-    [1, 2],
-    [null, 4],
-  ]
+  const cells = { ...grid, values: [[1, 2], [null, 4]] } // oxfmt-ignore
   // x edges 0, 1, 3 and y edges 10, 20, 30, the plot showing x 0 to 2 and y 30 to 10 downward
-  const at_x = (x: number) => x / 2
-  const at_y = (y: number) => (30 - y) / 20
-  expect(heatmap_runs({ ...grid, values }, at_x, at_y)).toStrictEqual([
-    { x: 0, y: 0.5, width: 1, height: 0.5 },
-    { x: 0.5, y: 0, width: 0.5, height: 0.5 },
-  ])
+  const top_run = { x: 0, y: 0.5, width: 1, height: 0.5 }
+  expect(heatmap_runs(cells, (x) => x / 2, (y) => (30 - y) / 20)).toStrictEqual([top_run, { x: 0.5, y: 0, width: 0.5, height: 0.5 }]) // oxfmt-ignore
   // a descending x axis mirrors them, rows off the plot drop out
-  expect(
-    heatmap_runs(
-      { ...grid, values },
-      (x) => 1 - x / 2,
-      (y) => y / 20,
-    ),
-  ).toStrictEqual([{ x: 0, y: 0.5, width: 1, height: 0.5 }])
+  expect(heatmap_runs(cells, (x) => 1 - x / 2, (y) => y / 20)).toStrictEqual([top_run]) // oxfmt-ignore
 })
 
 test(`colors present cells, as premixed with an alpha`, () => {
@@ -144,18 +124,11 @@ test.each([
 })
 
 describe(`contours`, () => {
-  const contour = (
-    values: (number | null)[][],
-    level: number,
-    scale = (val: number) => val,
-  ) => {
-    const centers = (count: number) => Array.from({ length: count }, (_, idx) => idx)
-    const made = resolve_heatmap({
-      x: centers(values[0].length),
-      y: centers(values.length),
-      values,
-    })
-    return made ? contour_path(trace_contour(made, level), made, scale, scale) : null
+  const contour = (values: (number | null)[][], level: number, px_per_cell = 1) => {
+    const [x, y] = [values[0], values].map((cells) => [...cells.keys()])
+    const made = resolve_heatmap({ x, y, values })
+    const scale = (val: number) => px_per_cell * val
+    return made && contour_path(trace_contour(made, level), made, scale, scale)
   }
   // oxfmt-ignore
   test.each([
@@ -164,7 +137,7 @@ describe(`contours`, () => {
     [`a plane's line stays straight`, [[0, 1, 2], [1, 2, 3]], 1.75, `M1.75,-0.5L1.75,0L1,0.75L0.75,1L0.75,1.5`],
     [`a level past the values`, [[0.1, 1]], 0, ``],
     [`a peak is a loop`, [[0, 0, 0], [0, 1, 0], [0, 0, 0]], 0.5, `M1,0.5L0.5,1L1,1.5L1.5,1Z`],
-    [`missing cells end a line`, [[0, 1], [null, 1]], 0.5, `M0.5,-0.5L0.5,0`],
+    [`missing cells end a line`, [[1, null], [1, 0]], 0.5, `M0.5,1.5L0.5,1`],
     [`a line resumes past a missing cell`, [[0, 1], [null, 1], [0, 1]], 0.5, `M0.5,-0.5L0.5,0M0.5,2L0.5,2.5`],
     [`no crossing`, [[0, 1], [0, 1]], 2, ``],
   ])(`%s`, (_name, values, level, expected) => {
@@ -172,7 +145,7 @@ describe(`contours`, () => {
   })
 
   test(`goes through the scales and rejects a missing level`, () => {
-    expect(contour([[0, 1]], 0.5, (val) => 10 * val)).toBe(`M5,-5L5,0L5,5`)
+    expect(contour([[0, 1]], 0.5, 10)).toBe(`M5,-5L5,0L5,5`)
     expect(() => contour([[0, 1]], Number.NaN)).toThrow(`needs finite levels, got NaN`)
   })
 })
