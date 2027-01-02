@@ -196,7 +196,8 @@ test.each([
 
 // Past CI runs (newest first) as [run id, head repo, E2E gate conclusion, event (default
 // pull_request)]; run 100 is this one. `shard failed` is a still-running run whose E2E shard
-// already failed, `running` one without a failure yet, `skipped` one whose gate skipped E2E
+// already failed, `running` one without a failure yet, `unreadable` one whose jobs the API fails
+// to list, `skipped` one whose gate skipped E2E
 // (its aggregator still reports success). `changed` lists the files changed since the passing
 // run's head (sha-<id>): only unit tests and root docs let a push skip E2E
 const fork = `someone/matterviz`
@@ -231,6 +232,7 @@ test.each<[string, string | undefined, PastRun[], boolean, (string[] | `fail`)?]
   [`e2e tests changed since the pass`, `synchronize`, [[3, own, `success`]], true, [`tests/playwright/x.test.ts`]],
   [`a demo page changed since the pass`, `synchronize`, [[3, own, `success`]], true, [`src/routes/x/+page.md`]],
   [`over 300 changed files`, `synchronize`, [[3, own, `success`]], true, [`TRUNCATED`]],
+  [`the API fails`, `synchronize`, [[9, own, `unreadable`], [3, own, `success`]], true],
   [`the pass's head was force-pushed away`, `synchronize`, [[3, own, `success`]], true, `fail`],
 ])(`e2e-gate decides whether E2E runs: %s`, (_label, action, runs, expected, changed = tests_only) => {
   const [step] = jobs[`e2e-gate`].steps
@@ -245,6 +247,7 @@ test.each<[string, string | undefined, PastRun[], boolean, (string[] | `fail`)?]
   }))
   writeFileSync(join(scratch, `runs.json`), JSON.stringify({ workflow_runs }))
   for (const [id, , conclusion] of runs) {
+    if (conclusion === `unreadable`) continue // jq fails on the missing file
     const running = conclusion === `shard failed` || conclusion === `running`
     const shards = running ? null : conclusion
     const jobs_json = [
@@ -293,7 +296,7 @@ test.each<[string, string | undefined, PastRun[], boolean, (string[] | `fail`)?]
       id !== 100 && repo === own && [`pull_request`, `workflow_dispatch`].includes(event),
   )
   const decided = listed.findIndex(([, , gate]) =>
-    [`success`, `failure`, `shard failed`].includes(gate),
+    [`success`, `failure`, `shard failed`, `unreadable`].includes(gate),
   )
   const queried = listed.slice(0, decided === -1 ? listed.length : decided + 1)
   const passed = decided !== -1 && listed[decided][2] === `success`

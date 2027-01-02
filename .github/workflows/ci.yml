@@ -246,10 +246,10 @@ jobs:
             # Cancelled runs are skipped outright: their always() E2E aggregator job fails, which
             # would read as a failed gate. Manually dispatched full runs of the branch count like
             # PR runs; the head repo filter drops a fork's same-named branch and base-repo
-            # dispatches for fork PRs alike.
+            # dispatches for fork PRs alike. A failed API call reruns E2E.
             while read -r id sha; do
               gate=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" \
-                --jq '[.jobs[] | select(.name | startswith("E2E"))] | [.[] | select(.name | test("^E2E (production|source)"))] as $ran | if any(.conclusion == "failure") then "failure" elif ($ran | length) > 0 and ($ran | all(.conclusion == "success")) then "success" else "" end' < /dev/null)
+                --jq '[.jobs[] | select(.name | startswith("E2E"))] | [.[] | select(.name | test("^E2E (production|source)"))] as $ran | if any(.conclusion == "failure") then "failure" elif ($ran | length) > 0 and ($ran | all(.conclusion == "success")) then "success" else "" end' < /dev/null) || break
               if [ "$gate" = failure ]; then break; fi
               if [ "$gate" = success ]; then
                 # files changed since the passing run's head; a failed compare (force-pushed
