@@ -134,6 +134,13 @@ describe(`ReferenceLine`, () => {
     expect(query_all(`path`).at(-1)?.getAttribute(`stroke`)).toBe(`white`)
   })
 
+  test(`a line under 4 px long contrasts with the fill between its ends`, () => {
+    const [start, end] = [x_scale(10), x_scale(10.4)]
+    const fill_at = (x: number) => (x > start && x < end ? `black` : null)
+    mount_line({ type: `segment`, p1: [10, 50], p2: [10.4, 50] }, { fill_at })
+    expect(visible_line()?.getAttribute(`stroke`)).toBe(`white`)
+  })
+
   test(`a line over dark and light fills gets a halo`, () => {
     const fill_at = (x: number) => (x < 500 ? `black` : `white`)
     mount_line({ type: `horizontal`, y: 50 }, { fill_at })

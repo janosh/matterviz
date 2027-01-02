@@ -5,6 +5,7 @@
   import { display_idx } from '#lib/labels.ts'
   import type { Vec4 } from '#lib/math.ts'
   import { path_points } from '#lib/plot/core/svg.ts'
+  import { pairs } from 'd3-array'
   import { label_to_text } from 'svelte-widgets/utils'
   import TextSegments from './TextSegments.svelte'
   import type { ReferenceAnnotationCandidate } from '#lib/plot/core/decorations/index.ts'
@@ -70,8 +71,10 @@
     const [x1, y1, x2, y2] = endpoints
     const everywhere: Vec4 = [-Infinity, Infinity, -Infinity, Infinity]
     const points = path_points(curve ?? `M${x1},${y1}L${x2},${y2}`, 4, everywhere)
-    // without the ends, which may lie on the plot's edge
-    return ink_over(points.slice(1, -1).map(([x, y]) => fill_at(x, y)))
+    // halfway between points, as the ends may lie on the plot's edge
+    return ink_over(
+      pairs(points, ([x_1, y_1], [x_2, y_2]) => fill_at((x_1 + x_2) / 2, (y_1 + y_2) / 2)),
+    )
   })
   const text_ink = $derived.by(() => {
     const { color, background } = ref_line.annotation ?? {}
