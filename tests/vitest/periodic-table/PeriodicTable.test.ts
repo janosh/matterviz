@@ -9,6 +9,7 @@ import PeriodicTableControls from '#site/PeriodicTableControls.svelte'
 import PeriodicTableDemo from '#site/PeriodicTableDemo.svelte'
 import { rgb } from 'd3-color'
 import { type ComponentProps, createRawSnippet, flushSync, mount, tick, unmount } from 'svelte'
+import { SvelteSet } from 'svelte/reactivity'
 import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
 import {
   type_into,
@@ -115,13 +116,22 @@ describe(`PeriodicTable`, () => {
   ])(
     `disabled=%s -> hover binds active_element %s and La-Lu highlights %i tiles`,
     async (disabled, expected, n_active) => {
-      const state = mount_bound({ disabled })
+      const flags = new SvelteSet(disabled ? [`disabled`] : [])
+      const state = mount_bound({
+        get disabled() {
+          return flags.has(`disabled`)
+        },
+      })
       const [hydrogen, la_lu] = [all_tiles()[0], all_tiles().at(-2)]
       await fire(hydrogen, mouseenter)
       expect(state.active_element?.symbol).toBe(expected)
       await fire(hydrogen, mouseleave)
       if (la_lu) await fire(la_lu, mouseenter)
       expect(document.querySelectorAll(`.element-tile.active`)).toHaveLength(n_active)
+      // leaving a table disabled mid-hover clears the highlight
+      flags.add(`disabled`)
+      if (la_lu) await fire(la_lu, mouseleave)
+      expect(document.querySelectorAll(`.element-tile.active`)).toHaveLength(0)
     },
   )
 
@@ -1028,7 +1038,7 @@ describe(`PeriodicTable`, () => {
           42,
           [4, 5, 6],
           [1, 2, 3, 4, 0.1 + 0.2],
-          [0, null, NaN, ``, 2],
+          [0, null, NaN, ``, -Infinity],
         ] as never,
       })
       const tiles = all_tiles()
@@ -1050,7 +1060,7 @@ describe(`PeriodicTable`, () => {
         [3, `Beryllium`, `Value: 42`],
         [4, `Boron`, null],
         [5, `Carbon`, `Values: 1, 2, 3, 4, 0.3`],
-        [6, `Nitrogen`, `Values: 0, n/a, n/a, n/a, 2`],
+        [6, `Nitrogen`, `Values: 0, n/a, n/a, n/a, n/a`],
       ] as const) {
         await fire(tiles[idx], mouseenter)
         const tooltip_text = doc_query(`.plot-tooltip`).textContent?.trim()

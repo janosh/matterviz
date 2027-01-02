@@ -127,6 +127,10 @@ def checked_options(value: Any, rule: dict[str, Any], label: str) -> Any:
     """
     if not rule:
         return value
+    value = materialize_iterator(value)
+    # arrays of dicts or words, which raw series still hold
+    if getattr(getattr(value, "dtype", None), "kind", None) in ("O", "U"):
+        value = value.tolist()
     items = rule.get("items", {})
     if isinstance(value, dict) and value.get("format") != BINARY_FORMAT:
         fields = _OPTION_TYPES[rule["type"]] if "type" in rule else {}

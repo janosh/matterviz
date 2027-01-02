@@ -813,7 +813,7 @@
       backdrop={page_backdrop.current}
       {style}
       onmouseenter={() => !disabled && (active_category = category)}
-      onmouseleave={() => !disabled && (active_category = null)}
+      onmouseleave={() => (active_category = null)}
       symbol_style="font-size: 30cqw;"
       segments={placeholder_segments(category)} />
   {/each}
@@ -880,9 +880,11 @@
                 .map(
                   (val, idx) =>
                     `${names ? `${names[idx]}: ` : ``}${
-                      typeof val === `number` && Number.isFinite(val)
-                        ? format_num(val, tile_props?.float_fmt)
-                        : val || `n/a`
+                      typeof val === `string`
+                        ? val || `n/a`
+                        : Number.isFinite(val)
+                          ? format_num(val, tile_props?.float_fmt)
+                          : `n/a`
                     }`,
                 )
                 .join(`, `)}

@@ -438,6 +438,13 @@ _ITERATOR_CASES = [
         "tile_plots",
         lambda lazy: {"Fe": _seq([{"values": _seq([1.0, 2.0])(lazy)}])(lazy)},
     ),
+    (  # the words in them are checked too
+        mv.scatter_plot,
+        "series",
+        lambda lazy: [
+            {"x": [1], "y": [2], "point_style": _seq([{"symbol_type": "STAR"}])(lazy)}
+        ],
+    ),
 ]
 
 
@@ -908,6 +915,12 @@ def test_scalar_traits_take_numpy_reject_non_finite(
             "series",
             [{"x": [], "y": [], "z": 1}],
             r"s\[0\]: .+ key 'z'",
+        ),
+        (
+            mv.scatter_plot,
+            "series",
+            [{"x": [0], "y": [1], "point_style": np.array([{"raduis": 4}])}],
+            r"point_style\[0\]: .+ 'raduis', .+ 'radius'",
         ),
         (mv.structure, "vector_configs", {"a": {"colour": 1}}, r"s\.a: .+ 'color'"),
         (lambda: mv.xrd({"x": [1], "y": [1]}), "patterns", {"x": [1], "y": []}, "x"),

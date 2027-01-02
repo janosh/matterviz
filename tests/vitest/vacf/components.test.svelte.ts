@@ -256,11 +256,8 @@ describe(`TrajectoryVacfPane`, () => {
     )
     if (!button) throw new Error(`no compute button in the VACF pane`)
     button.click()
-    for (let round = 0; round < 40; round++) {
-      await settle()
-      if (!button.disabled) return
-    }
-    throw new Error(`collect never finished: button still disabled`)
+    await settle()
+    await vi.waitFor(() => expect(button.disabled).toBe(false), { timeout: 10_000 })
   }
 
   // Without a timestep the options do not depend on the stride, so editing it must not

@@ -147,7 +147,7 @@ jobs:
         run: vp test run tests/vitest/perf-baselines.test.ts --maxWorkers=1 --no-file-parallelism --fsModuleCache --fsModuleCachePath=.cache/vitest --reporter=verbose --silent=false
 
   # The Python package against the bundle built from this commit, whose schema its committed
-  # traits (_schema_traits.py) must match. Ruff and ty run in prek above.
+  # traits and option rules must match. Ruff and ty run in prek above.
   # Split by how long the tests take. Each part's tests are what the others leave out.
   python:
     name: Python package (${{ matrix.part }})
@@ -199,7 +199,7 @@ jobs:
         run: uv pip install --torch-backend cpu mattersim 'torch<2.16'
       - name: Check generated widget traits match the bundle
         if: matrix.part == 'other tests' # the same for every part
-        run: uv run matterviz/widgets/_generate.py && git diff --exit-code matterviz/widgets/_schema_traits.py
+        run: uv run matterviz/widgets/_generate.py && git diff --exit-code matterviz/widgets/_schema_traits.py matterviz/widgets/_option_types.json
       - run: uv run pytest --durations 20 ${{ matrix.tests }}
 
   # Include performance in the required PR check. Releases reuse main's unit-test result
