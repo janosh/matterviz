@@ -8,6 +8,7 @@ import { type ComponentProps, createRawSnippet, flushSync, mount, tick, unmount 
 import { set_download_handler } from 'svelte-widgets/browser'
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
+  bind_props,
   click_export,
   create_drop_event,
   doc_query,
@@ -74,6 +75,18 @@ const external = compute_brillouin_zone(
   reciprocal_lattice(cubic_matrix(5), { two_pi: true }),
   1,
 )
+
+// for the first draw's camera: the resize observer first reports after a frame
+test(`the shell is sized before the first resize report`, () => {
+  const spies = ([`clientWidth`, `clientHeight`] as const).map((side, idx) =>
+    vi.spyOn(HTMLElement.prototype, side, `get`).mockReturnValue([320, 240][idx]),
+  )
+  onTestFinished(() => spies.forEach((spy) => spy.mockRestore()))
+  const size = $state({ width: 0, height: 0 })
+  mount_zone(bind_props({ structure: cubic }, size))
+  flushSync()
+  expect(size).toStrictEqual({ width: 320, height: 240 })
+})
 
 test(`loads dropped structures and reports their provenance`, async () => {
   const on_file_load = vi.fn()
