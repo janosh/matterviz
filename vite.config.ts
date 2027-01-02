@@ -210,6 +210,7 @@ export default defineConfig({
       // Timer/animation callbacks return opaque handles that Promise ignores. The rule (still on
       // in vite-plus 1.0) mistakes those conventional executors for meaningful Promise returns.
       'no-promise-executor-return': `off`,
+      'no-param-reassign': `error`,
       // Since vite-plus 1.10 it also flags `return void_call()` as an early exit of a void
       // function. Strict TypeScript rejects a path that misses a value the return type needs
       'typescript/consistent-return': `off`,
@@ -245,6 +246,7 @@ export default defineConfig({
         // mocks and parsed JSON in tests, and the plain .mjs scripts, are untyped by design
         files: [`tests/**`, `extensions/*/tests/**`, `src/scripts/**`],
         rules: {
+          'no-param-reassign': `off`, // seeded random number generators
           'typescript/no-unsafe-argument': `off`,
           'typescript/no-unsafe-call': `off`,
           'typescript/no-unsafe-member-access': `off`,
@@ -256,6 +258,7 @@ export default defineConfig({
         rules: {
           // requireAssertions below also sees the ones helpers make
           'eslint-plugin-vitest/expect-expect': `off`,
+          'eslint-plugin-vitest/prefer-called-with': `error`,
           'eslint-plugin-vitest/prefer-strict-equal': `error`,
         },
       },

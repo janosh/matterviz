@@ -184,8 +184,7 @@ test(`occlude_tick_labels hides overlapped tick labels, writing only labels that
   expect(visibilities()).toStrictEqual([`hidden`, ``, ``, `hidden`])
   // the domain label and the three shown ticks are measured, all before the first write
   expect(seen_at_reads).toStrictEqual(Array.from({ length: 4 }, () => [``, ``, ``, ``]))
-  // a camera frame that changes nothing rewrites nothing (the old reset-then-hide pass
-  // touched every tick label's style each frame)
+  // a camera frame that changes nothing rewrites nothing
   const observer = new MutationObserver(() => {})
   observer.observe(wrapper, { attributes: true, subtree: true })
   expect(occlude_tick_labels(wrapper)).toBe(true)
@@ -205,7 +204,7 @@ test(`occlude_tick_labels hides overlapped tick labels, writing only labels that
 })
 
 // Auto-rotation fires `change` from three's loop, which queues its next frame first: replacing
-// the pending update on every change left tick labels as they were until the rotation stopped
+// the pending update on every change would starve it until the rotation stops
 test(`tick labels keep up with a camera that moves every frame`, async () => {
   await mount_diagram({ entries, config: { default_min_limit: -25 } })
   const controls = Object.assign(new THREE.EventDispatcher<{ change: object }>(), {
@@ -235,8 +234,8 @@ test(`tick labels keep up with a camera that moves every frame`, async () => {
   expect(tick_label.style.visibility).toBe(`hidden`)
 })
 
-// Overlay hulls are cached per formula: a toggle used to rebuild all k + 1 overlay hulls plus
-// the occlusion hull, now only the new overlay's hull and the occlusion hull
+// Overlay hulls are cached per formula: a toggle builds only the new overlay's hull and the
+// occlusion hull
 test(`toggling a formula overlay builds only that domain's hull`, async () => {
   const scene = await mount_diagram<{
     formula_meshes: { geometry: object; color: string }[]
@@ -531,9 +530,8 @@ test(`camera start clears an unpinned domain tooltip, a pinned one survives and 
   }
 })
 
-// A hull face's owner is the domain holding all three corners (nearest-centroid labelled six
-// faceless domains). "Surface" used to raycast from inside the hull, hit only culled back faces
-// and so select all; it now picks the domains owning an envelope face.
+// A hull face's owner is the domain holding all three corners (nearest-centroid would label
+// faceless domains). "Surface" picks the domains owning an envelope face.
 test(`hull faces are labelled by their owning domain, which the Surface quick-select picks`, async () => {
   const scene = await mount_diagram<{
     render_domains: { formula: string; points_3d: number[][] }[]
@@ -766,7 +764,7 @@ test(`the domain tooltip stays compact and left-aligned`, async () => {
   onTestFinished(() => {
     document.body.style.textAlign = ``
   })
-  // the YTOS Ti-Y-O projection of the bug report: Y2O3 has 10 neighbours
+  // the YTOS Ti-Y-O projection: Y2O3 has 10 neighbours
   const scene = await mount_diagram<HighlightScene>({
     entries: ytos_entries,
     config: { elements: [`Ti`, `Y`, `O`] },

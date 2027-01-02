@@ -70,8 +70,8 @@ test.describe(`BrillouinZone Component Tests`, { tag: `@webgl` }, () => {
       await projection.selectOption(`orthographic`)
       await expect(status_locator(page, `camera-projection`)).toHaveText(`orthographic`)
 
-      // initial_zoom (50) is relative to the fit, not an absolute camera zoom: passing it
-      // through verbatim left the zone a few times too small and deaf to the viewport size
+      // initial_zoom (50) is relative to the fit, not an absolute camera zoom, so the zone
+      // follows the viewport size
       const read_zoom = () =>
         page.evaluate(() => (globalThis as { read_bz_zoom?: () => number }).read_bz_zoom?.())
       const set_bz_width = async (css_width: string) => {

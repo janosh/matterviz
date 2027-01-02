@@ -85,7 +85,7 @@ describe(`loading policy`, () => {
   it.each([undefined, `frame.xyz`, `blob-id`])(
     `opens a single XYZ frame named %s, keeping its warnings, energy and unwrapped sites`,
     async (filename) => {
-      // read like one frame of a longer file: the structure parser lost energy and wrapped -1 to 3
+      // read like one frame of a longer file: energy is kept and -1 does not wrap to 3
       const xyz = `1\nLattice="4 0 0 0 4 0 0 0 4" energy=-3.5 pbc="bogus"\nHe -1 0 0\n`
       const run = await open(xyz, filename)
       expect(run.frame_count).toBe(1)

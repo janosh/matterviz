@@ -41,15 +41,15 @@ test.each([parse_linear_rgb, css_to_linear_rgb])(
   },
 )
 
-// A quarter of the way to white in sRGB: lighter, in the same hue. 55% in Linear-sRGB turned
-// band 2's blue Fermi sheet near white (#c6d2e4) under the hover highlight.
+// A quarter of the way to white in sRGB: lighter, in the same hue. 55% in Linear-sRGB turns a
+// blue Fermi sheet near white (#c6d2e4).
 test(`brighten_hex lifts luminance while keeping the source hue family`, () => {
   const source = `#57178f` // deep purple (Cs-like)
   const bright = brighten_hex(source)
   expect(bright).toBe(`#8151ab`)
   const src = new Color(source)
   const out = new Color(bright)
-  // Strictly brighter than the atom color (dirty gray hover used to lose the hue entirely).
+  // Strictly brighter than the atom color.
   expect(out.r + out.g + out.b).toBeGreaterThan(src.r + src.g + src.b)
   // Still purple-ish: blue and red dominate green (not a neutral wash).
   expect(out.b).toBeGreaterThan(out.g)

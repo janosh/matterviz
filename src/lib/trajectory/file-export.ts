@@ -315,7 +315,8 @@ function property_table_data(rows: TrajectoryPropertyRow[], csv: boolean) {
   const names: Record<string, string> = Object.create(null)
   const label_names: Record<string, string> = Object.create(null)
   const units: Record<string, string> = Object.create(null)
-  const add_header = (name: string, prefix: string) => {
+  const add_header = (label: string, prefix: string) => {
+    let name = label
     while (headers.has(name)) name = `${prefix}:${name}`
     headers.add(name)
     return name

@@ -280,10 +280,9 @@ describe(`compute_rdf`, () => {
     [`zero bins`, { cutoff: 10, n_bins: 0 }, /n_bins must be a positive integer/],
     [`NaN cutoff`, { cutoff: Number.NaN, n_bins: 10 }, /cutoff must be a positive finite/],
     // Infinity passes `> 0`; `got cutoff=` pins the caller-side check rather than the
-    // near-identical neighbor_query message that used to surface instead
+    // near-identical neighbor_query message
     [`Infinity cutoff`, { cutoff: Infinity, n_bins: 10 }, /number, got cutoff=Infinity/],
-    // `n_bins > 0` bounded neither the allocation (480 MB at 1e7 on a 3-element cell) nor the
-    // type (2.5 reached `Array(2.5)`, a bare RangeError)
+    // `n_bins > 0` alone bounds neither the allocation nor the type
     [`fractional bins`, { cutoff: 10, n_bins: 2.5 }, /n_bins must be a positive integer/],
     [`1e7 bins`, { cutoff: 10, n_bins: 1e7 }, /n_bins must be a positive integer <= 1000000/],
   ])(`throws on %s`, (_name, opts, pattern) => {

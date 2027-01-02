@@ -45,8 +45,7 @@ describe(`create_canvas_surface`, () => {
 
   // Nothing reports a devicePixelRatio change: moving the window to a display of a different
   // DPI, or zooming the browser, leaves the CSS size identical, so the ResizeObserver never
-  // fires. The canvas kept its old backing store and transform, rendering at half resolution
-  // until an unrelated resize happened along.
+  // fires.
   test(`resizes the backing store when the device pixel ratio changes`, () => {
     const change_dpr = install_match_media()
     set_dpr(1)

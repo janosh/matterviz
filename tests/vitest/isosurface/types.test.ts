@@ -110,8 +110,7 @@ describe(`auto_volume_layer`, () => {
     )
   })
 
-  // Repeated "+" clicks on one volume used to stack coincident 20%/0.6 surfaces. Shells
-  // step the 0.8 → 0.1 ladder like the old generate_layers: distinct isovalues, inner
+  // Repeated "+" clicks on one volume step the 0.8 → 0.1 ladder: distinct isovalues, inner
   // (high-isovalue) shells more opaque than outer ones.
   test.each([
     [0, 0.2, 0.6],

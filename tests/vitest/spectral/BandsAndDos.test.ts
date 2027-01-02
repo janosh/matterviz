@@ -118,7 +118,6 @@ describe(`bands/DOS wrappers`, () => {
             (node) => node.querySelector(`text`)?.textContent === String(value ?? 2),
           )
           const line = plot.querySelector(`.fermi-level-line`)
-          expect(line).not.toBeNull()
           // Reference and tick use the same scale; compare in the current layout, since
           // annotation widths can change the available plot area between renders.
           expect(Number(line?.getAttribute(`${axis}1`))).toBe(translate_of(tick)[axis])

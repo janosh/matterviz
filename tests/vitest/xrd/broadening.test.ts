@@ -48,8 +48,8 @@ describe(`compute_broadened_pattern`, () => {
     expect(grid.x).toStrictEqual(expected)
   })
 
-  // flooring a negative radicand at 1e-9 gave FWHM 3.16e-5°, far under the 0.02° grid step, so
-  // broaden_peaks dumped a peak's whole area on one grid point
+  // flooring a negative radicand at 1e-9 gives FWHM 3.16e-5°, far under the 0.02° grid step,
+  // which puts a peak's whole area on one grid point
   test(`caglioti_fwhm throws on an unphysical U/V/W triple instead of flooring the width`, () => {
     expect(() => caglioti_fwhm(20, 0.04, -0.02, 0)).toThrow(
       /Caglioti FWHM² = U·tan²θ \+ V·tanθ \+ W is -?[\d.e-]+ at 2θ = 20°/,
@@ -71,10 +71,9 @@ describe(`compute_broadened_pattern`, () => {
     expect(result.y.at(-1)).toBe(0)
   })
 
-  // The truncation window is a property of the peak, not of the grid, so the same sticks
-  // must broaden to the same values wherever they are sampled. Bounding the window by the
-  // grid span made the tails depend on how wide a range the caller asked for, by 4e-5 on
-  // this input — the same defect class the f64 grid change was made to remove.
+  // The truncation window is a property of the peak, not of the grid, so the same sticks must
+  // broaden to the same values wherever they are sampled. Bounding the window by the grid span
+  // would make the tails depend on how wide a range the caller asked for (by 4e-5 here).
   test(`grid values do not depend on how much of the spectrum is requested`, () => {
     const sticks = { x: [820, 1106, 1180], y: [0.4, 1.7, 0.9] }
     const broaden = (range: Vec2) => broaden_peaks(sticks, () => 12, 0.5, range, 0.5)
@@ -87,8 +86,8 @@ describe(`compute_broadened_pattern`, () => {
   })
 
   // The faint-peak cut is a fraction of the tallest peak, not a fixed intensity, so it means
-  // the same thing whatever the pattern is normalised to. An absolute floor silently erased
-  // whole IR spectra, whose e^2/amu intensities can sit below any constant.
+  // the same thing whatever the pattern is normalised to. An absolute floor would erase whole
+  // IR spectra, whose e^2/amu intensities can sit below any constant.
   test(`drops peaks negligible against the tallest, keeps a uniformly faint pattern`, () => {
     const broaden = (coord_y: number[], coord_x: number[] = [20, 25]) =>
       compute_broadened_pattern({ x: coord_x, y: coord_y }, DEFAULT_BROADENING, [10, 30], 0.1)
@@ -122,8 +121,8 @@ describe(`compute_broadened_pattern`, () => {
     )
   })
 
-  // Regression guard: n_nonzero, sum and max together pin every grid point. Relative 1e-12
-  // sits ~4 orders above f64 eps, so any real change in arithmetic or ordering trips it.
+  // n_nonzero, sum and max together pin every grid point. Relative 1e-12 sits ~4 orders above
+  // f64 eps, so any real change in arithmetic or ordering trips it.
   const rel_tol = 1e-12
 
   test.each([
@@ -241,7 +240,7 @@ describe(`broaden_peaks`, () => {
 
   test(`an off-range peak still contributes when its own FWHM reaches the grid`, () => {
     // cm^-1 spectra run FWHM of tens, so a stick 30 units past the edge sits well inside its
-    // own 20 x FWHM window. The former fixed 5-unit margin discarded it outright.
+    // own 20 x FWHM window.
     const result = broaden_peaks({ x: [1030], y: [100] }, () => 20, 0.5, [900, 1000], 1)
     const max_y = Math.max(...result.y)
     expect(max_y).toBeGreaterThan(0)
@@ -272,8 +271,8 @@ describe(`broaden_peaks`, () => {
     [`infinite range`, peak, [-Infinity, 80], 0.02, `range must be finite and max > min`],
     [`reversed range`, peak, [50, 40], 0.02, `range must be finite and max > min`],
     [`empty range`, peak, [40, 40], 0.02, `range must be finite and max > min`],
-    // A short y otherwise NaNs the whole grid; a long one lets the relative floor be set by
-    // an intensity with no position, which silently drops the peaks that do have one
+    // A short y otherwise NaNs the whole grid; a long one lets the relative floor be set by an
+    // intensity with no position, which drops the peaks that do have one
     [`short y`, { x: [20, 40], y: [100] }, [10, 80], 0.02, `2 positions but 1 intensities`],
     [`long y`, { x: [20], y: [1, 1e9] }, [10, 80], 0.02, `1 positions but 2 intensities`],
     // a two-column CSV whose x is not 2theta hands XrdPlot its own extent as angle_range:
@@ -284,7 +283,7 @@ describe(`broaden_peaks`, () => {
     [`NaN intensity`, { x: [20, 40], y: [100, NaN] }, [10, 80], 0.02, `intensities must be finite, got NaN`],
     [`infinite intensity`, { x: [20, 40], y: [100, Infinity] }, [10, 80], 0.02, `intensities must be finite, got Infinity`],
     // A non-finite position fails both reach tests and leaves start_idx NaN, so the fill loop
-    // never runs: the curve came back identical to one that never carried the peak
+    // never runs
     [`infinite position`, { x: [30, Infinity], y: [100, 100] }, [10, 80], 0.02, `peak positions must be finite, got Infinity at index 1`],
   ])(`validates %s before touching fwhm_fn`, (_label, pattern, range, step, err) => {
     const fwhm_fn = () => {
@@ -293,8 +292,7 @@ describe(`broaden_peaks`, () => {
     expect(() => broaden_peaks(pattern, fwhm_fn, 0.5, range, step)).toThrow(err)
   })
 
-  // The width decides both the profile and whether the peak is in reach of the grid, so an
-  // unusable one used to drop the peak (negative) or add nothing (0, NaN, Infinity) in silence
+  // The width decides both the profile and whether the peak is in reach of the grid
   test.each([0, -2, NaN, Infinity])(`rejects an fwhm_fn returning %p`, (bad_width) => {
     expect(() =>
       broaden_peaks({ x: [20], y: [100] }, () => bad_width, 0.5, [10, 80], 0.02),

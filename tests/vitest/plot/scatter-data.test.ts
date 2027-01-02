@@ -130,7 +130,7 @@ describe(`filter_series_to_ranges`, () => {
     expect(result).toHaveLength(1)
     expect(result[0].filtered_data.map((point) => [point.x, point.y])).toStrictEqual([[1, 4]])
     expect(result[0].orig_series_idx).toBe(1)
-    // a series missing x or y is a caller bug: skipping it silently hid the mistake
+    // a series missing x or y is a caller bug
     for (const broken of [{ y: [1] }, { x: [1] }]) {
       expect(() => filter_to_ranges([broken] as unknown as DataSeries[], ranges)).toThrow(
         `Series 0: x and y must be arrays or typed arrays, got`,

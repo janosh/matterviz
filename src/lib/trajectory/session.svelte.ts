@@ -305,11 +305,10 @@ export function create_trajectory_session(
   }
 
   const reserve_prefetch = (
-    frames = 0,
-    bytes = 0,
-    records = 0,
+    extra = { frames: 0, bytes: 0, records: 0 },
     protected_frames?: ReadonlySet<number>,
   ): boolean => {
+    let { frames, bytes, records } = extra
     for (const request of prefetched.values()) {
       frames++
       bytes += request.bytes
@@ -352,8 +351,8 @@ export function create_trajectory_session(
     inputs.on_frame_error?.(frame_idx, frame_failure)
   }
 
-  // `playback`: on_play's request or the frame after the previous request, unlike a seek
-  function request_frame(run: TrajectoryRun | undefined, index: number, playback = false) {
+  // playback is on_play's request or the frame after the previous request, unlike a seek
+  function request_frame(run: TrajectoryRun | undefined, index: number, from_play = false) {
     cancel_in_flight(
       run === cache_owner && Boolean(run?.read_concurrency) && in_flight_key === request_key,
     )
@@ -361,8 +360,11 @@ export function create_trajectory_session(
     const frame_idx = run ? normalize_idx(index, run.frame_count) : null
     const previous = last_request
     last_request = run && frame_idx !== null ? { run, idx: frame_idx } : undefined
-    if (run && previous?.run === run)
-      playback ||= frame_idx === (previous.idx + 1) % run.frame_count
+    const playback =
+      from_play ||
+      (run !== undefined &&
+        previous?.run === run &&
+        frame_idx === (previous.idx + 1) % run.frame_count)
     for (const waiter of render_waiters) {
       // Initial mounting can refine geometry settings while the first frame is loading.
       // Keep waiting for that frame's current scene; only navigation supersedes the wait.
@@ -517,7 +519,7 @@ export function create_trajectory_session(
         // Playback permits one next frame even when the current frame exceeds its budget.
         bytes ??= current ? display_frame_bytes(current) : 0
         if (
-          !reserve_prefetch(1, bytes, records, protected_frames) &&
+          !reserve_prefetch({ frames: 1, bytes, records }, protected_frames) &&
           (!player.is_playing || prefetched.size > 0 || protected_frames.size > 0)
         )
           break

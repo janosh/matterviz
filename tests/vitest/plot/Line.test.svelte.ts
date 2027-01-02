@@ -84,7 +84,7 @@ describe(`Line`, () => {
     expect(traces).toHaveBeenCalledTimes(3)
   })
 
-  // a $state array edited in place keeps its identity, which an identity-keyed cache missed
+  // a $state array edited in place keeps its identity, so identity can't key the cache
   test.each([
     [`a replaced point`, (pts: Vec2[]) => (pts[1] = [10, 50])],
     [`a pushed point`, (pts: Vec2[]) => pts.push([30, 5])],

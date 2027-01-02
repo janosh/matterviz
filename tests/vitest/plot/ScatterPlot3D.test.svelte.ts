@@ -412,8 +412,8 @@ test(`ScatterPlot3DScene keeps data in the box, idles, and hovers in data coordi
       bind_props(
         {
           on_point_hover,
-          // same tick options as the 2D axes: an interval used to yield no ticks, a map 5 defaults,
-          // a `d` format turned 0.5 steps into duplicate integer labels
+          // same tick options as the 2D axes: an interval, a map and a `d` format, which must
+          // not turn 0.5 steps into duplicate integer labels
           x_axis: { label: `&alpha;<sub>x</sub>`, ticks: -1 },
           y_axis: { ticks: { 0: `a`, 2: `b`, 9: `out of range` } },
           z_axis: { ticks: 8, format: `d` },
@@ -442,7 +442,7 @@ test(`ScatterPlot3DScene keeps data in the box, idles, and hovers in data coordi
   }
   const tip_text = () => portal.querySelector(`.tip`)?.textContent
   onTestFinished(unmount_scene)
-  // axis labels are HTML like the 2D axes' (a plain-text span showed the markup verbatim)
+  // axis labels are HTML like the 2D axes'
   const labels = [...document.querySelectorAll(`.axis-label`)].map((node) => node.innerHTML)
   expect(labels).toStrictEqual([`α<sub>x</sub>`, `Y`, `Z`])
   const tick_labels = [...document.querySelectorAll(`.tick-label`)].map(
@@ -780,8 +780,8 @@ test(`ScatterPlot3DScene tweens marker position, size and colour by point identi
   set_xs([9, 3], 0, 2)
   expect(marker(0)).toStrictEqual(drawn(packed(3, 2, 0)))
   expect([render_frame(), render_frame()]).toStrictEqual([true, false])
-  // NaN colour/size values keep the series fill and radius (a NaN radius made the bounding
-  // sphere NaN, so raycasting missed every marker)
+  // NaN colour/size values keep the series fill and radius (a NaN radius makes the bounding
+  // sphere NaN, so raycasting misses every marker)
   const [series] = state.series
   state.series = [{ ...series, color_values: [NaN, NaN], size_values: [NaN, NaN] }]
   flushSync()

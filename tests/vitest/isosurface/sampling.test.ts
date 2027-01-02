@@ -385,11 +385,12 @@ describe(`extract_volume_range`, () => {
     expect(min_frac_a).toBeLessThan(0)
   })
 
-  // One-voxel slab peaks that resampling stepped over: in the sheared frame, on the b = 0 face
-  // of a' = a + 2b each a step moved 2 voxels in y; with a halo, even a box window's
-  // round(width · n) + 1 samples fell off the source voxels. The slab's field depends on one base fraction alone, so its surface is planes at
-  // base fraction k + (1 +- 0.1) / n there and every vertex (clip points included) holds the
-  // isovalue. Each window face those planes cross must carry surface vertices.
+  // One-voxel slab peaks that resampling can step over: in the sheared frame, on the b = 0
+  // face of a' = a + 2b each a step moves 2 voxels in y; with a halo, a box window's
+  // round(width · n) + 1 samples miss source voxels. The slab's field depends on one base
+  // fraction alone, so its surface is planes at base fraction k + (1 +- 0.1) / n there and
+  // every vertex (clip points included) holds the isovalue. Each window face those planes
+  // cross must carry surface vertices.
   // oxfmt-ignore
   test.each<[Vec3, number, Matrix3x3, number[]]>([
     [[32, 24, 16], 0, [[1, 1, 0], [0, 1, 0], [0, 0, 1]], [0, 0.1, 0.15, 0.2, 0.25, 0.5]],
@@ -521,7 +522,7 @@ describe(`extract_volume_range`, () => {
       const { area, min_edge } = measure(mesh)
       // measured ≤ 1.4e-8 (f32 positions); a missing or repeated cell is off by 1 / |det M|
       expect(area / measure(unit).area / Math.abs(det_3x3(frame))).toBeCloseTo(1, 6)
-      // measured ≥ 4e-4 Å; unsnapped cuts left 0 (corners equal in f32)
+      // measured ≥ 4e-4 Å; unsnapped cuts give 0 (corners equal in f32)
       if (!levels) expect(min_edge).toBeGreaterThan(1e-5)
       const window_frame = window.frame ?? diagonal_matrix([1, 1, 1])
       const to_window = create_cart_to_frac(dot(window_frame, lattice))
@@ -587,8 +588,7 @@ describe(`extract_volume_range`, () => {
   })
 
   // an over-budget source (100³ = 1M points) keeps its resolution in a crop that fits: the
-  // one-voxel peak at x index 1 vanished when the whole cell was coarsened to 79³ first, and
-  // in crops starting between voxels resampled at 0.5/1.5/2.5 voxels (max 0.5, 0.6)
+  // one-voxel peak at x index 1 survives, also in crops starting between voxels
   test.each([
     [0, 0.1],
     [0.005, 0.025],
@@ -625,7 +625,6 @@ describe(`extract_volume_range`, () => {
     // oxfmt-ignore
     const range = [[0.3005, 0.335], [0, 0.1], [0, 0.1]] as DisplayRange
     const { normals } = window_surface(volume, { range }, 69.9)
-    expect(normals.length).toBeGreaterThan(0)
     // the field falls along +x, so every normal points down it: +x
     const x_signs = new Set<number>()
     for (let idx = 0; idx < normals.length; idx += 3) x_signs.add(Math.sign(normals[idx]))

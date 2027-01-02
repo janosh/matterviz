@@ -498,7 +498,6 @@ describe(`Bands component`, () => {
     expect(document.querySelectorAll(`.effect-ring.selected`)).toHaveLength(1)
 
     const hit_target = document.querySelector<SVGCircleElement>(`.marker-hit-target`)
-    expect(hit_target).not.toBeNull()
     expect(Number(hit_target?.getAttribute(`r`))).toBeGreaterThan(3)
     hit_target?.dispatchEvent(mouse(`click`))
     expect(on_point_click).toHaveBeenCalledOnce()
@@ -521,7 +520,9 @@ describe(`Bands component`, () => {
           return highlight.current
         },
       })
-      expect(metadata).toHaveBeenCalled()
+      expect(metadata).toHaveBeenCalledWith(
+        expect.objectContaining({ band_idx: 0, spin: `up`, start_idx: 0 }),
+      )
       metadata.mockClear()
       highlight.current = highlighted
       flushSync()
@@ -648,7 +649,7 @@ describe(`Bands component`, () => {
     expect(doc_query(`.viewer-notices .gap-error`).textContent).toMatch(
       /Invalid band occupations: electronic_band_gap: 0 spin-down occupation rows for 4 bands/,
     )
-    expect(line_count()).toBeGreaterThan(0)
+    expect(line_count()).toBe(8) // 4 bands × 2 spins
     expect(document.body.textContent).not.toMatch(/Eg:/)
   })
 
@@ -774,7 +775,7 @@ describe(`Bands component`, () => {
     expect(document.querySelector(`.mode-values-error`)?.textContent?.trim() ?? null).toStrictEqual(
       notice && expect.stringContaining(notice),
     )
-    expect(line_count()).toBeGreaterThan(0) // the bands stay
+    expect(line_count()).toBe(4) // the bands stay
   })
 
   // Measured points on with_lattice's Γ→X (q 0..0.75 along x, x = 0..3): q/8 between band 0's
@@ -862,7 +863,7 @@ describe(`Bands component`, () => {
       const plot = await mount_plot(bind_props({ ...experimental_props, units }, state))
       // the two on-path points (the rotated one needs a point group, the last lies off the path)
       expect(plot.querySelectorAll(`path.marker`)).toHaveLength(2)
-      expect(line_count()).toBeGreaterThan(0)
+      expect(line_count()).toBe(4)
       expect(legend_items(plot)).toStrictEqual([`Structure 1 · ${rms}`, `INS`])
       expect(notice_text(`experimental-notice`)).toContain(
         `2 of 4 measured points of INS lie nowhere on the band path, e.g. at q = [0, 0.25, 0], [0.3, 0.3, 0.3] (matched without point-group symmetry`,
@@ -1029,7 +1030,7 @@ describe(`Bands component`, () => {
     const plot = await mount_plot({ ...experimental_props, experimental_mode: `difference`, ...props })
     await vi.waitFor(() => expect(notice_text(`experimental-error`)).toContain(notice))
     expect(plot.querySelectorAll(`path.marker`)).toHaveLength(0)
-    expect(line_count()).toBeGreaterThan(0) // the bands stay
+    expect(line_count()).toBe(4) // the bands stay
   })
 
   // The identity reciprocal lattice requires a cubic cell of edge 2π.

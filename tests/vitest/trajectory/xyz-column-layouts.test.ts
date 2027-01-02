@@ -65,9 +65,7 @@ test(`indexed run publishes no force stats for a frame with an unusable spec`, a
   expect(second).toBeUndefined() // the fix-less run read stats for a frame that cannot be built
 })
 
-// A malformed `Properties=` must fail loudly. Each of these used to yield a plausible wrong
-// atom: an unusable spec was discarded and read as "no Properties= at all", so the plain
-// `symbol x y z` fallback took columns 1-3 — the very ones the bad spec would have misread.
+// A malformed `Properties=` must fail loudly, not fall back to plain `symbol x y z` columns
 test.each([
   [`pos declaring fewer than 3 columns`, `species:S:1:pos:R:2:forces:R:3`],
   [`pos declaring more than 3 columns`, `species:S:1:pos:R:4`],
@@ -81,8 +79,8 @@ test.each([
   [`a field count that is not a multiple of 3`, `species:S:1:pos:R`],
   // extXYZ requires `pos`; without it column 1 is not the x coordinate but the first force
   [`no pos field at all`, `species:S:1:forces:R:3`],
-  // a repeat overwrote the first entry and moved its offset: this read columns 4-6 as the
-  // coordinates, and no count anywhere in the spec is wrong enough to notice
+  // read as is, the repeat moves pos to columns 4-6, and no count in the spec is wrong enough
+  // to notice
   [`pos declared twice`, `species:S:1:pos:R:3:pos:R:3`],
   [`forces declared twice across cases`, `species:S:1:pos:R:3:forces:R:3:Forces:R:3`],
 ])(`rejects %s instead of guessing`, (name, properties) => {

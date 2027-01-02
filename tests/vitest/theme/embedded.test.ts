@@ -129,7 +129,6 @@ describe(`detect_parent_theme`, () => {
   })
 
   // Host signals must beat the OS preference: a dark JupyterLab on a light OS is dark.
-  // Regression: matchMedia used to be consulted before the host branches, making them dead.
   test.each([
     [`<html data-theme>`, () => (document.documentElement.dataset.theme = `dark`)],
     [`<body class>`, () => document.body.classList.add(`vscode-dark`)],

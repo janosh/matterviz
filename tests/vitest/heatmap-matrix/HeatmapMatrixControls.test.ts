@@ -111,7 +111,6 @@ describe(`HeatmapMatrixControls`, () => {
       if (!control_label) throw new Error(`Missing ${name} control in pane ${pane_idx}`)
       return control_label
     }
-    // These controls previously changed unconnected state in a separate panel.
     for (const [name, selector] of [
       [`Values`, `.cell-value`],
       [`Row sums`, `.summary-row`],

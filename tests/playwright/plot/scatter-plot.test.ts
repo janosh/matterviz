@@ -333,7 +333,7 @@ test.describe(`ScatterPlot Component Tests`, () => {
   test(`size_values scale markers, radius_range and log size scale reshape them`, async ({
     page,
   }) => {
-    // Regression: size_values used to be ignored alongside per-point styling arrays
+    // size_values apply alongside per-point styling arrays
     const section = page.locator(`#point-sizing-spiral-test`)
     const markers = section.locator(`.scatter .marker`)
     await expect(markers.first()).toBeVisible()
@@ -411,7 +411,7 @@ test.describe(`ScatterPlot Component Tests`, () => {
       await expect(color_plot.locator(`.colorbar`)).toBeVisible()
     }
 
-    // y-axis scale transition with values near zero used to NaN during tweening
+    // y-axis scale transition with values near zero must not NaN during tweening
     const transition_section = page.locator(`#lin-log-transition`)
     const transition_plot = transition_section.locator(`.scatter`)
     for (const mode of [`log`, `linear`]) {
@@ -771,7 +771,7 @@ test.describe(`ScatterPlot Component Tests`, () => {
     await tick_format_section.getByLabel(`Y axis tick format`).fill(`.1e`)
     await expect(y_tick_text).toHaveText(/e[+-]?\d/)
 
-    // scale types (regression for $bindable reactivity from PlotControls -> ScatterPlot)
+    // scale types (bound from PlotControls to ScatterPlot)
     const scale_type_section = pane.locator(`[data-testid="scale-type-section"]`)
     const y_scale_select = scale_type_section.locator(`label:has(span:text-is("Y")) select`)
     await expect(y_scale_select).toHaveValue(`linear`)

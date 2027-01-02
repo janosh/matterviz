@@ -30,7 +30,7 @@ const settings_module = join(`src`, `lib`, `settings.ts`)
 const is_leaf = (value: unknown) =>
   value === null || typeof value !== `object` || Array.isArray(value)
 // Leaf-name matching over the sources; `key: _anything` in a destructure discards the setting
-// rather than reading it (trajectory.show_parsing_progress hid that way for a release)
+// rather than reading it
 const unread_leaves = (paths: string[], sources: string): string[] => {
   const haystack = sources.replaceAll(/\b\w+: _\w+\b/g, ``)
   return paths.filter((path) => !new RegExp(`\\b${path.split(`.`).at(-1)}\\b`).test(haystack))

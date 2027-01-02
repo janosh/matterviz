@@ -89,7 +89,7 @@ describe(`SymmetryStats`, () => {
       for (const val of [`0.0`, `0.00`, `0.001`]) type_symprec(symprec_input, val)
       expect(state.update_count).toBe(3)
 
-      // Change event no longer drives the update
+      // The change event drives no update
       symprec_input.dispatchEvent(new Event(`change`, { bubbles: true }))
       flushSync()
       expect(state.update_count).toBe(3)

@@ -69,7 +69,7 @@ describe(`measure: distances`, () => {
     expect_vec3_close(disp_xy, [-2, -2, 8], 12)
   })
 
-  test(`skewed triclinic regression: displacement finds non-local minimum image`, () => {
+  test(`skewed triclinic: displacement finds non-local minimum image`, () => {
     // oxfmt-ignore
     const lattice: Matrix3x3 = [
       [1.9705932249259481, -3.955757771584847, 1.6595752827868262],
@@ -284,9 +284,9 @@ describe(`measure: overlay endpoints`, () => {
     // Only the c axis crosses a boundary here, so both cases must return the input verbatim
     // oxfmt-ignore
     const points: Vec3[] = [[0.3, 0.3, 0.3], [0.3, 0.3, 9.7]]
-    // Tolerance, not equality: the chain rebuilds each point as previous + displacement, and
-    // a + (b - a) misses b by an ulp for ~15% of values, so exact equality here would hold by
-    // luck of these coordinates. The regression this guards — a spurious wrap — is 10 A away.
+    // Tolerance, not equality: the chain rebuilds each point as previous + displacement, and a
+    // + (b - a) misses b by an ulp for ~15% of values, so exact equality here would hold by
+    // luck of these coordinates. A spurious wrap is 10 A away.
     const chain = pbc_chain_positions(points, lattice, pbc)
     expect(chain).toHaveLength(points.length)
     for (const [idx, point] of chain.entries()) expect_vec3_close(point, points[idx], 12)

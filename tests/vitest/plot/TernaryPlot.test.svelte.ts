@@ -358,8 +358,7 @@ describe(`TernaryPlot`, () => {
     expect(plot.querySelector(`.legend`) !== null).toBe(visible)
   })
 
-  // Tick and corner labels fill the plot box's free corners: placed clear of the points
-  // alone, a narrow plot's legend landed on an edge's tick labels
+  // Tick and corner labels fill the plot box's free corners, so the legend must clear them too
   test.each([
     [240, 640], // a phone: every other tick labelled, the legend below the triangle
     [360, 420],

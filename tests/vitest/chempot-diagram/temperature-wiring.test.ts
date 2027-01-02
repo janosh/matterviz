@@ -62,8 +62,7 @@ const mount_2d_with_config = (config: {
   })
 const slider_value = () =>
   document.querySelector<HTMLInputElement>(`.temperature-slider input[type="range"]`)?.value
-// The slider overlays the scene; left in flow it took ~170px of the viewer's fixed height and
-// pushed the canvas into the content below
+// The slider overlays the scene: in flow it would take ~170px of the viewer's fixed height
 const expect_overlay_slider = () =>
   expect(getComputedStyle(doc_query(`.temperature-slider`)).position).toBe(`absolute`)
 

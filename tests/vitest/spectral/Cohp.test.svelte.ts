@@ -118,9 +118,9 @@ describe(`Cohp`, () => {
 
   // E_F sits where it is in the data, relative or absolute; a DOS beside the curves (real KF
   // DOSCAR.lobster, energies relative to its E_F like the COHPCAR's) shares their energy axis:
-  // same ticks at the same heights, E_F on one line
-  // A title sits over the COHP pane alone, whose top padding the DOS beside it shares: its room
-  // counts once (added per round of that sharing, it grew until Svelte stopped the effects)
+  // same ticks at the same heights, E_F on one line. A title sits over the COHP pane alone,
+  // whose top padding the DOS beside it shares: its room counts once (added per round of that
+  // sharing, it would grow without end)
   it.each([
     [true, 800, true, undefined],
     [false, 800, true, undefined],

@@ -132,11 +132,11 @@ test(`global tab lists the displayed frame's recorded and derived attributes`, a
 })
 
 // A slider drag or fast playback switches frames faster than the screen repaints: the open
-// table catches up once per animation frame, to the latest frame, rather than re-rendering every
-// cell per switch. Nor may a switch rewrite the tab row's inline style: each write there made the
-// tables below re-resolve their theme colors. fit_toolbar re-runs on every resize report, so each step
-// triggers one (the mock observer only reports on observe or when triggered) to give an
-// unguarded --toolbar-width write the chance to show up.
+// table catches up once per animation frame, to the latest frame, rather than re-rendering
+// every cell per switch. Nor may a switch rewrite the tab row's inline style, which makes the
+// tables below re-resolve their theme colors. fit_toolbar re-runs on every resize report, so
+// each step triggers one (the mock observer only reports on observe or when triggered) to give
+// an unguarded --toolbar-width write the chance to show up.
 test(`frame switches between repaints reach the global tab once, as the latest frame`, async () => {
   const run = make_run(4)
   const step = fromStore(writable(0))

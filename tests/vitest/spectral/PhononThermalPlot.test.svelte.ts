@@ -25,7 +25,7 @@ describe(`PhononThermalPlot`, () => {
     expect(legend).toMatch(/Free energy F.*Internal energy U.*Entropy S.*Heat capacity Cv/)
   })
 
-  // thermal_properties throws inside a $derived, which used to take down the whole component
+  // thermal_properties throws inside a $derived, which must not take down the component
   test.each([
     [{ temperatures: [0, -5] }, /Temperatures must be finite and ≥ 0 K/],
     [{ dos: { ...dos, densities: [0, 1] } }, /3 frequencies but 2 densities/],

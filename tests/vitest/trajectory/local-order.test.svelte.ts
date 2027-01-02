@@ -346,8 +346,8 @@ describe(`create_local_order_tracker`, () => {
       await new Promise((resolve) => setTimeout(resolve, 0))
     }
     await vi.waitFor(() => expect(shown_idx(0)).toBe(0))
-    // 1 -> 4 (held) -> back to 1 (cached) -> 4 lands: 1 stays shown (it showed 4's colors on
-    // 1's atoms), and revisiting 4 shows the kept result without another request
+    // 1 -> 4 (held) -> back to 1 (cached) -> 4 lands: 1 stays shown, and revisiting 4 shows
+    // the kept result without another request
     await hold(3, 0, true)
     expect(shown_idx(0)).toBe(0)
     host.frame_idx = 3

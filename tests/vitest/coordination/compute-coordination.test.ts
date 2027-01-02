@@ -46,8 +46,7 @@ const with_nan_site = () => {
 // oxfmt-ignore
 test.each([
   [`lone crystal`, simple_cubic, [`Structure`]],
-  // detected by its `sites` array, not is_crystal(): a lattice-less molecule used to be read
-  // as a Record of structures, which then blew up on Object.entries of its sites array
+  // detected by its `sites` array, not is_crystal(), which would read it as a Record
   [`lone lattice-less molecule`, water, [`Structure`]],
   [`record`, { cubic: simple_cubic, water }, [`cubic`, `water`]],
   [`record with per-entry color`, { cubic: { structure: simple_cubic, color: `#f00` } }, [`cubic`]],
@@ -192,7 +191,7 @@ describe(`coordination_vs_cutoff`, () => {
     }
   })
 
-  // the half of a shell whose images round a few ulps long used to fall out of the query
+  // images a few ulps past the cutoff still belong to the shell
   test.each([2.5, 3.1, 4.2, 5.64, 7.77])(`simple cubic a=%s at cutoff a has CN 6`, (len) => {
     const cubic = make_crystal(len, [[`Po`, [0, 0, 0]]])
     expect(coordination_vs_cutoff(cubic, [len])).toStrictEqual([[6]])
@@ -201,8 +200,8 @@ describe(`coordination_vs_cutoff`, () => {
     ).toStrictEqual([6])
   })
 
-  // The O shortened the metallic reference shell of every copy of the Li it bonds to, so
-  // Li at any distance came out with CN 0. Beyond 5.5 Å (O-Li plus Li-Li) nothing changes.
+  // The O shortens the metallic reference shell of the Li it bonds to, but not of that Li's
+  // copies: beyond 5.5 Å (O-Li plus Li-Li) nothing changes.
   test(`an atom added to a supercell leaves the coordination of distant atoms alone`, () => {
     const lithium = make_crystal(3.44, [
       [`Li`, [0, 0, 0]],
@@ -356,8 +355,8 @@ describe(`CoordinationBarPlot`, () => {
         expect(container?.querySelector(`.status-message.warning`)?.textContent).toMatch(
           /1 parse warning: si\.cif: CIF: skipped 1 atom-site row/,
         )
-        // the dropped structure is analysed as plain data: a $state proxy (which structuredClone
-        // rejects) made every site read of the neighbor search go through proxy traps
+        // the dropped structure is analysed as plain data: through a $state proxy (which
+        // structuredClone rejects) every site read of the neighbor search hits proxy traps
         const [[dropped]] = calc_spy.mock.calls
         expect(() => structuredClone(dropped.sites)).not.toThrow()
         // one more file searches that file alone: the first one's result is memoized

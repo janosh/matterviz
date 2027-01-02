@@ -88,7 +88,6 @@ describe(`fit_eos`, () => {
       for (const [idx, key] of PARAM_KEYS.entries()) {
         const unit = PARAM_KEYS.map((_key, jdx) => (jdx === idx ? 1 : 0))
         const inv_column = solve_linear_system(normal, unit)
-        expect(inv_column).not.toBeNull()
         const expected = Math.sqrt(variance * (inv_column?.[idx] ?? NaN))
         expect(rel_err(fit.std_errors?.[key] ?? NaN, expected)).toBeLessThan(1e-12)
       }
@@ -104,12 +103,12 @@ describe(`fit_eos`, () => {
     expect(fit_eos(volumes, energies).std_errors).toBeNull()
   })
 
-  // Beyond the typical solid (v0 40 A^3, b0 0.6 eV/A^3): a soft material (b0 1e-3), a tiny
-  // and a huge cell (v0 0.04 and 4e7 A^3). Without Marquardt scaling of the normal matrix its
-  // diagonal spans 1e10 and the solver's pivot test rejects every step, so the fit silently
-  // returned the parabola guess (b0_prime = 4 exactly, b0 off by 11%). Measured worst gap
-  // 1.2e-11 (B0' of the soft Vinet case): its ~1e-5 eV cubic term sits on E0 = -10.5 eV, whose
-  // 1.8e-15 eV ulp caps how well B0' is determined
+  // Beyond the typical solid (v0 40 A^3, b0 0.6 eV/A^3): a soft material (b0 1e-3), a tiny and
+  // a huge cell (v0 0.04 and 4e7 A^3). Without Marquardt scaling of the normal matrix its
+  // diagonal spans 1e10 and the solver's pivot test rejects every step, so the fit returns the
+  // parabola guess (b0_prime = 4 exactly, b0 off by 11%). Measured worst gap 1.2e-11 (B0' of
+  // the soft Vinet case): its ~1e-5 eV cubic term sits on E0 = -10.5 eV, whose 1.8e-15 eV ulp
+  // caps how well B0' is determined
   test.each(
     EOS_KINDS.flatMap((kind) =>
       [
@@ -128,10 +127,9 @@ describe(`fit_eos`, () => {
   })
 
   // Expansion-heavy scan (0.95–1.6·V0): anharmonicity pulls the parabola vertex below the
-  // smallest volume although V0 is bracketed, so a vertex-in-range guard rejected it. The
-  // guess sits far off, so LM takes many steps and its stopping rule shows: measured worst gap
-  // 1.7e-15 at the 1e-12 relative step tolerance, 1.4e-10 to 5.3e-9 at 1e-6 and up to 9.7e-12
-  // (BM, Vinet) at 1e-8
+  // smallest volume although V0 is bracketed. The guess sits far off, so LM takes many steps
+  // and its stopping rule shows: measured worst gap 1.7e-15 at the 1e-12 relative step
+  // tolerance, 1.4e-10 to 5.3e-9 at 1e-6 and up to 9.7e-12 (BM, Vinet) at 1e-8
   test.each(EOS_KINDS)(`%s fits a bracketed but lopsided scan`, (kind) => {
     const volumes = Array.from({ length: 14 }, (_, idx) => 40 * (0.95 + 0.05 * idx))
     const energies = volumes.map((vol) => eos_energy(kind, truth, vol))
@@ -150,9 +148,8 @@ describe(`fit_eos`, () => {
     },
   )
 
-  // A bracketing scan can still land the fit outside its own volumes once noise enters: this
-  // Cu-like 9-point scan at ~20 meV silently returned V0 = 9.82, B0' = 42.7 against a truth of
-  // 40 / 4.5. Vinet still lands at V0 = 11.05 and must be rejected, not reported.
+  // A bracketing scan can still land the fit outside its own volumes once noise enters: on
+  // this Cu-like 9-point scan at ~20 meV (truth 40 / 4.5) Vinet lands at V0 = 11.05.
   test(`rejects a noisy fit whose V0 escapes the scanned volumes`, () => {
     const volumes = [36, 37, 38, 39, 40, 41, 42, 43, 44]
     const energies = [

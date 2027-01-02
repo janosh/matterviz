@@ -1,4 +1,4 @@
-// Docs pages and demo components against stubbed viewers: each test pins a bug in page wiring
+// Docs pages and demo components against stubbed viewers
 import { goto } from '$app/navigation'
 import * as lib from '#lib'
 import * as open_module from '#lib/file-viewer/open.ts'
@@ -99,14 +99,14 @@ afterEach(() => {
 const find_el = <T extends Element>(selector: string, pred: (el: T) => boolean) =>
   [...document.querySelectorAll<T>(selector)].find(pred)
 
-// href="." resolved against the failing URL, so nested 404s linked to another missing page
+// href="." would resolve against the failing URL
 test(`the error page links back to the site root`, () => {
   mount(ErrorPage, { target: document.body })
   expect(doc_query(`a[href="/"]`).textContent).toBe(`landing page`)
 })
 
-// a throwing parse of a half-typed composition used to take the whole demo down; the grid
-// needs one heading id per chart mode, and percentages belong on their own card
+// a half-typed composition must not take the whole demo down; the grid needs one heading id
+// per chart mode, and percentages belong on their own card
 test.each([`{Fe: 2`, `Xy`])(`invalid composition %j keeps the charts up`, (text) => {
   const props = { show_grid: true, show_interactive: true }
   mount(CompositionDemo, { target: document.body, props })
@@ -228,7 +228,8 @@ test.each<LoadRace>([
   first.resolve(stale)
   await settle()
   expect(row.read()).toStrictEqual(row.newer)
-  if (stale instanceof Object && `dispose` in stale) expect(stale.dispose).toHaveBeenCalled()
+  if (stale instanceof Object && `dispose` in stale)
+    expect(stale.dispose).toHaveBeenCalledWith()
 })
 
 // the page never loads moyo's WASM itself (the viewer's analysis runs in a worker), and a
@@ -248,8 +249,7 @@ test(`a failed symmetry analysis is reported instead of an endless spinner`, asy
   expect(symmetry.ensure_moyo_wasm_ready).not.toHaveBeenCalled()
 })
 
-// a bare ?file= pointed the viewer at /structures/ and left it blank (/structure shares the
-// setter but can't mount in jsdom)
+// /structure shares the setter but can't mount in jsdom
 test(`symmetry page loads its default structure for a bare ?file=`, async () => {
   const fetch_spy = vi.fn<typeof fetch>(async () => new Response(`{}`))
   vi.stubGlobal(`fetch`, fetch_spy)
@@ -261,7 +261,6 @@ test(`symmetry page loads its default structure for a bare ?file=`, async () => 
   ])
 })
 
-// the viewer's source doubled as ?file=: a dropped local file kept the previous fixture there
 test(`a file dropped on the symmetry viewer leaves ?file= out of the URL`, async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true }) // waits run, url_state's pause is skipped
   const fixture = readFileSync(`static/structures/Bi2Zr2O8-Fm3m.json`, `utf8`)
@@ -286,7 +285,6 @@ test(`a file dropped on the symmetry viewer leaves ?file= out of the URL`, async
   expect(fetch_spy.mock.lastCall?.[0]).toBe(`/structures/${picked}`)
 })
 
-// a dropped surface-energy JSON kept ?example= naming the example it replaced
 test(`a file dropped on the Wulff demo clears ?example=`, async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true }) // waits run, url_state's pause is skipped
   const example = `Cube ↔ octahedron (illustrative)`
@@ -322,7 +320,7 @@ test.each([
   expect(notice?.textContent ?? null).toBe(error)
 })
 
-// picks were looked up in structure_map (plain .json only), so CIF/POSCAR clicks did nothing
+// CIF/POSCAR fixtures are not in structure_map (plain .json only)
 test.each([`.cif`, `.poscar`])(`picking a %s fixture loads it into the BZ viewer`, (ext) => {
   mount(BrillouinZonePage, { target: document.body })
   flushSync() // attach the LazyMount observers
@@ -337,7 +335,6 @@ test.each([`.cif`, `.poscar`])(`picking a %s fixture loads it into the BZ viewer
   expect(renderer_stub().read().structure).toMatchObject({ lattice: expect.any(Object) })
 })
 
-// an abandoned system's load failure replaced the new one's planner and ended its spinner
 test(`a system switched away from cannot report its load failure`, async () => {
   const [first_system, second_system] = synthesis_demo_systems
   const first = Promise.withResolvers<never>()
@@ -357,8 +354,8 @@ test(`a system switched away from cannot report its load failure`, async () => {
   await vi.waitFor(() => expect(document.body.textContent).not.toContain(`Loading`))
 })
 
-// panels' x/y series were handed to Histogram, which bins `values` and threw on undefined.
-// Mounts 4 panels per plot type: ~0.7 s locally but 3.3-4.8 s on CI runners.
+// Histogram bins `values`, not x/y series. Mounts 4 panels per plot type: ~0.7 s locally but
+// 3.3-4.8 s on CI runners.
 test(`the facet grid renders every plot type`, () => {
   mount(FacetGridPage, { target: document.body })
   const select = doc_query<HTMLSelectElement>(`.demo-controls select`)
@@ -369,7 +366,7 @@ test(`the facet grid renders every plot type`, () => {
   }
 })
 
-// the demo trajectory drifts atoms along a lattice vector and threw for a dropped molecule
+// the demo trajectory drifts atoms along a lattice vector, which a molecule lacks
 test(`the host-tool demo offers no predicted trajectory for a molecule`, () => {
   const structure = make_molecule([
     [`H`, [0, 0, 0]],
@@ -382,9 +379,9 @@ test(`the host-tool demo offers no predicted trajectory for a molecule`, () => {
   expect(find_el(`button`, is_show)?.disabled).toBe(true)
 })
 
-// LazyMount labels name their regions: repeats ("Highlighted Entries" thrice) left screen
-// readers' landmark lists ambiguous. Literal labels are scanned in every route, labels built
-// in loops checked on mounted pages ("brillouin zone" per BZ example, two "Density" tables)
+// LazyMount labels name their regions, so repeats make screen readers' landmark lists
+// ambiguous. Literal labels are scanned in every route, labels built in loops checked on
+// mounted pages ("brillouin zone" per BZ example, two "Density" tables)
 test(`no route repeats a literal LazyMount label`, () => {
   for (const file of globSync(`src/routes/**/*.{svelte,md}`)) {
     const labels = [
@@ -396,9 +393,8 @@ test(`no route repeats a literal LazyMount label`, () => {
     ).toBe(0)
   }
 })
-// Auto padding sizes a plot's left and bottom sides to its tick labels and axis titles; a demo
-// pinning them to a number clipped or crowded the titles, so demos pin only the top and right
-// sides they reserve for legends and colour bars
+// Auto padding sizes a plot's left and bottom sides to its tick labels and axis titles, so
+// demos pin only the top and right sides they reserve for legends and colour bars
 test(`no demo pins a plot's left or bottom padding`, () => {
   const files = globSync(`src/routes/(demos)/**/*.{svelte,md}`)
   expect(files.length).toBeGreaterThan(20)
@@ -417,7 +413,7 @@ test.each([BrillouinZonePage, PeriodicTablePage])(`%# region names are unique`, 
   expect(names.size).toBe(regions.length)
 })
 
-// buttons were tinted by their list position while RdfPlot colors series by selection order
+// RdfPlot colors series by selection order, not list position
 test(`RDF compare buttons share their series' color`, () => {
   mount(RdfPage, { target: document.body })
   const button = (label: string) =>
@@ -437,7 +433,6 @@ test(`RDF compare buttons share their series' color`, () => {
   expect(button(`Pd`)?.style.background).toBe(``)
 })
 
-// a dropped local file has no fixture to name: ?file= pointed reloads at a missing fixture
 // URL writes land once the state rests and only when the URL changes
 test(`fermi surface loads write ?file= only for site fixtures`, () => {
   vi.useFakeTimers()
@@ -464,9 +459,8 @@ test(`fermi surface loads write ?file= only for site fixtures`, () => {
   expect(write).toHaveBeenCalledOnce() // the same fixture again: nothing to write
 })
 
-// a drop onto the quaternary hull overwrote its cached system, so re-picking it showed the drop
 // The first system's fixture is stubbed: importing the real one (650 KB gzipped JSON, inflated
-// and transformed into a module) outlasted the wait on a busy machine
+// and transformed into a module) can outlast the wait on a busy machine
 test(`a file dropped on the demo hull leaves the cached system intact`, async () => {
   const fixture = [
     { composition: { Li: 1, O: 1 }, energy: -1 },
@@ -494,8 +488,7 @@ test(`a file dropped on the demo hull leaves the cached system intact`, async ()
   expect(load).toHaveBeenCalledOnce() // from the cache, not loaded again
 })
 
-// the lookup of an unknown ?file= (a stale link) came back empty and left the page blank, and
-// the fallback fixture must not inherit the stale link's isovalue
+// the fallback fixture must not inherit the isovalue of a stale link to an unknown ?file=
 test.each([
   [`missing.cube.gz`, false],
   [volumetric_files[0].name, true],
@@ -563,7 +556,6 @@ test(`the isosurface render-mode gallery is one lazily mounted multi-view viewer
   expect(renderer_stub(2).read().source).toBe(source)
 })
 
-// dropped local files wrote ?file=<their name>, so a reload asked for a missing fixture
 test(`a file dropped on the isosurface viewer leaves ?file= out of the URL`, () => {
   vi.useFakeTimers()
   vi.spyOn(open_module, `open_material`).mockReturnValue(new Promise(() => {}))
@@ -579,7 +571,7 @@ test(`a file dropped on the isosurface viewer leaves ?file= out of the URL`, () 
   expect(location.search).toBe(``)
 })
 
-// diagrams removed from the site (Al-Cu, Cu-Zn, ...) quietly showed the A-B example on old links
+// e.g. old links to diagrams removed from the site (Al-Cu, Cu-Zn, ...)
 test.each([
   [`Al-Cu.json`, `A-B`, `No built-in phase diagram named Al-Cu.json, showing A-B.json`],
   [`Pb-Sn.json`, `Pb-Sn`, null],
@@ -616,7 +608,6 @@ test(`a file dropped on the binary phase diagram leaves ?file= out of the URL`, 
   expect(location.search).toBe(``)
 })
 
-// a dropped pymatgen file kept ?system= naming the last preset while the chart showed the drop
 test(`a file dropped on the Pourbaix demo clears ?system=`, async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true }) // waits run, url_state's pause is skipped
   history.replaceState(
@@ -661,7 +652,6 @@ test.each([
   expect(hrefs).toStrictEqual(expect.arrayContaining(pages.map(({ route }) => route)))
 })
 
-// Enter in the empty ID box navigated to /optimade-, a 404, though Fetch was disabled
 test(`Enter in an empty OPTIMADE ID box does not navigate`, () => {
   vi.stubGlobal(`fetch`, () => new Promise(() => {})) // providers never load
   mount(OptimadeStructureViewer, { target: document.body })

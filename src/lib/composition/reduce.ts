@@ -35,13 +35,13 @@ export const get_reduced_formula = (composition: CompositionType): CompositionTy
   // Apply the resolution to ratios, not absolute counts, so rescaling the input cannot
   // skip Euclid's divisions or chase insignificant remainders in very large amounts.
   const unit = amounts.reduce((val_a, val_b) => {
-    if (val_a < val_b) [val_a, val_b] = [val_b, val_a]
-    while (val_b > 0) {
-      const remainder = val_a % val_b
-      if (remainder <= tol + arithmetic_tol) return val_b
-      ;[val_a, val_b] = [val_b, remainder]
+    let [larger, smaller] = val_a < val_b ? [val_b, val_a] : [val_a, val_b]
+    while (smaller > 0) {
+      const remainder = larger % smaller
+      if (remainder <= tol + arithmetic_tol) return smaller
+      ;[larger, smaller] = [smaller, remainder]
     }
-    return val_a
+    return larger
   })
   const int_amounts = amounts.map((amt) => Math.round(amt / unit))
   // gcd is unreliable past 2^53, where consecutive integers stop being distinguishable

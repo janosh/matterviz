@@ -174,7 +174,7 @@ describe(`reduced PDF G(r)`, () => {
       .filter(({ radius }) => radius < 2.7)
     expect(excluded.length).toBeGreaterThan(100)
     for (const { radius, value } of excluded) {
-      // pure arithmetic on g(r) = 0, so anything above f64 round-off would be a real bug
+      // pure arithmetic on g(r) = 0, so only f64 round-off
       expect(value).toBeCloseTo(-4 * Math.PI * radius * rho_0, 12)
     }
   })

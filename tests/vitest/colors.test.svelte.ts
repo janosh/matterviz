@@ -35,7 +35,6 @@ const observe = <Color extends { readonly current: string }>(resolve: () => Colo
   return color
 }
 
-// The old one-shot DOM read left text at its previous contrast after a theme change.
 test(`resolve_backdrop re-reads its token when the theme changes`, async () => {
   const node = make_node(`--page-bg`, `#000000`)
   const backdrop = observe(() => resolve_backdrop(() => node))

@@ -4,8 +4,8 @@ import process from 'node:process'
 import { load_all_demos } from './helpers.ts'
 
 // Payload budget per demo route: bytes and requests a visitor downloads on load plus scrolling
-// to the bottom so every LazyMount mounts. Catches demos that ship far more data than they need
-// (/convex-hull downloaded 192 MB before its hull datasets were compacted in #494).
+// to the bottom so every LazyMount mounts. Catches demos that ship far more data than they
+// need.
 // Bytes are encoded response bodies: `vp preview` gzips like GitHub Pages does, so they track
 // what users download. Data only fetched on a click (e.g. the quinary stats dataset) is excluded.
 

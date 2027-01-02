@@ -194,7 +194,7 @@ def test_normalize_xrd_pattern_rejects_bad_kind(bad_kind: str | None) -> None:
     [
         ({"x": [1.0, 2.0]}, r"missing \['y'\] in keys \['x'\]"),
         ({"x": [1.0], "y": [2.0, 3.0]}, "mismatched lengths"),
-        (  # the old Ferrox keys are no longer read
+        (  # Ferrox's keys
             {"two_theta": [1.0], "intensities": [2.0]},
             r"missing \['x', 'y'\] in keys \['intensities', 'two_theta'\]",
         ),

@@ -1,8 +1,7 @@
-// Guards consumer bundle size: modules every plot and table imports must not statically
-// reach heavy modules. A static import keeps a module in the importer's chunk even when
-// the importing code path never runs (element/data.ts builds lookup tables at load time,
-// so bundlers cannot drop it), which put three.js and the full element dataset into
-// every 2D plot page.
+// Guards consumer bundle size: modules every plot and table imports must not statically reach
+// heavy modules. A static import keeps a module in the importer's chunk even when the
+// importing code path never runs (element/data.ts builds lookup tables at load time, so
+// bundlers cannot drop it).
 import { readFileSync, statSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import {

@@ -72,8 +72,8 @@ describe(`density_grid`, () => {
     },
   )
 
-  // d3 wraps the right neighbour of a last-column point into the next row's first cell,
-  // which with little blur drew a ghost contour at the left edge
+  // d3 wraps the right neighbour of a last-column point into the next row's first cell: with
+  // little blur, a ghost contour at the left edge
   test(`mass at the right edge stays there`, () => {
     const xs = Array.from({ length: 50 }, (_, idx) => 99.5 + idx * 0.008)
     const grid = density_grid(
@@ -259,9 +259,9 @@ describe(`density_contours`, () => {
     expect(level_densities([NaN], [1], [0.5])).toStrictEqual([NaN])
   })
 
-  // Zoomed far along one axis, square cells coarse enough to fit the budget collapsed the
-  // other axis below one cell, losing all mass (NaN levels, no contours at all). Coarsening
-  // now stops at the kernel scale and a series too large to grid uses the view's mass.
+  // Zoomed far along one axis, square cells coarse enough to fit the budget would collapse the
+  // other axis below one cell, losing all mass. Coarsening stops at the kernel scale and a
+  // series too large to grid uses the view's mass.
   test(`one-axis deep zoom falls back to view levels instead of dropping contours`, () => {
     const { xs, ys } = gaussian_cloud(20_000, [200, 150], 20, 32)
     const zoom = 2000
@@ -388,8 +388,8 @@ describe(`point_densities`, () => {
     expect(max_abs_error(clean, with_outlier.subarray(0, -1))).toBeLessThan(0.03)
   })
 
-  // Clamping points past the core onto its edge piled the tails into a dense rim: measured
-  // 0.07 for |x| > 3.5 on a normal cloud (exact 0.001) and 0.36 for a far outlier cluster
+  // Clamping points past the core onto its edge would pile the tails into a dense rim: 0.07
+  // for |x| > 3.5 on a normal cloud (exact 0.001) and 0.36 for a far outlier cluster
   test(`tails and far outliers stay sparse but positive`, () => {
     const { xs, ys } = gaussian_cloud(20_000, [0, 0], 1, 7)
     const tail_xs = [...xs, ...Array.from({ length: 30 }, (_, idx) => 1000 + idx)]

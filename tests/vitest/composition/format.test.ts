@@ -78,9 +78,8 @@ describe(`get_electro_neg_formula`, () => {
     expect(get_electro_neg_formula(input, options)).toBe(expected)
   })
 
-  // Kr and Xe once lacked an electronegativity and led every formula they appeared in; elements
-  // without one (He, Ne, Ar) sort last rather than leading. Expected order is pymatgen's
-  // `Composition.reduced_formula`.
+  // Elements without an electronegativity (He, Ne, Ar) sort last rather than leading. Expected
+  // order is pymatgen's `Composition.reduced_formula`.
   test.each([
     [`Na4XeO6`, `Na4 Xe O6`],
     [`Ba2XeO6`, `Ba2 Xe O6`],
@@ -159,9 +158,9 @@ describe(`format_oxi_state`, () => {
   })
 })
 
-// AMOUNT_FORMAT was chosen so formulas round-trip (`s` was ruled out because `C1k` reads back
-// as nothing), but both it and the sub-1 `.3~g` fall back to exponent form below about 1e-6 -
-// a trace dopant occupancy rendered `FeO1e-7`, which parse_formula rejects on the `e`.
+// AMOUNT_FORMAT is chosen so formulas round-trip (`s` is ruled out because `C1k` reads back as
+// nothing), but both it and the sub-1 `.3~g` fall back to exponent form below about 1e-6: a
+// trace dopant's `FeO1e-7`, which parse_formula rejects on the `e`.
 describe(`amount formatting round-trips`, () => {
   test.each([
     [{ Fe: 1, O: 1e-7 }, `FeO0.0000001`],

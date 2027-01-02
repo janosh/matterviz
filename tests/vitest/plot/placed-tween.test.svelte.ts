@@ -32,8 +32,8 @@ afterEach(() => {
 })
 
 // Default 400 ms tween: moves snap until the element was painted at its first placement (its
-// re-solve from the measured size slid decorations across the plot on every load), then
-// glide unless reduce motion is on
+// re-solve from the measured size must not slide it across the plot on load), then glide
+// unless reduce motion is on
 test.each([false, true])(`create_placed_tween snaps moves when reduced=%s`, (reduced) => {
   stub_reduced_motion(() => reduced)
   install_animation_frame_mock()

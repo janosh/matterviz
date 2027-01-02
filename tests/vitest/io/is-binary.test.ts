@@ -103,7 +103,7 @@ test.each([
 })
 
 describe(`magic_head`, () => {
-  // slice() throws on a detached ArrayBuffer, so magic sniffing used to throw a TypeError
+  // slice() throws on a detached ArrayBuffer
   test(`returns empty for a detached buffer instead of throwing`, () => {
     const buffer = new ArrayBuffer(64)
     structuredClone(buffer, { transfer: [buffer] })

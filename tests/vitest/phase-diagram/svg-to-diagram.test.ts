@@ -301,7 +301,7 @@ describe(`parse_phase_diagram_svg`, () => {
     { d_attr: `M 100 100 L 300`, reason: /missing a coordinate/ },
     { d_attr: `M 100 100 A 1 1 0 2 1 300 300`, reason: /needs a 0\/1 arc flag/ },
     { d_attr: `M 100 100 a1 1 0 11e2 3`, reason: /invalid number "e2"/ },
-    { d_attr: `M0 0L1 1Z5 5`, reason: /coordinates after Z/ }, // used to loop forever
+    { d_attr: `M0 0L1 1Z5 5`, reason: /coordinates after Z/ },
     { d_attr: `M 100 100 L 300 foo`, reason: /unexpected characters "foo"/ },
     { d_attr: `M 100 100 X 300 300`, reason: /unexpected characters "X"/ },
     { d_attr: `100 100 300 300`, reason: /coordinates before any command/ },

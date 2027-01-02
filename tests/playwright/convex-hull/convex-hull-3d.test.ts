@@ -102,7 +102,7 @@ test.describe(`ConvexHullCanvas dim=3 (Ternary)`, () => {
     // the heading, not the shortcut list's "Toggle stability / energy coloring" below it
     await expect(info.getByRole(`heading`, { name: `Stability` })).toBeVisible()
 
-    // Regression: verify unstable phases > 0 (catches possible e_above_hull placeholder bugs)
+    // an e_above_hull placeholder of 0 would leave no unstable phases
     expect(await visible_count(info, `hull-visible-unstable`)).toBeGreaterThan(0)
   })
 
@@ -172,7 +172,6 @@ test.describe(`ConvexHullCanvas dim=3 (Ternary)`, () => {
   })
 
   test(`drag release does not trigger click callback`, async ({ page }) => {
-    // Regression: dragging to rotate should not trigger on_point_click
     const diagram = ternary_diagram(page)
     await expect(diagram).toHaveAttribute(`data-has-selection`, `false`)
     const box = await require_bbox(diagram.locator(`canvas`).first(), `canvas`)

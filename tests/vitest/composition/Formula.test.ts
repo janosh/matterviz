@@ -97,8 +97,7 @@ test.each([`Vesta`, `Jmol`, `Dark Mode`] as const)(
   },
 )
 
-// Element symbols are buttons (focusable, tooltip on focus) only when a click does something;
-// a plain formula used to put every symbol in the tab order as a button that did nothing
+// Element symbols are buttons (focusable, tooltip on focus) only when a click does something
 test.each([
   { desc: `without on_click`, on_click: undefined, role: null, tabindex: null },
   { desc: `with on_click`, on_click: vi.fn(), role: `button`, tabindex: `0` },

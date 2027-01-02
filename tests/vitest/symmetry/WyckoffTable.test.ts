@@ -17,14 +17,14 @@ describe(`WyckoffTable`, () => {
     expect(document.querySelector(`table`)).toBeNull()
   })
 
-  test(`renders duplicate semantic rows without keyed-each crash`, () => {
+  test(`renders duplicate semantic rows`, () => {
     const row: WyckoffPos = { wyckoff: `1`, elem: `Ac`, abc: [0, 0, 0], site_indices: [0] }
     mount_table([row, { ...row }])
     expect(document.querySelectorAll(`tbody tr`)).toHaveLength(2)
   })
 
   // Unmounting under the pointer (the info pane closed with Esc, the table collapsed) fires no
-  // mouseleave, so the hovered row's highlight used to stay on in the 3D scene
+  // mouseleave
   test.each([
     [`hovered`, true, [[[0]], [null]]],
     [`not hovered`, false, []],

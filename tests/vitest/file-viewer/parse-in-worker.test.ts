@@ -667,7 +667,7 @@ describe(`parse worker handler`, () => {
   })
 
   it(`transfers a parsed volumetric grid instead of copying it`, async () => {
-    // isosurface grids (tens of MB for a CHGCAR) were cloned, not moved
+    // isosurface grids reach tens of MB for a CHGCAR
     const cube = [`comment`, `comment`, `1 0 0 0`, `2 1 0 0`, `2 0 1 0`, `2 0 0 1`]
     const content = [...cube, `1 0 0 0 0`, `1 2 3 4 5 6 7 8`].join(`\n`)
     const request = { id: 9, filename: `rho.cube`, is_base64: false, content }

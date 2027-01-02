@@ -48,10 +48,10 @@ describe(`PlotAxis`, () => {
     }
   })
 
-  // Codifies the intentionally-normalized tick geometry shared by all plots (tick-mark coords +
-  // label offset/anchor/baseline are identical across consumers now). Keyed by child selector;
-  // `line` is the tick mark (grid is off by default, so it's the only <line> in the group).
-  // text attrs: x, y, text-anchor, dominant-baseline
+  // Codifies the intentionally-normalized tick geometry shared by all plots (tick-mark coords
+  // + label offset/anchor/baseline). Keyed by child selector; `line` is the tick mark (grid is
+  // off by default, so it's the only <line> in the group). text attrs: x, y, text-anchor,
+  // dominant-baseline
   test.each([
     [`x`, { y1: `0`, y2: `5` }, [`0`, `12`, `middle`, `hanging`]],
     [`x2`, { y1: `-5`, y2: `0` }, [`0`, `-12`, `middle`, `auto`]],
@@ -403,7 +403,7 @@ describe(`PlotAxis`, () => {
     },
   )
 
-  // Regression guard: x and x2 rotate their tick labels to opposite anchors.
+  // x and x2 rotate their tick labels to opposite anchors.
   test.each([
     [`x`, `start`],
     [`x2`, `end`],
@@ -516,9 +516,8 @@ describe(`PlotAxis`, () => {
     ])
     expect(lines_of(text).map((line) => line.getAttribute(`dy`))).toStrictEqual([`-8`, `16`])
 
-    // Regression: the vertical wrap width was the NARROWEST label on the axis, so the 7px `E`
-    // tick shrank the wrap target for every other label and over-wrapped them. The band cap
-    // (70px) is the wrap target; `Band Gap Ev` (77px) splits in two, not three.
+    // The wrap target is the band cap (70px), not the NARROWEST label on the axis (the 7px `E`
+    // tick): `Band Gap Ev` (77px) splits in two, not three.
     const mixed = await mount_axis({
       side: `y`,
       ticks: [15, 50],

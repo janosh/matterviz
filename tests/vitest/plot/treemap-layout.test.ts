@@ -211,8 +211,8 @@ describe(`tile_rects`, () => {
     expect(area(rects[3])).toBeCloseTo(size.width * size.height * 0.6, 6)
     // B (outside the zoomed subtree) collapses to a zero rect
     expect(area(rects[4])).toBe(0)
-    // root (idx 0) and B (idx 4) are both outside A's subtree -> zero rects;
-    // mutating one must not leak into the other (regression: shared constant)
+    // root (idx 0) and B (idx 4) are both outside A's subtree -> zero rects; mutating one must
+    // not leak into the other
     rects[0].width = 999
     expect(rects[4].width).toBe(0)
   })
@@ -279,7 +279,6 @@ describe(`place_treemap_label`, () => {
     { name: `rotates in tall-thin cells`, rect: rect(12, 100), rotated: true },
   ])(`$name`, ({ rect: cell, rotated }) => {
     const placement = place_treemap_label({ ...base, rect: cell })
-    expect(placement).not.toBeNull()
     expect(Boolean(placement?.transform?.includes(`rotate(-90`))).toBe(rotated)
     expect(placement?.font_size).toBe(10)
     // the single line sits on the cell's vertical center
@@ -460,8 +459,8 @@ describe(`align_tiling`, () => {
   })
 
   // Cells outside a zoom root's subtree tile to zero rects at the origin. Morphing to or from
-  // those dragged every other cell into the top-left corner; they follow the camera instead.
-  // Root R (400x300) has children A (left half) and B (right half), B a child B/c.
+  // those would drag every other cell into the top-left corner; they follow the camera
+  // instead. Root R (400x300) has children A (left half) and B (right half), B a child B/c.
   const [view, left, right] = [
     { x: 0, y: 0, width: 400, height: 300 },
     { x: 0, y: 0, width: 200, height: 300 },

@@ -416,7 +416,7 @@ describe(`get_reduced_formula`, () => {
     [
       { Fe: 0.123456, O: 1 },
       { Fe: 10, O: 81 },
-    ], // 10/81 = 0.123457: the 3% snap used to give FeO8
+    ], // 10/81 = 0.123457, not snapped to 1/8
     [
       { Fe: 0.005, O: 1 },
       { Fe: 1, O: 200 },
@@ -448,7 +448,7 @@ describe(`get_reduced_formula`, () => {
         [
           { Fe: 0.01, O: 0.99 },
           { Fe: 1, O: 99 },
-        ], // dilute ratios resolve exactly (a 3% snap gave FeO97)
+        ], // dilute ratios resolve exactly, not within 3%
         [
           { Fe: 2, O: 19998 },
           { Fe: 1, O: 9999 },

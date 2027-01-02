@@ -144,7 +144,7 @@ describe(`build_free_energy_model`, () => {
         mode: `sisso`,
       }).dg_form(900)
     expect(sisso_at_900(undefined)).toBeCloseTo(sisso_at_900(-4.5 - refs), 10)
-    // ...including a synthetic corner (no Co entry) at 0 eV, which used to throw "No E_form"
+    // ...including a synthetic corner (no Co entry) at 0 eV
     const licoo2_at_900 = (e_form_per_atom?: number) =>
       phase_energy(
         [

@@ -280,8 +280,8 @@ describe(`compute_isosurface_geometries`, () => {
     return finite_volume(values, dims, [1, 1, 1], { id })
   }
 
-  // An over-budget finite source returned before focusing, so geometry preparation coarsened
-  // x to 90 samples (max 0.438) and the 0.9 surface around the lone peak vanished.
+  // Geometry preparation alone coarsens x to 90 samples (max 0.438), losing the 0.9 surface
+  // around the lone peak.
   test(`over-budget finite source focuses on a lone peak`, () => {
     const volume = finite_field(101, (...coords) => Number(coords.every((idx) => idx === 50)))
     const { prepared, surface } = cubic_mesh(volume, 0.9)
@@ -331,7 +331,6 @@ describe(`compute_isosurface_geometries`, () => {
     expect(rebuilt_b.values).toStrictEqual(grid_b.values)
   })
 
-  // Fractional resampling under the budget missed the native peak, erasing its entire surface.
   test.each([78, 80])(`budgeted cubic refinement keeps native peaks on %i³`, (size) => {
     const peak = 19
     const values = new Float64Array(size ** 3)

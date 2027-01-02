@@ -468,9 +468,9 @@ describe(`cartesian frame`, () => {
     expect(pinned.getAttribute(`data-decoration-x`)).toBeNull()
   })
 
-  // A pan holds the decoration layout like a legend drag: re-solving per frame rebuilt the
-  // obstacle field from every mark only to move the legend under the cursor. Its end re-solves,
-  // as does a resize mid-pan (the frame's own geometry moved, so the held pad no longer fits).
+  // A pan holds the decoration layout like a legend drag: re-solving per frame would rebuild
+  // the obstacle field from every mark. Its end re-solves, as does a resize mid-pan (the
+  // frame's own geometry moved, so the held pad doesn't fit).
   test.each(frame_charts)(
     `$name pan holds the legend until the gesture ends`,
     async (chart) => {
@@ -520,7 +520,7 @@ describe(`cartesian frame`, () => {
           Number(dy) + Number(text.getAttribute(`y`)),
         ]
       })
-      expect(drawn.length).toBeGreaterThan(0)
+      expect(drawn).toHaveLength(9) // 3 series of 3 points
       const key = ([x, y]: number[]) => `${x.toFixed(3)},${y.toFixed(3)}`
       expect(centers?.map(key).toSorted()).toStrictEqual(drawn.map(key).toSorted())
     },
@@ -566,7 +566,6 @@ describe(`cartesian frame`, () => {
         const long = Object.fromEntries([0, 1, 2].map((val) => [val, `CATEGORY_LABEL_${val}`]))
         const short = Object.fromEntries([0, 1, 2].map((val) => [val, `${val}`]))
         const [with_long, with_short] = [await baseline_y(long), await baseline_y(short)]
-        expect(with_short).toBeGreaterThan(0)
         expect(with_long).toBeLessThan(with_short)
       })
     },
@@ -992,8 +991,8 @@ describe(`cartesian frame`, () => {
     },
   )
 
-  // Category slots start at 0, which a log axis (the value axis before an orientation flip, or
-  // the settings pane's) put off the chart
+  // Category slots start at 0, off the chart on a log axis (the value axis before an
+  // orientation flip, or the settings pane's)
   test.each(categorical_charts)(
     `$name category axis ignores scale_type and offers no number settings`,
     async (chart) => {
@@ -1289,9 +1288,8 @@ describe(`cartesian frame`, () => {
     },
   )
 
-  // Any user wrapper_style replaces the solver's position: a solver `left` written alongside
-  // a `right` pin stretched the bar across the plot, and BinnedScatterPlot used to forward
-  // the style to the inner ColorBar so the bar could not be pinned at all
+  // Any user wrapper_style replaces the solver's position: a solver `left` alongside a `right`
+  // pin would stretch the bar across the plot
   test.each(colorbar_charts)(
     `$name pins its colorbar with color_bar.wrapper_style`,
     async (chart) => {

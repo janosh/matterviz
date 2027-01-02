@@ -510,8 +510,8 @@ const cn_benchmark: [string, number | math.Matrix3x3, SimpleSite[], Record<strin
   [`bcc Cs`, 6.141, bcc(`Cs`), { Cs: 8 }],
   // MgCu2-type Laves phase: Lu on the diamond sublattice (8a), Al on the 16d
   // tetrahedra. Al has 6 Al at 2.74 A and 6 Lu at 3.21 A; Lu has 12 Al and 4 Lu at 3.35 A.
-  // Covalent radii called the Al-Al contact stretched and dropped it (Al CN 6), and Lu-Lu
-  // fell to a same-species penalty; the metallic radii (1.43 / 1.74) recover both shells
+  // Covalent radii alone call the Al-Al contact stretched (Al CN 6) and give Lu-Lu a
+  // same-species penalty; the metallic radii (1.43 / 1.74) recover both shells
   [`LuAl2 Laves`, 7.742, [...fcc(`Lu`, diamond_basis), ...fcc(`Al`, [[0.625, 0.625, 0.625], [0.375, 0.875, 0.125], [0.875, 0.125, 0.375], [0.125, 0.375, 0.875]])], { Al: 12, Lu: 16 }],
   // Cuprite: linear O-Cu-O (Cu-O 1.85 A) with a Cu-Cu contact at 3.02 A, 1.18x the
   // covalent-radii sum but 1.18x the metallic sum too. Both Cu carry an anion, so the
@@ -729,8 +729,8 @@ describe(`pair_cutoffs strategy`, () => {
   })
 
   // [label, lattice, sites, pair, default max, CN per element]. Two metals default to 1.10x
-  // their metallic radii: the covalent sum left fcc Al (2.78 Å) and bcc Li (2.94 Å) short of
-  // their first shells, and 1.15x reached bcc Fe's and W's second (CN 14). Sn has no metallic
+  // their metallic radii: the covalent sum leaves fcc Al (2.78 Å) and bcc Li (2.94 Å) short of
+  // their first shells, and 1.15x reaches bcc Fe's and W's second (CN 14). Sn has no metallic
   // radius, so it keeps 1.15x its covalent one. Bonds use every default pair of the structure:
   // in compounds, metal pairs are cations and get none (rocksalt Na-Na 3.99 Å, Mg-Mg 2.98 Å)
   // oxfmt-ignore
@@ -882,9 +882,9 @@ describe(`bonding options`, () => {
   })
 })
 
-// Regression: penalties applied in processing order kept the long contact of a Na whose closest
-// neighbor comes later in the list. A finite list cuts the shells of boundary copies short: the
-// image of that Na has the long contact only, and must drop it like the original
+// Here a Na's closest neighbor comes later in the list than its long contact. A finite list
+// cuts the shells of boundary copies short: the image of that Na has the long contact only,
+// and must drop it like the original
 test(`electroneg_ratio judges an image atom by the full shell of its original`, () => {
   const structure = make_crystal(1000, [
     { element: `Na`, xyz: [0, 0, 0] },
@@ -1705,8 +1705,7 @@ describe(`neighbor_query`, () => {
     }
   })
 
-  // the k-search radius cap used to be four cell heights whatever the periodicity, so a chain
-  // periodic along one axis stopped at 8 of its 14 nearest images (±1..±4 cells)
+  // the k-search radius must grow with fewer periodic axes: 7 cells out along one axis
   const sqrt_2 = Array<number>(4).fill(Math.SQRT2)
   // oxfmt-ignore
   test.each([
@@ -1800,8 +1799,8 @@ describe(`neighbor_query`, () => {
     const knn = neighbor_list.neighbor_query(water, { k: 5 })
     expect(Array.from(knn.offsets)).toStrictEqual([0, 2, 4, 6])
     expect(Array.from(knn.images).every((shift) => shift === 0)).toBe(true)
-    // the radius may grow to the cluster's bounding-box diagonal: a 100 A chain of 3 atoms
-    // has a 9.3 A cube-root volume, which left every atom with 0 of its 2 partners
+    // the radius may grow to the cluster's bounding-box diagonal: a 100 A chain of 3 atoms has
+    // a 9.3 A cube-root volume, short of either partner
     const chain = make_molecule([0, 50, 100].map((x_coord) => [`O`, [x_coord, 0, 0]]))
     const chain_knn = neighbor_list.neighbor_query(chain, { k: 2 })
     expect(Array.from(chain_knn.offsets)).toStrictEqual([0, 2, 4, 6])
@@ -1900,8 +1899,7 @@ describe(`neighbor_query`, () => {
   })
 
   // Binning is relative to the cloud's own bounding box, so only the SPAN of the positions
-  // matters: a molecule 600 A from the origin with a 1 A cutoff used to fall outside the
-  // spatial grid's fixed +-511-cell window and throw.
+  // matters, not how far from the origin they lie
   test(`far-offset molecule matches brute force (span, not magnitude, sizes the grid)`, () => {
     const offset: Vec3 = [600, -450, 1200]
     // oxfmt-ignore
@@ -1918,11 +1916,10 @@ describe(`neighbor_query`, () => {
     for (const [key, { dist }] of expected) expect(found.get(key)?.dist).toBeCloseTo(dist, 12)
   })
 
-  // One ejected atom (an MD blow-up frame) stretches the bounding box along one axis. Cube-root
-  // widening of a cubic bin left ~span/bin bins on it (5e7 at 1e11 A, tens of GB at 1e14 A);
-  // widening a cubic bin until the grid fits put the cluster in one bin, an O(n^2) sweep (timed
-  // in perf-baselines.test.ts; the memory one fails allocation here). Only the stretched axis may
-  // widen.
+  // One ejected atom (an MD blow-up frame) stretches the bounding box along one axis. Only
+  // that axis may widen: cube-root widening of a cubic bin leaves ~span/bin bins on it (tens
+  // of GB at 1e14 A, which fails allocation here); widening until the grid fits puts the
+  // cluster in one bin, an O(n^2) sweep (timed in perf-baselines.test.ts).
   test.each([
     [1e6, 10],
     [1e11, 10],
@@ -1983,8 +1980,7 @@ describe(`neighbor_query`, () => {
     [`missing`, undefined],
     [`non-boolean`, [1, 0, 1]],
   ])(`%s lattice.pbc is malformed input, not a finite cluster`, (_desc, pbc) => {
-    // pbc is required on LatticeType; hand-built props can omit it, and the analyses used to
-    // fall through to a finite bonding pass that under-counted every coordination number
+    // pbc is required on LatticeType, but hand-built props can omit it
     const crystal = make_crystal(4, [{ element: `Na`, abc: [0, 0, 0] }])
     const lattice = { ...crystal.lattice, pbc } as unknown as typeof crystal.lattice
     const malformed = { ...crystal, lattice }

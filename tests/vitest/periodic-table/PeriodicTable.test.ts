@@ -87,7 +87,7 @@ describe(`PeriodicTable`, () => {
     expect(Boolean(doc_query(`.periodic-table`).textContent?.trim())).toBe(has_text)
   })
 
-  // regression: a tile_props style overwrote each tile's grid placement
+  // a tile_props style must not overwrite each tile's grid placement
   test(`tile_props style and text color merge into main and inset tiles`, () => {
     mount_table({ tile_props: { text_color: `red`, style: `cursor: pointer` } })
     const tiles = all_tiles()
@@ -837,7 +837,7 @@ describe(`PeriodicTable`, () => {
   // a multi-value tile is missing only when ALL segments are missing (order-independent)
   test.each([
     [[5, null], false, ``, [`5`]],
-    [[null, 5], false, ``, [`5`]], // regression: only segment[0] was checked
+    [[null, 5], false, ``, [`5`]], // every segment is checked
     [[NaN, 5], false, ``, [`5`]],
     [[Infinity, 5], false, ``, [`5`]],
     [[`pending`, 5], false, ``, [`5`]],
@@ -1075,8 +1075,7 @@ describe(`PeriodicTable`, () => {
 
   // the legend's label rows run top to bottom by segment centroid (top, then left); each
   // segment's dot sits at its centroid x (dot_xs, in row order) and its row's y, so every
-  // leader runs level to its label (a centroid start ran vertical's middle leader through the
-  // right segment's dot)
+  // leader runs level to its label, clear of the other segments' dots
   const third = 100 / 3
   test.each<[string[], TableProps[`split_layout`], string, number[], number[]]>([
     [[`A`, `B`], undefined, `diagonal`, [0, 1], [third, 2 * third]],
@@ -1203,9 +1202,8 @@ describe(`PeriodicTable`, () => {
     })
   })
 
-  // the auto color bar spans the heat range (no flat end colors past it, as d3's nice() of
-  // [14, 3823] to [0, 4000] or of ±549 to ±1000 at 3 ticks gave), so its ends are the colors
-  // of the extreme tiles and its ticks lie inside
+  // the auto color bar spans the heat range (no flat end colors past it, as d3's nice()
+  // gives), so its ends are the colors of the extreme tiles and its ticks lie inside
   test.each<[string, TableProps[`color_scale`], number[]]>([
     [`sequential`, { scheme: red_scale }, [14, 3823]],
     [`symmetric`, { scheme: red_scale, symmetric: true }, [-549, 300]],

@@ -361,10 +361,9 @@ describe(`match_lattices`, () => {
     [`its obtuse form inside`, hex(1, 105), hex(1, 105 + 105 * inside), { angle_tol: tol }, 1],
     [`smallest-area corner`, SQUARE, hex(1 - inside, 90 * (1 + inside)), both_tols, 1],
     [`largest-area corner`, hex(1), hex(1 + inside, 120 * (1 - inside)), both_tols, 1],
-    // regression: an area prefilter tighter than length_tol dropped this 8% match
+    // an area prefilter tighter than length_tol would drop this 8% match
     [`8% mismatch under length_tol 0.1`, SQUARE, square(1.08), { length_tol: 0.1 }, 1],
-    // regression: only the film's v and v + u are within angle_tol of the substrate's 60° or
-    // 120° mesh
+    // only the film's v and v + u are within angle_tol of the substrate's 60° or 120° mesh
     // oxfmt-ignore
     [`film fits by its longer sides`, hex(1, 60), [[1, 0], [-0.53, 0.86]], {}, 1],
     // oxfmt-ignore
@@ -403,8 +402,8 @@ describe(`match_lattices`, () => {
     },
   )
 
-  // Regression: under anisotropic strain the 90° image of a match has its strain axes
-  // swapped, [0, 0.01] vs [0.01, 0], and must still count as the same match
+  // Under anisotropic strain the 90° image of a match has its strain axes swapped, [0, 0.01]
+  // vs [0.01, 0], and must still count as the same match
   test(`symmetry images of an anisotropic match are one match`, () => {
     const substrate: Matrix2x2 = [
       [2, 0],
@@ -511,8 +510,8 @@ describe(`match_lattices`, () => {
     expect_square_match(best_below(250), [5, 2], [6, 1])
   })
 
-  // Regression: angle_tol relative to 70.5° instead of 109.5° is too tight for this match, so
-  // whether the search found it hung on which of the two cells described the substrate
+  // angle_tol relative to 70.5° instead of 109.5° is too tight for this match, so either cell
+  // may describe the substrate
   test.each([70.5288, 109.4712])(`W(110) as a %s° cell, diamond(100) film`, (gamma) => {
     const w_110 = hex((3.165 * SQRT3) / 2, gamma)
     const diamond_100 = square(3.567 / Math.SQRT2)

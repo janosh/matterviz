@@ -375,8 +375,8 @@ describe(`PlotLegend`, () => {
 
   // happy-dom has no layout: give the legend the width a browser would (its content's width,
   // capped by its inline max-width), then report that resize as a ResizeObserver would. A
-  // legend wider than the plot used to be centered on it, poking out both sides and widening
-  // the page on phones; it also kept its first placement when only its own size changed.
+  // legend wider than the plot must not poke out of it (widening the page on phones), and one
+  // whose own size changes is placed again.
   test.each([100, 253, 520])(
     `InsetLegend with %ipx of content stays inside a 253px-wide plot`,
     (content_width) => {

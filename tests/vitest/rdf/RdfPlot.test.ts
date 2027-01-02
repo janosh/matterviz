@@ -482,9 +482,8 @@ describe(`PdfPlot`, () => {
     },
   )
 
-  // Regression: computing the PDFs inside a $derived used to assign the error message to a
-  // bindable prop, which Svelte 5 rejects with state_unsafe_mutation and which tore down the
-  // whole page — a passing compute-pdf suite said nothing about it.
+  // The error message goes to a bindable prop: assigned inside the $derived computing the
+  // PDFs, Svelte 5 rejects it with state_unsafe_mutation and tears down the whole page.
   test.each([`xray`, `neutron`, `electron`] as const)(
     `mounts and draws for radiation=%s`,
     async (radiation: RadiationType) => {
@@ -568,8 +567,6 @@ describe(`PdfPlot`, () => {
     },
   )
 
-  // The control panel was previously reachable only through props, so none of its buttons,
-  // sliders or checkboxes were ever clicked.
   test(`quantity and radiation buttons redraw the plot`, async () => {
     const target = await mount_pdf_plot({ structures: { '&beta;-NiH': nih } })
     const click = (label: string): HTMLButtonElement => {

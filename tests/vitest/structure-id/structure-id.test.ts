@@ -148,10 +148,8 @@ describe(`neighbor list`, () => {
     const origin_result = compute_structure_id(at_origin, { skip_csp: true })
     const shifted_result = compute_structure_id(shifted, { skip_csp: true })
     expect(shifted_result.populations).toStrictEqual(origin_result.populations)
-    // Sanity: the free surface really is visible, i.e. this is not vacuously comparing two
-    // fully-fcc results
-    expect(origin_result.populations.other).toBeGreaterThan(0)
-    expect(origin_result.populations.fcc).toBeGreaterThan(0)
+    // the outer two of six 18-atom layers are free surfaces
+    expect(origin_result.populations).toMatchObject({ other: 36, fcc: 72 })
   })
 
   test(`a duplicate coincident site poisons only the atoms that see it`, () => {
@@ -244,8 +242,8 @@ describe(`common neighbor analysis`, () => {
   )
 
   // In fixed mode CSP must not run on the cutoff list: the vacancy's neighbors have only 11
-  // atoms inside the fcc cutoff, which used to make their CSP NaN instead of the large value
-  // the 12 nearest (one from the second shell) give.
+  // atoms inside the fcc cutoff, while the 12 nearest (one from the second shell) give a large
+  // CSP.
   test.each([
     [`adaptive`, {}],
     [`fixed`, { cna_mode: `fixed` as const, cutoff: 0.854 * FCC_LATTICE_CONST }],

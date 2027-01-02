@@ -30,8 +30,8 @@ test.describe(`XrdPlot Component Tests`, () => {
     await expect(tooltip.locator(`small`)).toHaveText([`°`, `Å`])
   })
 
-  // The plot's header row owns the reveal: hover mode fades the whole row, `always` shows every
-  // pane toggle unhovered (XrdPlot used to hide them again until hover)
+  // The plot's header row owns the reveal: hover mode fades the whole row, `always` shows
+  // every pane toggle unhovered
   test(`pane toggles follow show_controls`, async ({ page }) => {
     await page.mouse.move(0, 0)
     const toggles = (id: string) => page.locator(`#${id} .header-controls .pane-toggle`)

@@ -242,8 +242,8 @@ describe(`order_disordered_structure`, () => {
     expect(new Set(draws).size).toBe(3)
   })
 
-  // Copies of one Ti keep 4 to 6 of their O. Pooled by the cell site they came from, only
-  // those with the most O drew a polyhedron.
+  // Copies of one Ti keep 4 to 6 of their O, so they can't be pooled by the cell site they
+  // came from.
   test(`every Ti of an ordered O-deficient perovskite gets a polyhedron`, () => {
     const perovskite = make_srtio3(`body`)
     for (const { species } of perovskite.sites)

@@ -297,7 +297,7 @@ describe(`compute_marginal_curve`, () => {
     points.forEach(({ value }, idx) => expect(value).toBeCloseTo(expected_vals[idx], 6))
   })
 
-  // a vertex per sample made a 1e6-sample strip a 65 MB path rebuilt every pan frame: large
+  // a vertex per sample makes a 1e6-sample strip a 65 MB path rebuilt every pan frame: large
   // inputs keep at most 2002 vertices, every sample within 0.1% of the drawn curve
   test.each([
     [`uniform`, (idx: number) => idx],
@@ -401,7 +401,7 @@ describe(`compute_marginal_curve`, () => {
   test(`log histogram clamps the bin domain to positive on a degenerate range`, () => {
     const curve = compute([10, 20, 30], { bins: 4 }, [-5, 100], `log`)
     const { bins } = as_bars(curve)
-    expect(bins.length).toBeGreaterThan(0)
+    expect(bins).toHaveLength(4)
     expect(Math.min(...bins.map((bin) => bin.pos0))).toBeGreaterThanOrEqual(10)
   })
 
@@ -701,7 +701,7 @@ describe(`log-axis marginals bin in the axis' own space`, () => {
     expect(bars.bins).toHaveLength(60) // d3's nice thresholds returned 50 for a requested 60
     const widths = bars.bins.map((bin) => Math.log10(bin.pos1) - Math.log10(bin.pos0))
     for (const width of widths) expect(width).toBeCloseTo(5 / 60, 10)
-    // flat within one sample of 5000/60; the widest bar used to hold 3301 of them
+    // flat within one sample of 5000/60
     for (const bin of bars.bins) expect(bin.value).toBeGreaterThanOrEqual(83)
     expect(bars.max).toBeLessThanOrEqual(84)
   })
@@ -711,14 +711,14 @@ describe(`log-axis marginals bin in the axis' own space`, () => {
     const points = as_line(curve).points
     const midpoint = 10 ** (-3 + 2.5) // half way across a five-decade strip
     const lower_half = points.filter((point) => point.pos < midpoint).length
-    expect(lower_half).toBeGreaterThan(points.length * 0.4) // was 1 of 100
+    expect(lower_half).toBeGreaterThan(points.length * 0.4)
     expect(points[0].pos).toBeCloseTo(log_range[0], 12) // still spans the full range
     expect(points.at(-1)?.pos).toBeCloseTo(log_range[1], 12)
   })
 
   // estimated in log10 space like BoxPlot violins, then brought back to data units through the
-  // Jacobian 1/(x ln 10): a data-unit kernel wide enough for the top decades flattened the low
-  // tail of a log-normal to 0.27 at x = 0.01 where the true density is φ(-2) / (0.01 ln 10)
+  // Jacobian 1/(x ln 10): a data-unit kernel wide enough for the top decades would flatten the
+  // low tail of a log-normal, whose true density at x = 0.01 is φ(-2) / (0.01 ln 10)
   test(`log kde matches a log-normal density, with bandwidth in decades`, () => {
     const rng = make_rng(0)
     const log_normal = Array.from({ length: 2000 }, () => {

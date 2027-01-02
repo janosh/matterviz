@@ -62,7 +62,7 @@ describe(`dodge`, () => {
   })
 
   // A neighbor exactly `reach` away by the window's test can round to a gap just above it,
-  // which used to put a negative under the sqrt and NaN offsets on finite samples
+  // i.e. a negative under the sqrt
   test(`a neighbor at the rounding edge of reach yields no NaN`, () => {
     const pos = 117.80707859481413
     expect([

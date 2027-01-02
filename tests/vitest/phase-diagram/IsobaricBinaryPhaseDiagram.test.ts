@@ -122,8 +122,8 @@ const eutectic_ref = {
 }
 
 describe(`IsobaricBinaryPhaseDiagram`, () => {
-  // A 2D chart reveals its buttons on hover like every other chart (it used to pin them), and
-  // its controls pane lists the keyboard shortcuts
+  // A 2D chart reveals its buttons on hover like every other chart, and its controls pane
+  // lists the keyboard shortcuts
   test.each([
     [undefined, `hover-visible`],
     [`always`, `always-visible`],
@@ -137,8 +137,8 @@ describe(`IsobaricBinaryPhaseDiagram`, () => {
     ])
   })
 
-  // A container briefly narrower than the margins (mid-resize) gave a negative plot width,
-  // which the SVG rejected (`<rect> attribute width: A negative value is not valid`)
+  // A container briefly narrower than the margins (mid-resize) has a negative plot width,
+  // which SVG rejects
   test(`renders no plot while smaller than its margins`, async () => {
     const wrapper = await mount_sized(
       IsobaricBinaryPhaseDiagram,
@@ -165,7 +165,7 @@ describe(`IsobaricBinaryPhaseDiagram`, () => {
     await click(`clear-phase-data`)
     await click(`load-phase-data`)
     expect(wrapper.querySelector(`[role="alert"] .error`)).toBeNull()
-    expect(wrapper.querySelectorAll(`.phase-regions path`).length).toBeGreaterThan(0)
+    expect(wrapper.querySelectorAll(`.phase-regions path`)).toHaveLength(2) // L, α + β
   })
 
   test(`recovers across missing, loaded, cleared, and reloaded data`, async () => {
@@ -768,8 +768,8 @@ describe(`IsobaricBinaryPhaseDiagram`, () => {
     expect(wrapper.querySelector(`path.disagreement`)?.getAttribute(`d`)).toMatch(/^M[\d.]+,/)
     await legend_click(wrapper, `Phases differ`)
     expect(wrapper.querySelector(`path.disagreement`)).toBeNull()
-    // a pinned tooltip drops the overlay's phase set with the overlay (it used to keep a stale
-    // snapshot and throw looking up the overlay's ids in the main diagram)
+    // a pinned tooltip drops the overlay's phase set with the overlay, whose ids the main
+    // diagram doesn't have
     svg.dispatchEvent(mouse(`click`))
     await tick()
     await legend_click(wrapper, `test-model`)
@@ -829,7 +829,7 @@ describe(`IsobaricBinaryPhaseDiagram`, () => {
     expect(wrapper.querySelector(`.overlay-boundaries`)).not.toBeNull()
     await legend_click(wrapper, `MACE`)
     expect(wrapper.querySelector(`.overlay-boundaries`)).toBeNull()
-    expect(wrapper.querySelectorAll(`.phase-regions path`).length).toBeGreaterThan(0)
+    expect(wrapper.querySelectorAll(`.phase-regions path`)).toHaveLength(2)
 
     for (const props of [{ legend: null }, { map_legend: () => [] }]) {
       const hidden = await mount_diagram({ overlays: [shifted_eutectic], ...props })
@@ -988,7 +988,6 @@ describe(`IsobaricBinaryPhaseDiagram`, () => {
     const labels = [...wrapper.querySelectorAll(`.region-labels > g`)].map((el) =>
       el.textContent?.trim(),
     )
-    expect(labels.length).toBeGreaterThan(0)
     expect(labels.length).toBeLessThan(binary_diagrams[`Fe-Fe3C`].regions.length)
     // the liquid, the largest field, always keeps its label
     expect(labels).toContain(`L`)
@@ -1124,7 +1123,7 @@ describe(`IsobaricBinaryPhaseDiagram`, () => {
       expect(wrapper.querySelector(`[role="alert"] .error`)?.textContent).toContain(`pd.svg`),
     )
     // the previously rendered diagram is kept behind the banner
-    expect(wrapper.querySelectorAll(`.phase-regions path`).length).toBeGreaterThan(0)
+    expect(wrapper.querySelectorAll(`.phase-regions path`)).toHaveLength(2)
     expect(on_file_load).not.toHaveBeenCalled()
 
     // invalid JSON is validated before it reaches on_file_load or replaces the diagram
@@ -1138,7 +1137,7 @@ describe(`IsobaricBinaryPhaseDiagram`, () => {
         /bad\.json.*Invalid phase diagram: regions\[0\] vertices need x in \[0, 1\]/,
       ),
     )
-    expect(wrapper.querySelectorAll(`.phase-regions path`).length).toBeGreaterThan(0)
+    expect(wrapper.querySelectorAll(`.phase-regions path`)).toHaveLength(2)
     expect(on_file_load).not.toHaveBeenCalled()
 
     // a v2 JSON file replaces the diagram
@@ -1526,8 +1525,8 @@ describe(`IsobaricBinaryPhaseDiagram comparison views`, () => {
     expect(Number(bare.querySelector(`clipPath rect`)?.getAttribute(`width`))).toBe(
       right - left,
     )
-    // an edge isopleth's fraction caption (`1`) repeats the strip axis' `1` caption, which
-    // threw each_key_duplicate while the captions were keyed by their text
+    // an edge isopleth's fraction caption (`1`) repeats the strip axis' `1` caption, so the
+    // text is no unique key
     document.body.innerHTML = ``
     const edge = await mount_diagram({ isopleth: 1, comp_unit: `fraction` })
     const captions = [...edge.querySelectorAll(`.isopleth > text:not(.halo)`)]

@@ -60,8 +60,8 @@ describe(`trilinear_interpolate`, () => {
   const constant = flat(4, 4, 4, () => 10)
   const digits = (idx_x: number, idx_y: number, idx_z: number) =>
     idx_x * 100 + idx_y * 10 + idx_z
-  // the same digits field stored x-fastest (index = ix + nx·(iy + ny·iz)); read with
-  // z-fastest strides, grid point (1, 2, 3) gave 321
+  // the same digits field stored x-fastest (index = ix + nx·(iy + ny·iz)); z-fastest strides
+  // would read 321 at grid point (1, 2, 3)
   const x_fastest: ReturnType<typeof flat> = {
     values: Float64Array.from({ length: 64 }, (_, idx) =>
       digits(idx % 4, Math.floor(idx / 4) % 4, Math.floor(idx / 16)),

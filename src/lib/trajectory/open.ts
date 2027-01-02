@@ -266,7 +266,7 @@ const BINARY_SNIFF_BYTES = 8192
 // Parse on the calling thread (Trajectory's `source` prop uses a worker). The caller owns the
 // returned run and must dispose() it.
 export async function open_trajectory(
-  source: TrajectorySource,
+  input: TrajectorySource,
   options: OpenTrajectoryOptions = {},
 ): Promise<TrajectoryRun> {
   const {
@@ -278,7 +278,8 @@ export async function open_trajectory(
   } = options
   signal?.throwIfAborted()
   // TextLines keeps a BOM, which hid a lone XYZ frame and frame 1 of a longer file
-  if (typeof source === `string` && source.startsWith(`\uFEFF`)) source = source.slice(1)
+  const source =
+    typeof input === `string` && input.startsWith(`\uFEFF`) ? input.slice(1) : input
   const report = (current: number, stage: string): void =>
     on_progress?.({ current, total: 100, stage })
   report(0, `Detecting format…`)

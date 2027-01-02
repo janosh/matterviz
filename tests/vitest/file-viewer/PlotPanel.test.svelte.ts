@@ -31,7 +31,7 @@ test(`new data clears a toolbar plot-type override back to initial_type`, async 
 })
 
 test(`column-based table rows come from the equal-length columns only`, () => {
-  // an empty `tags` array listed first used to set the row count to 0 ("No data")
+  // an empty `tags` array listed first must not set the row count to 0
   const data = { tags: [], energy: [1.5, 2.5, 3.5], label: [`a`, `b`, `c`], extra: [1] }
   mount(PlotPanel, { target: document.body, props: { data, initial_type: `table` } })
   flushSync()
@@ -42,8 +42,8 @@ test(`column-based table rows come from the equal-length columns only`, () => {
 })
 
 test(`row-based table tolerates non-object rows past the sampled first two`, () => {
-  // detection samples only the leading rows, so a null record further down reached the table
-  // and crashed it; the panel drops it before the table sees it
+  // detection samples only the leading rows, so the panel must drop a null record further down
+  // before the table sees it
   const data = [{ a: 1, b: 2 }, { a: 2, b: 3 }, null, { a: 4, b: 5 }]
   mount(PlotPanel, { target: document.body, props: { data, initial_type: `table` } })
   flushSync()

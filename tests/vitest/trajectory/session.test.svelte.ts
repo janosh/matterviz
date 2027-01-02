@@ -323,10 +323,9 @@ describe(`frame loading`, () => {
     expect(session.current_frame?.step).toBe(0)
   })
 
-  // Effects flush in creation order, so the request effect used to see the raw 2.6 and trip
-  // run.read_frame's RangeError; NaN normalized to null, which cleared the displayed frame AND
-  // left the correction effect nothing to write back, so the viewer stayed blank with no way out
-  // frame 0 is the synchronous preview, so the NaN row corrects without an async read
+  // Effects flush in creation order: the request effect must not see the raw index, as
+  // run.read_frame rejects 2.6 and NaN clears the displayed frame. Frame 0 is the synchronous
+  // preview, so the NaN row corrects without an async read.
   it.each([
     [`a fractional`, 2.6, 2, [2]],
     [`a non-finite`, Number.NaN, 0, []],
@@ -339,7 +338,8 @@ describe(`frame loading`, () => {
     expect(reads).toStrictEqual(want_reads)
     expect(host.index).toBe(expected)
     expect(events).toStrictEqual([`step:${expected}`])
-    expect(session.current_structure).toBeDefined()
+    // the preview, until the read lands
+    expect(session.current_structure).toStrictEqual(frames(5)[0].structure)
     expect(session.controller.set_step(3.9)).toBe(3)
   })
 

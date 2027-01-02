@@ -347,7 +347,7 @@ describe(`camera helpers`, () => {
   })
 
   // Last two rows are reciprocal-space extents (any cell wider than ~12 A): clamping the
-  // divisor at 1 froze the zoom below extent 1 instead of letting it keep rising.
+  // divisor at 1 would freeze the zoom below extent 1.
   test.each([
     [10, 800, 400, FIT_ZOOM_REF_PX, 40],
     [8, 500, 500, FIT_ZOOM_REF_PX * 2, 125],

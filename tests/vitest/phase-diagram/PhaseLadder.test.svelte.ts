@@ -250,8 +250,7 @@ describe(`pt_ladder_row`, () => {
   // One boundary from T = 0 to 1000 K between `left` and `right` phases. The cut's sigma is
   // the larger of sigma_t and how far T moves along the line until it is sigma_p from the
   // isobar: sigma_p·|dT/dP| on a straight line, bounded by the line's ends on a near-vertical
-  // one (the old sigma_p·|dT/dP| rule gave 0.5 GPa · 5e5 K/GPa = 250000 K there), following a
-  // kink (old: 50 K from the shallow segment alone). Each equals the half-width of the
+  // one (where that product is 250000 K), following a kink. Each equals the half-width of the
   // diagram's uncertainty band where the isobar cuts it (measured with uncertainty_band).
   const split = (points: Vec2[], sigmas: { sigma_t?: number[]; sigma_p?: number[] }) => ({
     phases: [{ id: `left` }, { id: `right` }],

@@ -239,8 +239,8 @@ describe(`reference structures`, () => {
     expect((await analyze_crystal(crystal, 1e-1)).number).toBe(225)
   })
 
-  // Fm-3m holds 48 operations times 4 centring vectors. 1e-6 Å of noise turned 47 of the 48
-  // pure rotations into roto-translations.
+  // Fm-3m holds 48 operations times 4 centring vectors. 1e-6 Å of noise must not turn pure
+  // rotations into roto-translations.
   test.each([0, 1e-6])(`counts fcc operation kinds with %s A of noise`, async (noise) => {
     const crystal = make_rocksalt(NACL_A)
     crystal.sites[1].abc[0] += noise / NACL_A
@@ -281,8 +281,8 @@ describe(`reference structures`, () => {
     await expect(analyze_crystal(make_crystal(4, []))).rejects.toThrow(/at least one site/)
   })
 
-  // moyo sees one label per distinct site composition, so a mixed site is never matched to a
-  // pure site of its majority element: majority labels made this CsCl-type cell bcc Cu (229)
+  // moyo sees one label per distinct site composition, so a mixed site never matches a pure
+  // site of its majority element, which would make this CsCl-type cell bcc Cu (229)
   test.each([
     [`pure Cu + Cu0.6Au0.4`, 1, 221],
     [`two Cu0.6Au0.4 sites`, 0.6, 229],
@@ -358,8 +358,8 @@ test.each([
 })
 
 describe(`moyo-wasm integration`, () => {
-  // Issue #139: Mg atoms were missing from Wyckoff table. Root cause: moyo's wyckoffs
-  // array indexes the INPUT cell, not std_cell — fixed by grouping input sites by orbit.
+  // moyo's wyckoffs array indexes the INPUT cell, not std_cell, so input sites are grouped by
+  // orbit
   test.each([
     [`mp-1183085-Ac4Mg2-orthorhombic`, [`Ac`, `Mg`]],
     [`mp-1183089-Ac4Mg2-monoclinic`, [`Ac`, `Mg`]],
@@ -393,8 +393,8 @@ describe(`moyo-wasm integration`, () => {
     expect_multiplicities_fill_std_cell(sym_data)
   })
 
-  // Regression: moyo-wasm serializes operation.rotation as a flat 9-array in COLUMN-major
-  // order (nalgebra). A row-major read applies Wᵀ instead of W, sending atoms off-site for
+  // moyo-wasm serializes operation.rotation as a flat 9-array in COLUMN-major order
+  // (nalgebra). A row-major read applies Wᵀ instead of W, sending atoms off-site for
   // hexagonal/trigonal cells where W is not symmetric.
   test.each([`mp-862690-Ac4-hexagonal`, `mp-1183089-Ac4Mg2-monoclinic`])(
     `%s: every symmetry op maps each site onto a symmetry-equivalent site`,
@@ -445,8 +445,8 @@ describe(`Wyckoff rows for non-conventional input cells`, () => {
     expect(sym_data.number).toBe(225)
     expect(sym_data.std_cell.positions).toHaveLength(4)
 
-    // Regression: misindexing input-cell wyckoffs with std_cell indices produced one
-    // "1a" row plus three bogus letter-less "1" rows
+    // std_cell indices into input-cell wyckoffs would give one "1a" row plus three bogus
+    // letter-less "1" rows
     const rows = wyckoff_positions_from_moyo(sym_data)
     expect(rows).toStrictEqual([
       { wyckoff: `4a`, elem: `Cu`, abc: [0, 0, 0], site_indices: [0], site_symmetry: `m-3m` },
@@ -474,8 +474,8 @@ describe(`Wyckoff rows for non-conventional input cells`, () => {
     ])
   })
 
-  // Regression: grouping rows by letter+element merged distinct orbits that share a Wyckoff
-  // letter into a single row with inflated multiplicity ("3a")
+  // Distinct orbits sharing a Wyckoff letter must not merge into one row with inflated
+  // multiplicity ("3a")
   test(`P1 cell with 3 inequivalent same-element sites → 3 separate 1a rows`, async () => {
     const sites = triclinic_p1().sites.map(({ abc }): [string, Vec3] => [`Si`, abc])
     const sym_data = await analyze_crystal(make_crystal(TRICLINIC_LATTICE, sites))
@@ -489,8 +489,7 @@ describe(`Wyckoff rows for non-conventional input cells`, () => {
 })
 
 // A slightly distorted fcc still analyzes as Fm-3m, but its std_cell volume is not exactly 4x
-// the input's: the volume ratio gave a charge of 4.0000009 that bond-order perception, which
-// looks charges up by exact key, could not use
+// the input's, and bond-order perception looks charges up by exact key
 test(`scales charge to an exact integer for a real moyo conventional cell`, async () => {
   const matrix = fcc_primitive_matrix(3.61)
   matrix[0][0] += 1e-6
@@ -618,8 +617,7 @@ describe(`host symmetry backend`, () => {
   })
 })
 
-// Cells used to come back with one full majority atom per site: Cu0.5Au0.5 as pure Au
-// (24.81 g/cm^3) and LiD as LiH. Densities are 4 formula units per a^3 of the fcc cell.
+// Densities are 4 formula units per a^3 of the fcc cell.
 describe(`transform_cell keeps composition and density`, () => {
   const [mass_cu, mass_au, mass_li, mass_d] = [63.546, 196.967, 6.94, 2.014]
   const lattice_a = 4
@@ -712,7 +710,7 @@ describe(`transform_cell carries site properties`, () => {
       expect(site.properties.adp_U_cart).toStrictEqual(expected_adp)
       expect(site.properties.selective_dynamics).toStrictEqual([false, false, true])
       expect(site.properties).not.toHaveProperty(`image_flags`)
-      // an RGB triple is no direction: it was rotated like one
+      // an RGB triple is no direction to rotate
       expect(site.properties).toMatchObject({
         Color: [1, 0.5, 0],
         charge: 0.7,

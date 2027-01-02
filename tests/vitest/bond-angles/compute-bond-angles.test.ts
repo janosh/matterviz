@@ -549,7 +549,7 @@ describe(`BondAnglePlot`, () => {
   })
 
   // A dropped file is analysed as plain data: a $state proxy (which structuredClone rejects)
-  // made every site read of the bond search go through proxy traps
+  // sends every site read of the bond search through proxy traps
   test.each([
     [true, `Drag and drop structure files`],
     [false, `No bond angles to display`],

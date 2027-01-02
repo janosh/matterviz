@@ -189,7 +189,7 @@ const structure_result = (
 // Route file content to the parser for its format and wrap the result with its view type
 export const parse_file_content = async (
   source: TrajectorySource,
-  filename: string,
+  source_name: string,
   is_base64 = false,
   load_options: TrajectoryLoadOptions = {},
   on_progress?: (progress: ParseProgress) => void,
@@ -197,40 +197,37 @@ export const parse_file_content = async (
   // Oversized files never carry their own bytes — the host sends a marker and
   // serves frames on demand. Check before anything tries to parse the marker text.
   const large_file_marker = typeof source === `string` && parse_large_file_marker(source)
-  if (large_file_marker) return resolve_large_file(large_file_marker, filename)
+  if (large_file_marker) return resolve_large_file(large_file_marker, source_name)
 
   // Handle base64-encoded compressed/binary files by converting them first
+  let [text, filename] = [source, source_name]
   if (is_base64) {
     if (typeof source !== `string`)
       throw new TypeError(`Base64 payload for ${filename} is not text`)
-    const payload = await classify_payload(new Blob([base64_to_array_buffer(source)]), [
-      filename,
-    ])
-    source = payload.content
-    filename = payload.filename
+    ;({ content: text, filename } = await classify_payload(
+      new Blob([base64_to_array_buffer(source)]),
+      [filename],
+    ))
   }
 
   // Raw payloads come from open_material after decompression/classification: HDF5 and text as
   // Blobs. HDF5 is read lazily, as is text past one JS string, which only the indexed
   // trajectory readers take (in chunks); other text decodes here, off the main thread.
-  if (typeof source !== `string`) {
+  if (typeof text !== `string`) {
     if (is_vaspwave_filename(filename)) {
-      const buffer = source instanceof Blob ? await source.arrayBuffer() : source
+      const buffer = text instanceof Blob ? await text.arrayBuffer() : text
       const data = await parse_vaspwave_charge(buffer, filename)
       return { type: `isosurface`, data, filename }
     }
-    if (
-      BINARY_VIEWER_EXT_REGEX.test(filename) ||
-      content_byte_size(source) > MAX_STRING_CHARS
-    ) {
-      return trajectory_result(source, filename, load_options, on_progress)
+    if (BINARY_VIEWER_EXT_REGEX.test(filename) || content_byte_size(text) > MAX_STRING_CHARS) {
+      return trajectory_result(text, filename, load_options, on_progress)
     }
     // UTF-16 by its byte-order mark, like every other text payload (see blob_text)
-    source = as_text(source instanceof Blob ? await source.arrayBuffer() : source)
+    text = as_text(text instanceof Blob ? await text.arrayBuffer() : text)
   }
   // A host that decodes the file itself may keep a UTF-8 BOM (Node's Buffer.toString does), which
   // JSON.parse rejects; the text parsers already skip it as whitespace
-  const content = source.replace(/^\uFEFF/, ``)
+  const content = text.replace(/^\uFEFF/, ``)
 
   // Match on the basename in case filename retains a directory prefix
   const basename = filename.split(/[\\/]/).pop() ?? filename

@@ -67,7 +67,7 @@ test(`shows trajectory step and timing from the resolved frame`, async () => {
   expect(text).toContain(`Duration 20 fs`)
 })
 
-// 3 significant figures showed frame 1234 of 12345 as `1.23k` and step 100001 as `100k`
+// 3 significant figures would show frame 1234 of 12345 as `1.23k`
 test(`shows frame numbers and steps exactly`, async () => {
   const props = await mount_pane(sampled_run(12_345), 1233)
   props.current_frame = { ...frame, step: 100_001 }

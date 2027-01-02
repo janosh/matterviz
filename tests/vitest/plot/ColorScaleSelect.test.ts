@@ -15,7 +15,7 @@ describe(`ColorScaleSelect`, () => {
   })
 
   // scheme_name is null (not undefined) for a function scheme: MultiSelect's value prop has a
-  // fallback, so a bound undefined threw props_invalid_value on mount
+  // fallback, so a bound undefined throws props_invalid_value on mount
   test(`a function scheme mounts with no selection`, () => {
     const red_ramp = (fraction: number) => `rgb(${Math.round(fraction * 255)}, 0, 0)`
     mount(ColorScaleSelect, {

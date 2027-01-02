@@ -155,10 +155,9 @@ describe(`Treemap`, () => {
     },
   )
 
-  // The chrome floats over the cells, so its icons take their color from whatever is
-  // painted beneath. Asserted on the buttons, not the row: a <button> does not inherit
-  // `color`, so setting it on the row left the gear at its UA default while the
-  // fullscreen button (which declares `color: inherit`) followed along.
+  // The chrome floats over the cells, so its icons take their color from whatever is painted
+  // beneath. Asserted on the buttons, not the row: a <button> does not inherit `color`, so a
+  // color on the row leaves the gear at its UA default.
   test.each([
     [`dark`, `#20306e`, `white`],
     [`light`, `#f2e6b0`, `black`],
@@ -181,9 +180,9 @@ describe(`Treemap`, () => {
     values.map((value, idx) => ({ label: `abcde`[idx], value }))
   // oxfmt-ignore
   test.each([
-    // Clicking a bucket used to zoom *into* it, landing on one meaningless full-viewport
-    // cell, because a bucket stands for nodes it does not itself contain. Every child of
-    // `thin` is tiny next to the root total; re-rooted on `thin`, they clear the threshold.
+    // A bucket stands for nodes it does not itself contain, so zooming *into* it would show
+    // one meaningless full-viewport cell. Every child of `thin` is tiny next to the root
+    // total; re-rooted on `thin`, they clear the threshold.
     [`a min_fraction bucket`, [{ label: `fat`, value: 900 }, { label: `thin`, children: leaves([40, 30, 30]) }], { min_fraction: 0.1 }, [`a`, `b`, `c`], 1],
     // a rank cap re-applied against the zoom root would make the bucket reappear
     [`a max_children bucket`, [{ label: `p`, children: leaves([5, 4, 3, 2, 1]) }], { max_children: 3 }, [`a`, `b`, `c`, `d`, `e`], 1],
@@ -207,9 +206,8 @@ describe(`Treemap`, () => {
     expect(on_zoom).toHaveBeenCalledTimes(zoom_calls)
   })
 
-  // Zoom-aware bucketing rebuilds the arcs on every zoom, so the tween can no longer
-  // tell a zoom from a data swap by array identity - it would classify every zoom as a
-  // swap and snap. It compares arc ids instead.
+  // Zoom-aware bucketing rebuilds the arcs on every zoom, so the tween tells a zoom from a
+  // data swap by arc ids, not array identity.
   test(`a zoom still animates when the relayout rebuilt the arcs`, async () => {
     let now = 0
     vi.spyOn(performance, `now`).mockImplementation(() => now)
@@ -628,7 +626,7 @@ describe(`Treemap`, () => {
     await tick()
     const group_x = translate_of(plot.querySelector(`.cells`)?.parentElement).x
     const cell_rects = plot.querySelectorAll<SVGRectElement>(`.cells rect`)
-    expect(cell_rects.length).toBeGreaterThan(0)
+    expect(cell_rects).toHaveLength(4)
     const right_edges = [...cell_rects].map(
       (rect) => Number(rect.getAttribute(`x`)) + Number(rect.getAttribute(`width`)),
     )

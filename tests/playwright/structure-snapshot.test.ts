@@ -57,7 +57,7 @@ test.describe(`snapshot CLI`, () => {
     for (const name of [`Cu`, `NaCl`])
       expect(png_size(await read(`low-dpi`, name))).toEqual([200, 150])
 
-    // a cell transform per structure in one batch (the second one used to hang)
+    // a cell transform per structure in one batch
     const conventional = await batch(`conventional`, `--props`, `{"cell_type":"conventional"}`)
     expect(results(conventional.stdout).map(({ sites }) => sites)).toEqual([4, 8])
     expect(png_size(await read(`conventional`, `NaCl`))).toEqual([400, 300])

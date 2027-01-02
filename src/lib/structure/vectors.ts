@@ -517,13 +517,12 @@ export function prepare_vector_geometry(
     max_magnitude,
     layers: layers.map(({ key, site_indices, placements, arrow_count }) => {
       if (arrow_count !== count) {
-        site_indices = site_indices.slice(0, arrow_count)
         placements.origins = placements.origins.slice(0, arrow_count * 3)
         placements.rotations = placements.rotations.slice(0, arrow_count * 4)
         placements.lengths = placements.lengths.slice(0, arrow_count)
         placements.count = arrow_count
       }
-      return { key, site_indices, placements }
+      return { key, site_indices: site_indices.slice(0, arrow_count), placements }
     }),
   }
 }

@@ -104,7 +104,7 @@ it.each([
   [`K12`, `K₁₂`],
   [`S_0`, `S₀`],
   [`GAMMA_1`, `Γ₁`],
-  // phonopy BAND_LABELS are LaTeX math; the `$` used to reach the tick labels
+  // phonopy BAND_LABELS are LaTeX math
   [`$\\Gamma$`, `Γ`],
   [`$\\mathrm{X}$`, `X`],
   [`$S_{0}$`, `S₀`],
@@ -164,7 +164,7 @@ describe(`density_divisor`, () => {
     expect(density_divisor([densities, half], energies, mode)).toBe(two_channel_divisor)
   })
 
-  // the old left-Riemann sum read only x[1] - x[0]: 11.1% low on a uniform grid, 245% off here
+  // reading only x[1] - x[0] (left-Riemann) is 11.1% low on a uniform grid, 245% off here
   it(`integral mode makes ∫ = 1 on a non-uniform grid; degenerate and huge inputs`, () => {
     const grid = [0, 0.1, 0.2, 3, 10]
     const divisor = density_divisor([densities], grid, `integral`)
@@ -425,8 +425,8 @@ describe(`branch_segment_keys`, () => {
     expect(branch_segment_keys(repeated)).toStrictEqual([`GAMMA_X`, `X_GAMMA`, `GAMMA_X#2`])
   })
 
-  // Read off the q-points: seekpath-style labels (S_0, X_1) contain the key separator, so
-  // splitting the key S_0_X_1 gave `S → 0 → X → 1`
+  // Read off the q-points: seekpath-style labels (S_0, X_1) contain the key separator, so the
+  // key S_0_X_1 splits into `S → 0 → X → 1`
   it.each([
     [[`S_0`, null, `X_1`], `S₀ → X₁`],
     [[`GAMMA`, null, null], `Γ`],
@@ -547,8 +547,8 @@ describe(`extract_k_path_points`, () => {
     ])
   })
 
-  // A sheared (non-reduced) basis needs shifts beyond ±1: the old 27-image search left
-  // 25% of random points up to 2.7x too far from Γ, outside the rendered zone
+  // A sheared (non-reduced) basis needs shifts beyond ±1: a 27-image search leaves 25% of
+  // random points up to 2.7x too far from Γ, outside the rendered zone
   // oxfmt-ignore
   it.each([
     [`sheared cubic`, [[1, 0, 0], [-4, 1, 0], [0, 0, 1]]],
@@ -607,11 +607,10 @@ describe(`extract_k_path_points`, () => {
     expect(band_k_path(band_structure, fcc_recip)).toStrictEqual({ points, labels, branches: [[0, 2], [3, 5], [5, 6]] })
   })
 
-  // Steps along a zone face (L→U, H→K) used to alternate faces: pymatgen stores 8 decimals, so
-  // on-face points sit ~1e-8 outside it. cao's longest in-branch step was 35x the median. An
-  // absolute tie tolerance then flipped whole VBr2 branches to the opposite face (junction
-  // duplicates M, K, L, H up to 2.1 Å⁻¹ apart), and M→K's flipped shift, passed on through a
-  // shared K, ended K→Γ at Γ+G (22 of 34 points outside the zone).
+  // Steps along a zone face (L→U, H→K) must not alternate faces: pymatgen stores 8 decimals,
+  // so on-face points sit ~1e-8 outside it. Nor may an absolute tie tolerance flip whole VBr2
+  // branches to the opposite face (junction duplicates M, K, L, H up to 2.1 Å⁻¹ apart): M→K's
+  // flipped shift, passed on through a shared K, would end K→Γ at Γ+G.
   const vbr2 = normalize_band_structure(JSON.parse(vbr2_json))
   if (!vbr2) throw new Error(`VBr2 fixture failed to normalize`)
   // VBr2's M(20)→K(31) and K(32)→Γ(54) joined at one K, its junction duplicate dropped
@@ -725,7 +724,7 @@ describe(`normalize_band_structure`, () => {
     expect(normalize_band_structure(input)).toBeNull()
   })
 
-  // parts that disagree throw naming the mismatch: a dropped q-point used to shift later bands
+  // parts that disagree throw naming the mismatch
   // oxfmt-ignore
   it.each([
     [`a distance/qpoints length mismatch`, one_qpt({ distance: [0, 1] }), `distance has 2 values, expected one per q-point (1)`],
@@ -760,7 +759,7 @@ describe(`normalize_band_structure`, () => {
     expect(result?.bands[0][1]).toBeCloseTo(expected_thz, 9)
   })
 
-  // A phonon conversion once turned 1 eV into 241.8 in electronic bands.
+  // The phonon conversion would turn 1 eV into 241.8 (THz).
   it.each([
     [undefined, 1, 1],
     [`eV`, 1, 1],
@@ -858,7 +857,6 @@ describe(`normalize_band_structure`, () => {
     expect(result?.distance).toStrictEqual(expected.map((value) => expect.closeTo(value, 12)))
   })
 
-  // A 5× median step threshold once collapsed the entire long segment to zero width.
   it(`keeps long segments of an anisotropic cell (only labelled-to-labelled steps jump)`, () => {
     const gamma_x = Array.from({ length: 6 }, (_, idx) => [idx / 10, 0, 0])
     const x_r = Array.from({ length: 6 }, (_, idx) => [0.5, 0, idx / 10])
@@ -1285,7 +1283,7 @@ describe(`normalize_dos`, () => {
     [`a length mismatch`, { frequencies: [1, 2, 3], densities: [0, 1] }],
     [`an empty spin record`, { energies: [0, 1], densities: {} }],
     [`an unknown frequency unit`, { frequencies: [1], densities: [1], unit: `GHz` }],
-    // an inherited Object.prototype key is no unit alias (it threw Invalid unit instead)
+    // an inherited Object.prototype key is no unit alias
     [`a prototype-key unit`, { frequencies: [1], densities: [1], unit: `constructor` }],
     [`pymatgen input without an axis`, { '@class': `PhononDos`, densities: [0, 1] }],
   ])(`returns null for %s`, (_label, input) => {
@@ -1444,16 +1442,15 @@ describe(`compute_frequency_range`, () => {
     [`negative noise under 0.5%`, bands_of([[-0.01, 5, 10], [0, 8, 15]]), {}, [0, 15.3]],
     [`real imaginary modes`, bands_of([[-2, -1, 0, 5, 10]]), {}, [-2.24, 10.24]],
     // A soft branch in a large cell is well under 0.5% of all |values| but still a genuine
-    // instability (< -0.5 THz); the noise clamp used to cut it off at [0, 8.14]
+    // instability (< -0.5 THz), not noise to clamp
     [`a soft branch in a large cell`, bands_of(soft_cell), {}, [-1.5 - 9.5 * 0.02, 8 + 9.5 * 0.02]],
     // DOS grids run below 0 at zero density (-0.59 THz in mp-2691 PBE), or with a smearing
     // tail far below IMAGINARY_MODE_NOISE_THRESHOLD of the total density: no imaginary mode
     [`a DOS grid reaching below the imaginary cutoff`, bands_of([[0, 5, 10]]), stable_dos(0), [0, 15.3]],
     [`a DOS smearing tail below the imaginary cutoff`, bands_of([[0, 5, 10]]), stable_dos(1e-4), [0, 15.3]],
     // ...but DOS density below -0.5 THz is a real imaginary mode, with or without bands
-    // (was clamped to [0, 20.4] when the bands had no negative frequency or were absent)
     [`a DOS imaginary-mode peak`, {}, dos_of(imaginary_grid, imaginary_density), [-1.42, 20.42]],
-    // 1M grid points across the peak: a spread into push overflowed the stack
+    // 1M grid points across the peak, past what a spread into push accepts
     [`a dense DOS grid over an imaginary-mode peak`, {}, dos_of([...Array.from({ length: 1_000_000 }, (_, idx) => -1 + idx / 2_000_000), ...imaginary_grid], imaginary_density), [-1.42, 20.42]],
     [`a DOS imaginary-mode peak next to stable bands`, bands_of([[0, 5, 10]]), dos_of(imaginary_grid, imaginary_density), [-1.42, 20.42]],
     [`electronic bands retain small negative values`, bands_of([[-0.01, 5, 10]], `electronic`), {}, [-0.2102, 10.2002]],

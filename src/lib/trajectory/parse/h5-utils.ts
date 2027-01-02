@@ -574,12 +574,14 @@ export async function with_h5_file<T>(
 // Opens an in-memory (ArrayBuffer) or WORKERFS-mounted (Blob) HDF5 file. `close` is
 // idempotent and always releases both the h5wasm handle and the backing FS entry.
 export async function open_h5_source(
-  source: ArrayBuffer | Blob,
+  input: ArrayBuffer | Blob,
   filename?: string,
 ): Promise<{ h5_file: h5wasm.File; close: () => void }> {
   // WORKERFS reads through FileReaderSync, which only workers have
-  if (source instanceof Blob && !(`FileReaderSync` in globalThis))
-    source = await source.arrayBuffer()
+  const source =
+    input instanceof Blob && !(`FileReaderSync` in globalThis)
+      ? await input.arrayBuffer()
+      : input
   const hdf5_2 = await import(`h5wasm`)
   const { FS: file_system } = await hdf5_2.ready
   const file_basename =

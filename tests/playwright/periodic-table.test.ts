@@ -44,8 +44,7 @@ test.describe(`Periodic Table`, () => {
 
     const auto_grid = page.locator(`.table-grid`).first()
     const auto_tables = auto_grid.locator(`.periodic-table`)
-    // LazyMount's "loaded" rule was scoped to its own children, so it never matched a demo's
-    // root and every loaded demo kept the 500px placeholder height, leaving gaps under short
+    // A loaded demo must drop the 500px placeholder height, which leaves gaps under short
     // tables. Checked before the width loop below restyles these tables.
     await test.step(`a loaded lazy demo shrinks to its content`, async () => {
       const demo = auto_grid.locator(`.lazy-mount`).first()
@@ -209,8 +208,7 @@ test.describe(`Periodic Table`, () => {
     }
   })
 
-  // span.value used to out-specify the multi-value rules, so long labels (H density
-  // 0.0000899) never shrank and spilled past the tile edge
+  // long labels (H density 0.0000899) must shrink to stay inside the tile edge
   test(`multi-value labels stay inside their tiles across widths`, async ({ page }) => {
     // the multi-value demo is a LazyMount below the default 720px fold, so open it in view
     await page.setViewportSize({ width: 1280, height: 900 })
@@ -240,8 +238,7 @@ test.describe(`Periodic Table`, () => {
     }
   })
 
-  // A caller's height narrows the table to its shape: the rows used to squeeze under 98px
-  // square tiles, stacking each period over the next. Unsized, it still fills the width, in
+  // A caller's height narrows the table to its shape. Unsized, it still fills the width, in
   // flex and grid parents too (they size an aspect-ratio box to its contained, 0 content).
   for (const parent_display of [`block`, `flex`, `flex; flex-direction: column`, `grid`]) {
     test(`an explicit height fits the table without overlapping tiles in a ${parent_display} parent`, async ({
@@ -359,7 +356,7 @@ test.describe(`Periodic Table`, () => {
         await expect(tooltip).toContainText(`H • 1`)
         const initial_box = await require_bbox(tooltip)
 
-        // At the right edge, "Ne • 10" used to wrap onto a third line.
+        // At the right edge, "Ne • 10" must not wrap onto a third line.
         await hover(`Ne`, `Neon`)
         await expect(tooltip).toContainText(`Ne • 10`)
         const new_box = await require_bbox(tooltip)
@@ -451,7 +448,7 @@ test.describe(`Periodic Table`, () => {
   })
 })
 
-// Page ink once was the border color: 1.1:1 on the dark transition metals of a light page
+// A page-ink border gives only 1.1:1 on a light page's dark transition metals
 test(`a hovered tile stands out from a light page and its neighbors`, async ({ page }) => {
   await page.emulateMedia({ colorScheme: `light` })
   await goto_hydrated(page, `/periodic-table`)

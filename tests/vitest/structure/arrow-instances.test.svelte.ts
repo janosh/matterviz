@@ -252,8 +252,8 @@ test.each([
 ])(
   `arrow matrices match Three.js composition with sizes %j`,
   async (shaft_size, head_size, head_length) => {
-    // unit vectors at scales 0.1 and 2 span capped and full heads; 0.01 / 0.9 and 0.05
-    // give stubs short enough that the old code hid their shafts
+    // unit vectors at scales 0.1 and 2 span capped and full heads; 0.01 / 0.9 and 0.05 give
+    // very short shafts
     // oxfmt-ignore
     const vectors: Vec3[] = [
       [0, 0, 0], [0, -1, 0], [1e-9, -1, 0], [1e-7, -1, 0], [0, 0.01 / 0.9, 0], [0, 0.05, 0], [NaN, 0, 0], [Infinity, 0, 0],

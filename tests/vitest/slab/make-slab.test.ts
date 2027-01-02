@@ -508,9 +508,8 @@ describe(`slab geometry`, () => {
     const [first, ...rest] = base.sites
     const disordered: Crystal = { ...base, sites: [{ ...first, species: na_k }, ...rest] }
     const slab = make_slab(disordered, [1, 0, 0], { min_slab_thickness: 5 })
-    const mixed = slab.sites.filter((atom) => atom.species.length === 2)
-    expect(mixed.length).toBeGreaterThan(0)
-    const occupancies = mixed[0].species.map(({ element, occu }) => `${element}:${occu}`)
+    const mixed = slab.sites.find((atom) => atom.species.length === 2)
+    const occupancies = mixed?.species.map(({ element, occu }) => `${element}:${occu}`)
     expect(occupancies).toStrictEqual([`Na:0.6`, `K:0.4`])
     // the partially occupied site is no longer interchangeable with a pure Na site, so the
     // in-plane cell can no longer be reduced as far as in the ordered rocksalt
@@ -727,10 +726,9 @@ describe(`terminations`, () => {
   const l_shape: Vec3[] = [[0, 0, 0], [0.3, 0, 0], [0, 0.25, 0]]
   // oxfmt-ignore
   const registry: [string, Vec3, Vec3[], number[][]][] = [
-    // All four layers expose the same surface, and the translation dedup alone misses half
-    // of it: layers 0 and 2 are a lattice translation apart, but 0 and 1 only map onto each
-    // other under (x, y, z) -> (-x, -y, z) + (0.3, 0.3, 0.25). The demo showed four
-    // indistinguishable "Ac (2.62 Å gap)" options that built congruent slabs.
+    // All four layers expose the same surface, and the translation dedup alone misses half of
+    // it: layers 0 and 2 are a lattice translation apart, but 0 and 1 only map onto each other
+    // under (x, y, z) -> (-x, -y, z) + (0.3, 0.3, 0.25).
     [`a 2-fold rotation about the normal merges all four layers`, [4, 4, 12],
       [[0, 0, 0], [0.3, 0.3, 0.25], [0, 0, 0.5], [0.3, 0.3, 0.75]], [[1, 2, 3]]],
     // An L-shaped Cu3 motif has no 2-fold axis, so its mirror image in the layer above

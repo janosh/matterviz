@@ -264,11 +264,12 @@ export const MAX_WRAPPER_LAYERS = 8
 // (dropped/header name first, URL basename after); the first, stripped of its wrapper
 // extension, names the result.
 export async function classify_payload(
-  blob: Blob,
+  wrapped: Blob,
   names: string[],
   options: ClassifyPayloadOptions = {},
 ): Promise<LoadedPayload<string | ArrayBuffer | Blob>> {
   const { keep_blob = false, wrappers_may_be_decoded = false, source, signal } = options
+  let blob = wrapped
   const head = (count: number) => blob.slice(0, count).arrayBuffer()
   let payload_names = [...names]
   let wrappers_optional = wrappers_may_be_decoded

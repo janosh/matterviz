@@ -391,9 +391,9 @@ describe(`compute_trajectory_spectroscopy`, () => {
 
   // Prominence and the activity threshold are both fractions of the spectrum maximum, so
   // without an absolute floor a run with nothing to report has its cancellation residue scaled
-  // to 1 and read as modes: this rigid water, tumbling and drifting under body_fixed, gave a
-  // VDOS maximum of 2.4e-29 with 25 peaks, six "IR active" off a constant-magnitude dipole.
-  // `stretch_amp` scales the O-H bonds, so 0 is the rigid molecule.
+  // to 1 and read as modes: 25 peaks off a VDOS maximum of 2.4e-29 for this rigid water,
+  // tumbling and drifting under body_fixed. `stretch_amp` scales the O-H bonds, so 0 is the
+  // rigid molecule.
   const rigid_water = (stretch_amp: number): TrajectorySpectroscopyInput => {
     const n_frames = 256
     const half_angle = (104.52 / 2) * (Math.PI / 180)

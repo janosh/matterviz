@@ -68,8 +68,7 @@ describe(`partial occupancy render-site logic`, () => {
     },
   )
 
-  // Still O(n): the scan was quadratic. Counting coordinate reads instead of timing runs keeps
-  // this deterministic under CI load (the wall-clock ratio flaked in parallel suites): a bucket
+  // Counting coordinate reads instead of timing runs is deterministic under CI load: a bucket
   // lookup reads a fixed number of components per site, a scan over every group reads ~3n.
   test(`groups split-partial sites in linear time`, () => {
     const reads_per_site = (n_pairs: number): number => {
@@ -121,7 +120,7 @@ describe(`partial occupancy slice flags`, () => {
     expect(compute_slice_geometry([fe(0.7, 2), fe(0.2, 3), fe(0.1, 4)])).toStrictEqual(sphere)
     for (const occu of [0.999, 0.9995, 1.001])
       expect(compute_slice_geometry(species([`Fe`, occu]))).toStrictEqual(sphere)
-    // a hand-built species without occu counts as fully occupied (was NaN angles)
+    // a hand-built species without occu counts as fully occupied
     const { occu: _occu, ...bare_fe } = fe(0.5, 2)
     expect(compute_slice_geometry([bare_fe] as Site[`species`])).toStrictEqual(sphere)
     expect(compute_slice_geometry([bare_fe, fe(0, 3)] as Site[`species`])).toStrictEqual(
@@ -191,8 +190,8 @@ const expected_instances = (mesh: InstancedMesh, atoms: PartialAtom[]) => {
 }
 
 describe(`PartialAtoms`, () => {
-  // The previous renderer gave every wedge its own SphereGeometry(phiStart, phiLength) in a
-  // Group(position, scale) and every cap a CircleGeometry rotated about Y inside that group
+  // The reference gives every wedge its own SphereGeometry(phiStart, phiLength) in a
+  // Group(position, scale) and every cap a CircleGeometry rotated about Y inside it
   test(`instance transforms reproduce the per-wedge sphere and cap vertices`, () => {
     const segments = 12
     const atoms = to_partial_atoms(wedge_sites)
@@ -368,7 +367,7 @@ describe(`PartialAtoms`, () => {
     expect(raycaster.intersectObject(group, true)).toStrictEqual([])
     raycaster.far = Infinity
     // A second copy of site 1 (a whole-atom cutaway's shell atom) 10 A along x is hit too, not
-    // folded into the first copy's pick group, whose sphere alone was tested
+    // folded into the first copy's pick group
     const copy = atoms
       .filter((atom) => atom.site_idx === 1)
       .map((atom): PartialAtom => ({

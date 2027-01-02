@@ -101,7 +101,7 @@ describe(`alt+drag rect selection`, () => {
 
     expect(on_select).toHaveBeenCalledOnce()
     const [{ items, rect }] = on_select.mock.calls[0]
-    expect(items.length).toBeGreaterThan(0)
+    expect(items).toHaveLength(1)
     for (const { point_id, point_idx } of items as InternalPoint[])
       expect(point_id).toBe(series[0].point_ids[point_idx])
     expect(rect).toStrictEqual({ x: [60, 380], y: [40, 240] })
@@ -303,8 +303,7 @@ describe(`shared plot drag zoom bounds`, () => {
     },
   )
 
-  // Shift+wheel and two-finger drags pan too, and each notch retargets every marker. Only the
-  // shift-drag used to report itself as a pan, so those two still animated behind the axes.
+  // Shift+wheel and two-finger drags pan too, and each notch retargets every marker.
   test(`shift+wheel pan snaps markers instead of animating them`, async () => {
     vi.useFakeTimers({ toFake: [`performance`] })
     try {
@@ -314,7 +313,7 @@ describe(`shared plot drag zoom bounds`, () => {
       svg.dispatchEvent(new FocusEvent(`focusin`, { bubbles: true }))
       window.dispatchEvent(new KeyboardEvent(`keydown`, { key: `Shift` }))
       const before = marker_xs(svg)
-      expect(before.length).toBeGreaterThan(0)
+      expect(before).toHaveLength(3)
       // deltaX so the pan runs along the axis being measured; the wheel picks the dominant one
       svg.dispatchEvent(
         new WheelEvent(`wheel`, { deltaX: 40, bubbles: true, cancelable: true }),
@@ -349,9 +348,9 @@ describe(`shared plot drag zoom bounds`, () => {
   })
 
   // A release outside the SVG before the drag was captured never reaches the drag's own
-  // handler. A wedged pan kept panning on bare moves (and froze animation/hover gated on
-  // `is_panning`); a wedged rect zoomed on the next stray release. Escape ends a rect drag
-  // too, though mousedown keeps focus off the SVG (an SVG-only listener never heard it).
+  // handler. A wedged pan would keep panning on bare moves (and freeze animation/hover gated
+  // on `is_panning`); a wedged rect would zoom on the next stray release. Escape ends a rect
+  // drag too, though mousedown keeps focus off the SVG.
   test.each([
     [`a buttonless move ends a pan`, true, `pointermove`],
     [`a buttonless move ends a rect drag`, false, `pointermove`],

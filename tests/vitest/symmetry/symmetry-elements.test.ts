@@ -408,11 +408,11 @@ describe(`symmetry_elements_from_ops: space group inventories`, () => {
   })
 
   test(`hexagonal mirror x, x-y, z: lattice-equivalent planes collapse to one family`, () => {
-    // The direct-space normal (elem.axis) of this mirror is (0, 1, 0), but the plane
-    // EQUATION normal is the −1 eigenvector of Wᵀ, proportional to (−1, 2, 0). Keying the
-    // offset off the former halved the period, so the planes through (0, 0, 0) and
-    // (0, 1/2, 0) — one lattice translation apart — were emitted as two families, as were
-    // those through (0, 1/4, 0) and (0, 3/4, 0). Four planes where there are two.
+    // The direct-space normal (elem.axis) of this mirror is (0, 1, 0), but the plane EQUATION
+    // normal is the −1 eigenvector of Wᵀ, proportional to (−1, 2, 0). Keying the offset off
+    // the former halves the period, so the planes through (0, 0, 0) and (0, 1/2, 0), one
+    // lattice translation apart, would be two families, as would those through (0, 1/4, 0) and
+    // (0, 3/4, 0).
     const mirror: Matrix3x3 = [
       [1, 0, 0],
       [1, -1, 0],
@@ -471,9 +471,8 @@ describe(`symmetry_elements_from_ops: space group inventories`, () => {
     // W² of any order-4 operation (4, 4_1, -4) is an order-2 proper operation about the same
     // line, so each order-4 locus must also appear as an order-2 locus — the invariant
     // hide_redundant_axes relies on. In a primitive (non-standard) frame the two operations'
-    // fixed points can differ by a lattice vector that is not along the axis; a perpendicular
-    // -foot intercept keyed such lines differently and left 5 of 12 sub-axes drawn inside
-    // their enclosing axes, while the covector-based locus is lattice-invariant.
+    // fixed points can differ by a lattice vector that is not along the axis, which changes a
+    // perpendicular-foot intercept but not the covector-based locus.
     const prim_diamond = make_crystal(fcc_primitive_matrix(5.43), [
       { element: `Si`, abc: [0, 0, 0] },
       { element: `Si`, abc: [0.25, 0.25, 0.25] },
@@ -497,10 +496,10 @@ describe(`symmetry_elements_from_ops: space group inventories`, () => {
     expect(order_4.some((elem) => !two_fold_intercepts.has(intercept_key(elem)))).toBe(true)
   })
 
-  // Labels are read in moyo's standardized frame, so one crystal given as its conventional cell,
-  // its primitive cell or rotated in Cartesian space with cyclically permuted axes shows the
-  // same letters on every plane orientation (input-frame letters gave primitive diamond a/b/c/n
-  // and no d). The rotated input's normals are rotated back before comparing.
+  // Labels are read in moyo's standardized frame, so one crystal given as its conventional
+  // cell, its primitive cell or rotated in Cartesian space with cyclically permuted axes shows
+  // the same letters on every plane orientation. The rotated input's normals are rotated back
+  // before comparing.
   // Generic rotation (Rz(0.7)·Rx(0.4)): no Cartesian axis of the input stays put
   const [cos_z, sin_z, cos_x, sin_x] = [
     Math.cos(0.7),

@@ -15,6 +15,7 @@ import {
 import { type ComponentProps, flushSync, mount, tick, unmount } from 'svelte'
 import { interpolateReds } from 'd3-scale-chromatic'
 import { SvelteMap } from 'svelte/reactivity'
+import type { Mock } from 'vite-plus/test'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test'
 import {
   bind_props,
@@ -105,6 +106,13 @@ const mounted_components: ReturnType<typeof mount>[] = []
 const model_entries = () =>
   (mounted_components.at(-1) as { get_model: () => HullModel | undefined }).get_model()
     ?.entries
+// Waits for the hull to draw, then returns how its latest frame projects points
+const drawn_projection = (draw_edges: Mock<typeof canvas_draw.draw_dashed_edges>) =>
+  vi.waitFor(() => {
+    const project = draw_edges.mock.lastCall?.[2]
+    if (!project) throw new Error(`hull not drawn`)
+    return project
+  })
 const track_component = (component: ReturnType<typeof mount>): void => {
   mounted_components.push(component)
 }
@@ -149,8 +157,7 @@ describe(`convex hull replacement state`, () => {
     },
   )
   // Every empty-state branch (no entries, an empty array, the wrapper's own arity message)
-  // keeps the consumer's DOM attributes; the five-element case goes through the branch that
-  // used to cherry-pick id/class/style and dropped hidden, onclick, aria-* and data-*
+  // keeps the consumer's DOM attributes
   const missing_text = `Missing convex hull data`
   const five_elements = [`Li`, `Fe`, `Co`, `Ni`, `O`].map((element) =>
     make_phase({ [element]: 1 }),
@@ -256,7 +263,7 @@ describe(`convex hull replacement state`, () => {
   })
 
   // The face color bar draws what the faces use: color_scale over the faces' formation
-  // energies in formation_energy mode (it used to keep the uniform mode's alpha ramp)
+  // energies in formation_energy mode
   test.each([
     [`formation_energy`, true],
     [`uniform`, false],
@@ -429,10 +436,9 @@ describe(`convex hull replacement state`, () => {
     ])
   })
 
-  // The arity check runs on the entries prop, not on what survives the temperature filter:
-  // at 600 K the only O entry (tabulated at 300 K alone, no interpolation) is dropped, which
-  // used to turn the dataset into a one-element-short "invalid data" panel and unmount the
-  // temperature slider needed to pick a valid T again
+  // The arity check runs on the entries prop, not on what survives the temperature filter: at
+  // 600 K the only O entry (tabulated at 300 K alone, no interpolation) is dropped, but the
+  // temperature slider must stay to pick a valid T again
   const with_temps = (
     composition: Record<string, number>,
     temperatures: number[],
@@ -669,9 +675,9 @@ describe(`convex hull replacement state`, () => {
       button(`select-entry`).click()
       await tick()
       expect(selected_text()).not.toBe(`none`)
-      expect(
-        Number(test_text(`stable-count`)) + Number(test_text(`unstable-count`)),
-      ).toBeGreaterThan(0)
+      expect(Number(test_text(`stable-count`)) + Number(test_text(`unstable-count`))).toBe(
+        Number(dim[0]) + 1,
+      ) // the elements and one compound
 
       button(`clear-convex-entries`).click()
       await tick()
@@ -692,7 +698,7 @@ describe(`convex hull replacement state`, () => {
   )
 
   // Playwright reads the camera back through Number(attr): the default 4D rotation_x is -0.6,
-  // and a formatter's U+2212 minus turned it into NaN
+  // which a formatter's U+2212 minus would turn into NaN
   test.each([
     [`3d`, `.convex-hull-3d`, [`elevation`, `azimuth`, `zoom`, `center-x`, `center-y`]],
     [`4d`, `.convex-hull-4d`, [`rotation-x`, `rotation-y`, `zoom`, `center-x`, `center-y`]],
@@ -707,8 +713,7 @@ describe(`convex hull replacement state`, () => {
     },
   )
 
-  // the drag ended only on a document mouseup, so a release outside the window left later
-  // buttonless mousemoves rotating the hull
+  // a release outside the window fires no mouseup on the document
   test.each([`3d`, `4d`] as const)(
     `a buttonless mousemove ends a %s drag whose release was lost`,
     async (dim) => {
@@ -835,8 +840,8 @@ describe(`convex hull replacement state`, () => {
     expect(test_text(`stable-count`)).toBe(stable_before)
   })
 
-  // current_entry() returned the raw plot entry while hover_data.entry was its proxy.
-  // The identity comparison was always unequal -> reassign -> effect_update_depth_exceeded.
+  // Comparing the raw plot entry with hover_data.entry, its proxy, is always unequal ->
+  // reassign -> effect_update_depth_exceeded.
   test.each([`3d`, `4d`] as const)(
     `hovering a point does not trigger an infinite effect loop (%s)`,
     async (dim) => {
@@ -844,8 +849,8 @@ describe(`convex hull replacement state`, () => {
 
       const canvas = doc_query<HTMLCanvasElement>(`canvas`)
 
-      // Dispatching a mousemove sets hover_data via the (mocked) hit-test; flushSync
-      // would throw effect_update_depth_exceeded if the proxy-identity loop regressed.
+      // Dispatching a mousemove sets hover_data via the (mocked) hit-test; flushSync throws
+      // effect_update_depth_exceeded on a proxy-identity loop.
       canvas.dispatchEvent(
         new MouseEvent(`mousemove`, { bubbles: true, clientX: 100, clientY: 100 }),
       )
@@ -880,8 +885,7 @@ describe(`convex hull replacement state`, () => {
     const entries = [`Li`, `O`, `Na`].map((element) => make_phase({ [element]: 1 }))
     const state: ProbeState = { probe_composition: null }
     const target = await mount_hull(bind_props({ entries }, state))
-    await vi.waitFor(() => expect(draw_edges).toHaveBeenCalled())
-    const project = draw_edges.mock.calls.at(-1)?.[2] as canvas_draw.ProjectPoint
+    const project = await drawn_projection(draw_edges)
     const fractions = [0.2, 0.3, 0.5]
     const [coord_x, coord_y] = [0, 1].map((axis) =>
       fractions.reduce((sum, weight, idx) => sum + weight * TRIANGLE_VERTICES[idx][axis], 0),
@@ -943,16 +947,14 @@ describe(`convex hull replacement state`, () => {
     await mount_hull({
       entries: [`Li`, `O`, `Na`].map((element) => make_phase({ [element]: 1 })),
     })
-    await vi.waitFor(() => expect(draw_edges).toHaveBeenCalled())
-    const project = draw_edges.mock.calls.at(-1)?.[2] as canvas_draw.ProjectPoint
+    const project = await drawn_projection(draw_edges)
     const [left, right] = [0, 1].map((coord_x) => project(coord_x, 0, 0).x)
     expect(Math.abs(right - left)).toBeGreaterThan(5)
   })
 
-  // A pulse tick used to rerun render_frame: every hull face, point and label rebuilt 60x/s
-  // to animate one ring. The rings now live on a transparent canvas stacked over the hull.
-  // Selecting (like hovering) re-projected and re-sorted every point while selected_entry and
-  // the hover overlay rode in the renderer's prop spread (250 ms per hover at 50k entries).
+  // The rings live on a transparent canvas stacked over the hull, so neither a pulse tick nor
+  // selecting (like hovering) rebuilds every hull face, point and label (250 ms at 50k
+  // entries).
   test.each([`3d`, `4d`] as const)(
     `pulse ticks repaint only the overlay canvas (%s)`,
     async (dim) => {
@@ -997,9 +999,8 @@ describe(`convex hull replacement state`, () => {
         return state.get(`annotations`)
       },
     })
-    await vi.waitFor(() => expect(draw_edges).toHaveBeenCalled())
+    await vi.waitFor(() => expect(projected().every(Number.isFinite)).toBe(true))
     const initial = projected()
-    expect(initial.every(Number.isFinite)).toBe(true)
     const li = { composition: { Li: 1 }, e_form: 0 }
     const line_to = (composition: Record<string, number>, e_form: number) => ({
       lines: [{ from: li, to: { composition, e_form } }],
@@ -1045,7 +1046,7 @@ describe(`convex hull replacement state`, () => {
     expect(build.mock.results[hover_call].value.segments.length).toBeGreaterThan(0)
   })
 
-  // the energy color bar keys points no longer drawn in energy colors once all carry their own
+  // the energy color bar has no points to key once all carry their own color
   test.each([
     [`uncolored`, undefined, true],
     [`all colored`, `#123456`, false],
@@ -1060,8 +1061,7 @@ describe(`convex hull replacement state`, () => {
 
   // render_frame runs inside a requestAnimationFrame callback, so its reads don't register as
   // dependencies and every one has to be declared in `repaint_deps`. `config` reaches the draw
-  // code only through merged_config, so the individual label toggles don't cover it: leaving it
-  // out left the hull showing labels the config had already turned off.
+  // code only through merged_config, so the individual label toggles don't cover it.
   test.each([`3d`, `4d`] as const)(
     `presentation changes repaint without recomputing hull geometry (%s)`,
     async (dim) => {

@@ -87,8 +87,8 @@ test(`cell surfaces and vectors reuse unchanged geometry and dispose replaced bl
   expect(disposed.map((spy) => spy.mock.calls.length)).toStrictEqual([1, 1])
 })
 
-// Front faces must face out of the cell for either handedness: a left-handed matrix mirrored
-// the box, so every triangle wound inward and only the far walls rendered
+// Front faces must face out of the cell for either handedness, though a left-handed matrix
+// mirrors the box
 // oxfmt-ignore
 test.each([
   [`right-handed`, cubic],
@@ -124,7 +124,7 @@ test(`cell arrows keep slender proportions as the lattice changes size`, () => {
       const [shaft_radius, , shaft_length, shaft_sides] = shaft.props.args as number[]
       const [head_radius, head_length, head_sides] = heads[idx].props.args as number[]
       expect([shaft_sides, head_sides]).toStrictEqual([48, 48])
-      // On the 2 A test cell, the old 0.2 A head radius and 0.8 A head length dwarfed atoms.
+      // The arrow must not dwarf atoms on the 2 A test cell.
       expect(shaft_radius).toBeLessThan(length * 0.01)
       expect(head_radius).toBeLessThan(length * 0.025)
       expect(head_length).toBe(length * 0.05)

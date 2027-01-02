@@ -134,9 +134,8 @@ describe(`VolumeSlice`, () => {
     expect(context.lineTo).toHaveBeenLastCalledWith(0.5, 1)
   })
 
-  // Masked pixels used to sit below every level, so each threshold crossed along the mask
-  // edge of any field above it; they now repeat their row's nearest in-mask value (or the
-  // nearest filled row), so a uniform field contours like its unmasked self
+  // Masked pixels repeat their row's nearest in-mask value (or the nearest filled row), so a
+  // uniform field contours like its unmasked self, with no lines along the mask edge
   test.each([
     { desc: `a masked corner below explicit thresholds`, value: -20, masked: [0] },
     { desc: `a masked column`, value: 20, masked: [0, 4, 8, 12] },

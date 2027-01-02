@@ -108,7 +108,6 @@ describe(`heatmap`, () => {
     const ctx = mock_canvas_context()
     const color_scale = { scheme: [`#000`, `#f00`] }
     const plot = await mount_sized_scatter_plot({ ...bare, series: [], heatmap, color_scale })
-    expect(plot.querySelector(`canvas.heatmap`)).not.toBeNull()
     // the last paint: cells of 1, 2 and 4 on a range of 1 to 4, none for the missing one
     const [image, left, top] = vi.mocked(ctx.putImageData).mock.lastCall ?? []
     if (!image) throw new Error(`no heatmap painted`)
@@ -584,7 +583,6 @@ describe(`ScatterPlot`, () => {
       ...(band.getAttribute(`d`) ?? ``).matchAll(/[MLC,]\s*-?[\d.e]+[, ](?<y>-?[\d.e]+)/g),
     ].map((match) => Number(match.groups?.y))
     const marker_y = marker_position(plot, 0).y
-    expect(band_ys.length).toBeGreaterThan(0)
     // on y2, whose range the band widens: it brackets the marker inside the plot area (on y
     // it would lie thousands of px off it)
     expect(Math.min(...band_ys)).toBeLessThan(marker_y)
@@ -736,7 +734,7 @@ describe(`ScatterPlot`, () => {
         density_contours: config,
       })
       const paths = plot.querySelectorAll(`g.density-contours path`)
-      expect(paths.length).toBeGreaterThan(0)
+      expect(paths).toHaveLength(4) // default levels
       for (const path of paths) {
         expect(path.getAttribute(`fill`)).toBe(`teal`)
         expect(path.getAttribute(`fill-opacity`)).toBe(fill_opacity)
@@ -952,7 +950,12 @@ describe(`ScatterPlot`, () => {
       )
       const badge = () => query(plot, `.plot-annotation`).textContent?.trim()
       expect(badge()).toBe(`Model A\nMAE = 0.5`)
-      expect(with_parity).toHaveBeenCalled()
+      expect(with_parity).toHaveBeenCalledWith(
+        series.map((srs) => expect.objectContaining(srs)),
+        { metrics: [`MAE`] },
+        { x: `linear`, y: `linear` },
+        expect.objectContaining({ annotation: `Model A` }),
+      )
       with_parity.mockClear()
       state.x_axis = { label: `b` }
       flushSync()
@@ -1075,7 +1078,7 @@ describe(`ScatterPlot`, () => {
     })
 
     // The KDE is the costly part (~0.1 s per 1M points): label edits and legend toggles reuse
-    // it, a scale change reruns it in the new display space, and an inferred log axis counts
+    // it, a scale change reruns it in the new display space, and an inferred log axis counts;
     // an axis edit that keeps every scale must not rebuild the points either. Two series share
     // one x column, as a DataFrame's do, without evicting each other's densities.
     test(`point_density reruns the KDE only for new data or display scales`, async () => {
@@ -1104,7 +1107,9 @@ describe(`ScatterPlot`, () => {
       const log_ys = series.map(({ y }) => y.map(Math.log))
       const linear_runs = log_ys.map((log_y) => [x_col, log_y])
       expect(kde_inputs()).toStrictEqual(linear_runs)
-      expect(materialize).toHaveBeenCalled()
+      expect(materialize).toHaveBeenCalledWith(
+        series.map((srs) => expect.objectContaining(srs)),
+      )
       materialize.mockClear()
       state.x_axis = { label: `b` }
       flushSync()
@@ -1227,7 +1232,6 @@ describe(`ScatterPlot`, () => {
       })
       const bar = plot.querySelector(`path.error-bars`)
       const nums = (bar?.getAttribute(`d`) ?? ``).match(/-?\d+(?:\.\d+)?/g)?.map(Number) ?? []
-      expect(nums.length).toBeGreaterThan(0)
       // The bar must have non-zero pixel height, i.e. both ends are on the canvas
       const y_values = nums.filter((_, idx) => idx % 2 === 1)
       expect(Math.max(...y_values) - Math.min(...y_values)).toBeGreaterThan(1)
@@ -1245,8 +1249,8 @@ describe(`ScatterPlot`, () => {
       expect(plot.querySelector(`.y-axis`)?.textContent?.includes(`100`)).toBe(visible)
     })
 
-    // Ends at nice tick values used to become the exact auto range, putting the outer
-    // markers and their caps on the frame where the plot-area clip cut them in half
+    // An exact auto range would put the outer markers and their caps on the frame, where the
+    // plot-area clip cuts them in half, even at nice tick values
     test.each([
       [`default markers`, {}, 2.75],
       [`large markers`, { point_style: { radius: 12, stroke_width: 2 } }, 13],
@@ -1263,7 +1267,7 @@ describe(`ScatterPlot`, () => {
         { point_style: { radius: 8, symbol_type: `Triangle` as const } },
         1.555 * 8 + 0.5,
       ],
-      // an automatic range used to snap a zero end to 0, halving the marker sitting on it
+      // snapping a zero end to 0 would halve the marker sitting on it
       [
         `markers on zero`,
         { x: [0, 200], y: [0, 240], y_error: { lower: [0, 10], upper: [10, 0] } },
@@ -1368,15 +1372,13 @@ describe(`ScatterPlot`, () => {
       show_controls: false,
       legend: null,
     })
-    await vi.waitFor(() => expect(report_layout).toHaveBeenCalled())
-    const report = report_layout.mock.calls.at(-1)?.[0]
     // Radius 5 plus half a 0.5px stroke, with padding deducted from the 400 × 300 plot.
     const reach = 5.25
     const [pad_x, pad_y] = [
       [370, 4],
       [282, 6],
     ].map(([axis_px, span]) => (span * reach) / (axis_px - 2 * reach))
-    expect(report).toStrictEqual({
+    const report = {
       padding: { t: 7, b: 11, l: 13, r: 17 },
       shared_xy_range: false,
       ranges: {
@@ -1385,7 +1387,8 @@ describe(`ScatterPlot`, () => {
         y: [expect.closeTo(2 - pad_y, 12), expect.closeTo(8 + pad_y, 12)],
         y2: [0, 1],
       },
-    })
+    }
+    await vi.waitFor(() => expect(report_layout.mock.lastCall).toStrictEqual([report]))
     expect(clip_rect(plot)).toStrictEqual({ x: 83, y: 17, width: 288, height: 236 })
     expect(plot.querySelector(`.x-axis`)).toBeNull()
     expect(plot.querySelector(`.y-axis`)).not.toBeNull()
@@ -1472,12 +1475,11 @@ describe(`ScatterPlot`, () => {
   test(`draws a current-frame guide through the plot area`, async () => {
     const plot = await mount_sized_scatter_plot({ series: [basic], current_x_value: 3 })
     const clip = clip_rect(plot)
-    const guide = plot.querySelector(`.current-frame-guide`)
-    expect(guide).not.toBeNull()
-    expect(guide?.getAttribute(`x1`)).toBe(guide?.getAttribute(`x2`))
-    expect(Number(guide?.getAttribute(`x1`))).toBeGreaterThan(clip.x)
-    expect(Number(guide?.getAttribute(`x1`))).toBeLessThan(clip.x + clip.width)
-    expect([guide?.getAttribute(`y1`), guide?.getAttribute(`y2`)]).toStrictEqual([
+    const guide = query(plot, `.current-frame-guide`)
+    expect(guide.getAttribute(`x1`)).toBe(guide.getAttribute(`x2`))
+    expect(Number(guide.getAttribute(`x1`))).toBeGreaterThan(clip.x)
+    expect(Number(guide.getAttribute(`x1`))).toBeLessThan(clip.x + clip.width)
+    expect([guide.getAttribute(`y1`), guide.getAttribute(`y2`)]).toStrictEqual([
       String(clip.y),
       String(clip.y + clip.height),
     ])
@@ -2066,7 +2068,6 @@ describe(`ScatterPlot`, () => {
     const option = [...document.querySelectorAll<HTMLButtonElement>(`[role="option"]`)].find(
       (candidate) => candidate.textContent?.includes(`Volume`),
     )
-    expect(option).toBeDefined()
     option?.click()
     await tick()
     expect(on_axis_change).toHaveBeenCalledWith(`x`, `volume`)
@@ -2162,7 +2163,7 @@ describe(`ScatterPlot`, () => {
         expect(vertices[1]).toBe(100)
       }
       check_vertices()
-      expect(color_scan).toHaveBeenCalled()
+      expect(color_scan).toHaveBeenCalledWith(expect.any(Function))
       color_scan.mockClear()
       vi.spyOn(performance, `now`).mockReturnValue(performance.now() + SETTLE_MS + 1)
       const clip = clip_rect(plot)
@@ -2290,7 +2291,7 @@ describe(`ScatterPlot`, () => {
           const swatch = legend_item.querySelector(kind === `point` ? `path` : `line`)
           expect(swatch?.getAttribute(kind === `point` ? `fill` : `stroke`)).toBe(color)
           const marks = plot.querySelectorAll(`[data-series-id="${series_idx}"] ${selector}`)
-          expect(marks.length).toBeGreaterThan(0)
+          expect(marks).toHaveLength(kind === `point` ? 2 : 1)
           for (const mark of marks) {
             if (kind === `point`) expect(marker_fill(mark)).toBe(color)
             else expect(mark.getAttribute(attribute)).toBe(color)
@@ -2789,9 +2790,9 @@ describe(`ScatterPlot`, () => {
     expect(spacing[0] / spacing[1]).toBeCloseTo(1, 1)
   })
 
-  // A plot appearing on screen must not animate itself into place: markers used to fly in
-  // from the plot centre and lines to morph out of an empty path. Zero and long tween
-  // durations must therefore mount to identical geometry.
+  // A plot appearing on screen must not animate itself into place (markers flying in from the
+  // plot centre, lines morphing out of an empty path), so zero and long tween durations must
+  // mount to identical geometry.
   test.each([
     [
       `point_tween`,
@@ -2846,8 +2847,8 @@ describe(`ScatterPlot`, () => {
     },
   )
 
-  // Markers are unclipped (edge points draw whole) and tween in px, so a resize used to glide
-  // them in from the old area's positions, over whatever sat beside the plot
+  // Markers are unclipped (edge points draw whole) and tween in px, so gliding on resize would
+  // draw them over whatever sits beside the plot
   test(`every marker stays inside the plot-area clip as the plot resizes`, async () => {
     const plot = await mount_sized_scatter_plot({
       ...bare,
@@ -3158,8 +3159,8 @@ describe(`ScatterPlot`, () => {
     expect(label_xy(plot)).not.toStrictEqual(initial_offset)
   })
 
-  // warm-starting a resize from the old size's layout made labels path-dependent, so a host
-  // re-deriving its series (e.g. restyling a clicked point) moved them all
+  // warm-starting from the old size's layout would make labels path-dependent, so a host
+  // re-deriving its series (e.g. restyling a clicked point) would move them all
   test(`labels after a resize match a fresh solve`, async () => {
     const coords = [0.3, 0.32, 0.34, 0.36, 0.5, 0.52]
     const props = $state({
@@ -4426,9 +4427,9 @@ describe(`ScatterPlot`, () => {
     expect([state.view?.x, state.view?.y]).toStrictEqual([expected_x, [0, 10]])
   })
 
-  // Linked plots share one `view`, which carries only the axes a plot shows and can set. A y2
-  // derived from y differs per plot (each rejecting the other's looped forever), and a plot
-  // without y2 wrote its [0, 1] placeholder over the linked plot's real one on reset.
+  // Linked plots share one `view`, which carries only the axes a plot shows and can set: a y2
+  // derived from y differs per plot (rejecting each other's would loop forever), and a plot
+  // without y2 must not reset the linked plot's real one to its [0, 1] placeholder.
   test.each([
     [`a y2 aligned to y in both`, { sync: `align` } as const, [-300, 700]],
     [`no y2 in the second`, {}, undefined],
@@ -4544,10 +4545,10 @@ describe(`ScatterPlot`, () => {
     expect(state.view?.x).toStrictEqual(auto_x)
   })
 
-  // Regression guard for effect_update_depth_exceeded: with an explicit y range the range-sync
-  // effect writes a fresh y array every run, and the y2 sync reads it back, so a tracked read
-  // loops forever (Svelte logs via console.error). A synced y2 derives from y, so every writer
-  // of y, including the `view` prop, must re-derive it in the same flush.
+  // With an explicit y range the range-sync effect writes a fresh y array every run, and the
+  // y2 sync reads it back, so a tracked read loops forever (Svelte logs via console.error). A
+  // synced y2 derives from y, so every writer of y, including the `view` prop, must re-derive
+  // it in the same flush.
   test(`explicit y range + synced y2: no loop, view.y writes re-derive y2`, async () => {
     const error_spy = vi.spyOn(console, `error`).mockImplementation(() => undefined)
     const state = $state<{ view: Partial<AxisRanges> | undefined; y2_axis: AxisConfig }>({

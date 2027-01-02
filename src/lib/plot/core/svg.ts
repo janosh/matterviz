@@ -265,10 +265,12 @@ export const path_points = (
 }
 
 // Spread extra points evenly over a path's segments until it has `n_commands`
-const extend_path = (path: PathCommand[], n_commands: number): PathCommand[] => {
-  if (path.length === n_commands) return path
-  const [first] = path
-  if (path.length === 1) path = [first, { ...first, type: `L` }] // grow out of a lone point
+const extend_path = (commands: PathCommand[], n_commands: number): PathCommand[] => {
+  if (commands.length === n_commands) return commands
+  const [first] = commands
+  // grow out of a lone point
+  const path: PathCommand[] =
+    commands.length === 1 ? [first, { ...first, type: `L` }] : commands
   const first_part = (seg_idx: number) =>
     Math.ceil((seg_idx * (n_commands - 1)) / (path.length - 1))
   return path.flatMap((command, idx) => {

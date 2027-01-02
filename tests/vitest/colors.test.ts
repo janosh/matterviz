@@ -132,8 +132,8 @@ describe(`is_color function`, () => {
     [`rgb(,,)`, false],
     [`rgba(255, 0, 0, )`, false],
     [`rgb(0x10, 0, 0)`, false],
-    [`#12345`, false], // 5-digit hex is invalid (regression vs old COLOR_FN_REGEX)
-    [`#1234567`, false], // 7-digit hex is invalid (regression vs old COLOR_FN_REGEX)
+    [`#12345`, false], // 5-digit hex is invalid
+    [`#1234567`, false], // 7-digit hex is invalid
   ])(`%s -> %s`, (input, expected) => {
     expect(is_color(input)).toBe(expected)
   })

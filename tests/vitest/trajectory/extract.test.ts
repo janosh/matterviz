@@ -34,7 +34,6 @@ describe(`trajectory data extractors`, () => {
     [`every finite metadata scalar and nothing else`, full_data_extractor, 3,
       { ...energies, ...scalars, forces, step: 3, total_atoms: 4, label: `x`, converged: true, bad: Number.NaN },
       undefined, { Step: 3, ...energies, ...scalars }, true],
-    // the structural fields were copied unfiltered and overrode the finite-only scan
     [`no non-finite structural fields`, full_data_extractor, 5,
       { temperature: Number.NaN, volume: Infinity, density: -Infinity }, undefined, { Step: 5 }, true],
     [`combined energy, force, SCF and structural fields`, full_data_extractor, 0,

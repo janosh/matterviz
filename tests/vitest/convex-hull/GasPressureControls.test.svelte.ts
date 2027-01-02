@@ -60,7 +60,7 @@ describe(`GasPressureControls`, () => {
     expect(text_input(`O2`)?.value).toBe(`1e2`)
   })
 
-  // within 0.1 decade of a power of ten used to display as it: 0.8 bar read as 1e0
+  // 0.8 bar is within 0.1 decade of a power of ten but must not read as 1e0
   test.each([
     [`5`, 5, `5.0`],
     [`1e6`, 100, `1e2`], // clamped to 10^LOG_P_MAX

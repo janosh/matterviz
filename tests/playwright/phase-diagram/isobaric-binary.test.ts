@@ -281,8 +281,7 @@ test.describe(`IsobaricBinaryPhaseDiagram`, () => {
     expect(banner_box.x + banner_box.width).toBeLessThan(buttons_box.x)
   })
 
-  // It used to cover the top right corner, so points there had no tooltip. The icons scale with
-  // the root font size, past the height of the margin above the plot.
+  // The icons scale with the root font size, past the height of the margin above the plot.
   test(`the button bar sits in the corner above the plot, clear of a strip caption`, async ({
     page,
   }) => {

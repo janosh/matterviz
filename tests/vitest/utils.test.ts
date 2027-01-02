@@ -66,7 +66,7 @@ describe(`decode_url_safe_base64`, () => {
     // URL-safe: _ → /, - → +
     [`c3ViamVjdHM_`, `subjects?`],
     [`PDw_Pz4-`, `<<??>>`],
-    // UTF-8 text, not one Latin-1 char per byte (atob alone gave `Ã\x85 Î±`)
+    // UTF-8 text, not one Latin-1 char per byte (atob alone gives `Ã\x85 Î±`)
     [`w4UgzrE`, `Å α`],
     // invalid → undefined, including bytes that are not UTF-8
     [`!!!not-base64!!!`, undefined],

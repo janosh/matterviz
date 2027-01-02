@@ -101,8 +101,7 @@ describe(`IsobaricTernaryPhaseDiagram`, () => {
       `viewer`,
       `ternary-phase-diagram`,
     ])
-    // each listed key does one thing: ←/→ step T, so the rod walk only takes ↑/↓ (was listed
-    // as all four arrows)
+    // each listed key does one thing: ←/→ step T, so the rod walk only takes ↑/↓
     const listed_keys = shortcuts_for([`viewer`, `ternary-phase-diagram`]).flatMap(
       (shortcut) => shortcut.keys.split(` `),
     )
@@ -142,8 +141,8 @@ describe(`IsobaricTernaryPhaseDiagram`, () => {
     await wait_for_events()
     expect([state.temperature, temp_input().value]).toStrictEqual([1500, `1500`])
     expect(state.diagram?.events).toHaveLength(3)
-    // a blank entry keeps T (it used to jump to the sweep start), one past the sweep clamps
-    // to the current top, and either way the field shows the T in effect
+    // a blank entry keeps T, one past the sweep clamps to the current top, and either way the
+    // field shows the T in effect
     for (const typed of [``, `9999`]) {
       temp_input().value = typed
       await fire(temp_input(), new Event(`change`, { bubbles: true }))
@@ -184,8 +183,8 @@ describe(`IsobaricTernaryPhaseDiagram`, () => {
   })
 
   // A hovered phase point's tooltip wears its drawn color; composition probes get the neutral
-  // theme chip (was a hard-coded dark card: white on near-white with the light --plot-tooltip-bg).
-  // Long rows wrap inside PlotTooltip's default width cap instead of running past the chip.
+  // theme chip. Long rows wrap inside PlotTooltip's default width cap instead of running past
+  // the chip.
   test(`section tooltip paints a hovered phase's color, else the neutral chip`, async () => {
     mount_diagram()
     await wait_for_events()
@@ -200,7 +199,7 @@ describe(`IsobaricTernaryPhaseDiagram`, () => {
   })
 
   // tooltip=false hides the hover tooltip, a snippet replaces its content and gets the hover
-  // as plain data (it was a deep $state proxy, which structuredClone rejects)
+  // as plain data (structuredClone rejects a $state proxy)
   const hovers: TernaryPhaseHover[] = []
   const kind_snippet = createRawSnippet((hover: () => TernaryPhaseHover) => ({
     render: () => {
@@ -232,7 +231,7 @@ describe(`IsobaricTernaryPhaseDiagram`, () => {
   })
 
   // Notebook widgets stream every entries update as a new array: the last sweep stays mounted
-  // (dimmed) while the next runs (was unmounted for a spinner, flashing the map and prism)
+  // (dimmed) while the next runs, so the map and prism don't flash
   test(`new entries keep the last sweep mounted until theirs lands; an invalid model clears the diagram`, async () => {
     const state = $state<{ entries: PhaseData[]; diagram: TernaryPhaseDiagram | null }>({
       entries: toy_entries,
@@ -453,9 +452,9 @@ test.each([
 )
 
 // Hovering repaints only the overlay canvas: the base (faces, points, labels) is several
-// hundred paths and used to be redrawn on every pointer move. clearRect opens every repaint,
-// so counting it per layer says which canvas redrew. The hover tint sits above the base's
-// labels, so the hovered face's vertex labels are repainted on the overlay (fillText).
+// hundred paths. clearRect opens every repaint, so counting it per layer says which canvas
+// redrew. The hover tint sits above the base's labels, so the hovered face's vertex labels are
+// repainted on the overlay (fillText).
 test(`TernarySectionCanvas: hover and selection repaint the overlay, not the section`, async () => {
   const clears = { base: 0, overlay: 0 }
   const fills = { base: 0, overlay: 0 }
@@ -745,7 +744,8 @@ describe(`PhaseStabilityMap`, () => {
     }
   })
 
-  // Centred on their ticks, the 300 K label ran into `T (K)` and the 1500 K one off the canvas
+  // Centred on their ticks, the 300 K label would run into `T (K)` and the 1500 K one off
+  // canvas
   test(`temperature tick labels stay between the label gutter and the canvas edge`, async () => {
     const labels: { label: string; x: number }[] = []
     mock_canvas_context(
@@ -871,8 +871,7 @@ test.each([true, false])(`allow_file_drop=%s gates file drops`, async (allow_fil
 
 // A host's on_file_drop takes the raw file instead of the entries parse, and a throwing
 // on_file_load is reported as the load's failure, not as unreadable file content. Bad files
-// dropped around a good one get one report counting both, not the last bad file's message
-// (nor none, as the good file used to clear it).
+// dropped around a good one get one report counting both.
 test.each([
   [`on_file_drop`, { on_file_drop: vi.fn() }, null, []],
   [

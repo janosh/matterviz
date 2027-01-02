@@ -274,7 +274,7 @@ describe(`FacetGrid + Cartesian plots`, () => {
         )
       })
 
-      // A shift-drag pan used to also pan the data-less x2/y2 sentinels into the grid
+      // A shift-drag pan leaves the data-less x2/y2 sentinels alone
       const secondary = () =>
         ([`x2`, `y2`] as const).map((axis) => context_for(`top-right`).ranges[axis])
       const initial_secondary = secondary()

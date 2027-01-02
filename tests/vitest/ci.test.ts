@@ -170,7 +170,7 @@ test.each([`true`, `false`, ``])(`E2E jobs run only when e2e-gate outputs run=%j
     expect([jobs[job].needs].flat(), job).toContain(`e2e-gate`)
     expect(eval_expr(jobs[job].if, { needs }), job).toBe(run === `true`)
   }
-  // Every PR push builds the site: gh-pages.yml no longer does, so the gate must not skip it
+  // Every PR push builds the site: gh-pages.yml does not, so the gate must not skip it
   expect([jobs[`build-site`].needs, jobs[`build-site`].if]).toStrictEqual([
     undefined,
     undefined,

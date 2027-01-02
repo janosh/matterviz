@@ -41,7 +41,7 @@ beforeAll(init_moyo_for_tests)
 const structures_dir = path.resolve(process.cwd(), `src/site/structures`)
 
 // pymatgen's single Cu/Mo Kα wavelengths (the 2:1 Kα1/Kα2 centroids), which its reference
-// patterns were computed at. The `CuKa` key now emits the doublet instead.
+// patterns were computed at. The `CuKa` key emits the doublet instead.
 const CU_KA = 1.54184
 const MO_KA = 0.71073
 
@@ -147,9 +147,8 @@ describe(`compute_xrd_pattern parity with pymatgen JSON`, () => {
   // more than the 1e-5° merge tolerance, so some orbits span two adjacent peaks
   const near_symmetric = new Set([`mp-10018-Ac1-cubic`])
 
-  // Guards the table below against silently becoming empty
-  test(`found structure/XRD JSON pairs`, () => {
-    expect(file_pairs.length).toBeGreaterThan(0)
+  test(`every reference XRD pattern has a structure file`, () => {
+    expect(file_pairs).toHaveLength(Object.keys(xrd_patterns).length)
   })
 
   test.each(file_pairs.map((pair) => [pair.name, pair] as const))(
@@ -157,8 +156,7 @@ describe(`compute_xrd_pattern parity with pymatgen JSON`, () => {
     async (name, { expected }) => {
       const structure_json = read_maybe_gz(path.join(structures_dir, name))
       const structure = parse_structure_file(structure_json, name) as Crystal | null
-      expect(structure).not.toBeNull()
-      if (!structure) return
+      if (!structure) throw new Error(`${name} failed to parse`)
       const symmetry_rotations = await xrd_symmetry_rotations(structure)
       const computed = compute_xrd_pattern(structure, {
         wavelength: CU_KA,
@@ -375,14 +373,13 @@ describe(`compute_xrd_pattern edge cases`, () => {
     `exact back-reflection is excluded so real peaks keep the normalization (%s Kα)`,
     (_anode, wavelength) => {
       // a = λ puts (200) exactly at 2θ = 180° (reachable with two_theta_range: null), where
-      // sin²θ·|cosθ| = 0 once reported ~2e12, took the normalization max and pushed every real
-      // peak under scaled_intensity_tol. Si, not H: H's form factor floors to 0 by s = 1.4 A^-1,
-      // zeroing the artifact for Mo Kα so that row would test nothing.
+      // dividing by sin²θ·|cosθ| ~ 0 must not take the normalization max and push every real
+      // peak under scaled_intensity_tol. Si, not H: H's form factor floors to 0 by s = 1.4
+      // A^-1, zeroing the artifact for Mo Kα so that row would test nothing.
       const pattern = compute_xrd_pattern(make_simple_cubic_structure(wavelength, `Si`), {
         wavelength,
         two_theta_range: null,
       })
-      expect(pattern.x.length).toBeGreaterThan(0)
       expect([...pattern.x, ...pattern.y].every(Number.isFinite)).toBe(true)
       expect(pattern.x.every((angle) => angle < 180 - 1e-6)).toBe(true)
       // (100) survives AND anchors the 0..100 scale (`scaled` makes some peak 100 regardless)
@@ -394,8 +391,8 @@ describe(`compute_xrd_pattern edge cases`, () => {
 
   test(`default two_theta_range stops short of the Lorentz singularity`, () => {
     // The Lorentz factor 1/(sin²θ·|cosθ|) diverges as 2θ → 180°: a peak a hair short of it
-    // (a·(1 + 1e-9) puts one at 179.995°) took the max and scaled real peaks to ~0.04. Only the
-    // 90° default keeps that class out. With a = λ the (100) peak sits at 60°.
+    // (a·(1 + 1e-9) puts one at 179.995°) scales real peaks to ~0.04, so only the 90° default
+    // keeps them. With a = λ the (100) peak sits at 60°.
     const pattern = compute_xrd_pattern(make_simple_cubic_structure(CU_KA), {
       wavelength: CU_KA,
     })
@@ -429,7 +426,7 @@ describe(`compute_xrd_pattern edge cases`, () => {
       two_theta_range: [0, 180],
     })
     const strongest = pattern.x[pattern.y.indexOf(Math.max(...pattern.y))]
-    expect(strongest).toBeLessThan(20) // was a spurious 176° peak
+    expect(strongest).toBeLessThan(20)
   })
 
   test(`intensities scale to 100 even when raw values are below 1`, () => {
@@ -456,11 +453,11 @@ describe(`compute_xrd_pattern edge cases`, () => {
     const with_tol = (scaled_intensity_tol: number) =>
       compute_xrd_pattern(make_simple_cubic_structure(3), { scaled_intensity_tol }).x
     expect(with_tol(101)).toHaveLength(0)
-    expect(with_tol(0).length).toBeGreaterThan(0)
+    expect(with_tol(0)).toHaveLength(12) // h² + k² + l² = 1..6, each Kα₁ and Kα₂
   })
 
-  // hkl bounds from reciprocal-row norms (max_radius/|b_i| + 2) dropped 82 of 2132 in-sphere
-  // reflections of this monoclinic cell (γ ≈ 32°); direct rows give |h_i| ≤ R·|a_i|
+  // γ ≈ 32°: hkl bounds need direct rows, |h_i| ≤ R·|a_i|; max_radius/|b_i| + 2 misses 82 of
+  // the 2132 in-sphere reflections
   test(`skewed monoclinic cell enumerates every in-sphere reflection`, () => {
     const file_name = `mp-1183089-Ac4Mg2-monoclinic.json`
     const structure = parse_structure_file(
@@ -492,8 +489,8 @@ describe(`compute_xrd_pattern edge cases`, () => {
     expect(total_multiplicity).toBe(brute_count)
   })
 
-  // the old max(h, k, l) < 512 cap missed electron wavelengths: TiC at 200 kV over [0, 90]°
-  // gives h_max 246 but 6.1e7 points, so electrons default to [0, 5]° instead
+  // TiC at 200 kV over [0, 90]° has a small h_max of 246 but 6.1e7 points, so electrons
+  // default to [0, 5]° instead
   test(`enumeration safety cap throws for pathological ranges`, () => {
     // huge direct lattice => dense reciprocal grid; two_theta_range null reaches 2/λ
     expect(() =>
@@ -509,7 +506,7 @@ describe(`compute_xrd_pattern edge cases`, () => {
     expect(pattern.x.length).toBeGreaterThan(0)
     expect(Math.max(...pattern.x)).toBeLessThanOrEqual(5)
     expect(pattern.y.every(Number.isFinite)).toBe(true)
-    // asking for the X-ray default explicitly is what now gets refused
+    // the X-ray default range, set explicitly, is refused
     expect(() => compute_xrd_pattern(tic, { ...electron, two_theta_range: [0, 90] })).toThrow(
       /reciprocal lattice points, past the 2000000 cap/i,
     )
@@ -610,7 +607,7 @@ describe(`radiation types`, () => {
     const explicit = compute_xrd_pattern(tic, { wavelength: CU_KA, radiation: `xray` })
     expect(implicit).toStrictEqual(explicit)
     // The pymatgen-parity fixtures above pin the absolute values; this pins the branch
-    expect(implicit.x.length).toBeGreaterThan(0)
+    expect(implicit.x).toHaveLength(5) // 111, 200, 220, 311, 222 below 2θ = 90°
   })
 
   // The same structure through the X-ray and neutron paths. scaled_intensity_tol -1 keeps
@@ -761,7 +758,7 @@ describe(`radiation types`, () => {
       compute_xrd_pattern(structure, { radiation: `neutron`, wavelength: 1.54 }),
     ).toThrow(/neutron.*Po|Po.*neutron/is)
     // The same structure is perfectly fine for X-rays
-    expect(compute_xrd_pattern(structure, { wavelength: CU_KA }).x.length).toBeGreaterThan(0)
+    expect(compute_xrd_pattern(structure, { wavelength: CU_KA }).x).toHaveLength(8)
   })
 
   // oxfmt-ignore
@@ -788,8 +785,8 @@ describe(`radiation types`, () => {
     expect(by_voltage).toStrictEqual(electron({ wavelength: electron_wavelength(200) }))
   })
 
-  // Only X-rays are polarized by scattering. Both non-X-ray branches are pinned: with only
-  // neutrons covered, widening `radiation === xray` to `radiation !== neutron` went unnoticed.
+  // Only X-rays are polarized by scattering. Both non-X-ray branches are pinned: neutrons
+  // alone can't tell `radiation === xray` from `radiation !== neutron`.
   test.each([
     // b_coh for H is −3.739 fm and carries no s dependence at all
     [`neutron` as const, () => (-3.739) ** 2],
@@ -978,8 +975,7 @@ describe(`compute_xrd_pattern options`, () => {
     )
   })
 
-  // D has no ELEM_SYMBOLS entry but shares H's electronic structure; the Z lookup used to
-  // reject it, even for Z-free electrons
+  // D has no ELEM_SYMBOLS entry but shares H's electronic structure
   test.each([
     { wavelength: CU_KA },
     { radiation: `electron`, accelerating_voltage: 200 },
@@ -1036,7 +1032,6 @@ describe(`compute_xrd_pattern options`, () => {
     const max_y = (options: XrdOptions) =>
       Math.max(0, ...compute_xrd_pattern(structure, { wavelength: CU_KA, ...options }).y)
     const raw_max = max_y({ scaled: false })
-    expect(raw_max).toBeGreaterThan(0)
     expect(raw_max).not.toBeCloseTo(100, 6)
     expect(max_y({ scaled: true })).toBeCloseTo(100, 12)
     expect(max_y({ scaled: false, debye_waller_factors: { H: 10 } })).toBeLessThan(raw_max)

@@ -58,8 +58,8 @@ test.each([
   expect(get_orthographic_zoom_bounds(fit_zoom).max_zoom).toBe(Number.POSITIVE_INFINITY)
 })
 
-// Bounds are px/Å while the fit zoom is min(canvas_px) / extent: the old 10/500 defaults left
-// a 60 A cell no zoom-out and a 3 A molecule only 2.5x zoom-in
+// Bounds are px/Å while the fit zoom is min(canvas_px) / extent, so no fixed bounds suit both
+// a 60 A cell and a 3 A molecule
 test.each([[3], [10], [60], [200]])(
   `default zoom bounds leave at least 10x in and out of a %s A structure`,
   (extent_angstrom) => {

@@ -133,8 +133,7 @@ describe(`Coordination`, () => {
 
     // CoordinationBarPlot and the 3D viewer both call compute_coordination_nums under the
     // lattice's pbc, so their boundary-atom CN must agree and must exceed the finite-box
-    // count (regression: the bar plot previously ran on the raw cell and undercounted
-    // boundary atoms).
+    // count.
     test(`compute_coordination_nums bonds across PBC and matches viewer CN`, () => {
       const strategy = `electroneg_ratio`
       const structure = make_cubic_structure(nacl_corner_sites, 5)
@@ -188,12 +187,11 @@ describe(`Coordination`, () => {
           abc_list.map((abc) => ({ element, abc })),
         )
 
-      // Regression guards: get_coordination_colors must equal the brute-force ground
-      // truth across the regimes where image-based coordination used to go wrong —
-      // oblique cells (heights ≠ vector lengths), thin cells (need >1 image shell),
-      // large-radius atoms (bonds past a hard-coded 5 Å reach), atoms on a cell
-      // boundary (abc component = 1, which must wrap so cross-cell images are kept)
-      // and mixed elements (reach must use the larger radius so no Na-Cl image is dropped).
+      // get_coordination_colors must equal the brute-force ground truth where image-based
+      // coordination is hard: oblique cells (heights ≠ vector lengths), thin cells (need >1
+      // image shell), large-radius atoms (bonds past 5 Å), atoms on a cell boundary (abc
+      // component = 1, which must wrap so cross-cell images are kept) and mixed elements
+      // (reach must use the larger radius so no Na-Cl image is dropped).
       // oxfmt-ignore
       test.each<[string, Crystal]>([
         [`oblique (sheared) cell`, mono([[12, 0, 0], [-12, 9, 0], [12, -12, 6]], `C`, [
@@ -211,7 +209,7 @@ describe(`Coordination`, () => {
           [0.9, 0.9, 0.9], [0.3, 0.7, 0.4], [0.7, 0.3, 0.6], [0.2, 0.8, 0.2],
           [0.85, 0.2, 0.8], [0.5, 0.9, 0.5],
         ])],
-        // Cs covalent radius ~2.4 Å → bonds reach well past the old fixed 5 Å cutoff
+        // Cs covalent radius ~2.4 Å → bonds reach well past 5 Å
         [`large-radius atoms (>5 Å bonds)`, mono([[9, 0, 0], [0, 9, 0], [0, 0, 9]], `Cs`, [
           [0.1, 0.1, 0.1], [0.7, 0.1, 0.1], [0.1, 0.7, 0.1], [0.1, 0.1, 0.7],
           [0.7, 0.7, 0.7], [0.4, 0.4, 0.4],
@@ -372,8 +370,7 @@ describe(`Custom`, () => {
     expect(colors[0]).not.toBe(colors[1])
   })
 
-  // a vals[0]-seeded extent left min = max = NaN, defeating the max === min guard
-  // (NaN !== NaN) and painting every atom at t = NaN
+  // a vals[0]-seeded extent would be NaN, defeating the max === min guard (NaN !== NaN)
   test(`non-finite values poison neither the extent nor the other atoms`, () => {
     // z = 0, 1, 2 -> vals = NaN or Infinity, 1, 2, finite extent [1, 2], so t = 0.5, 0, 1: that site
     // takes the midpoint of the same scale the finite pair spans
@@ -383,7 +380,7 @@ describe(`Custom`, () => {
     )
     for (const { colors } of [nan_at_0, inf_at_0])
       expect(colors).toStrictEqual([ramp[1], ramp[0], ramp[2]])
-    // nor the legend's range: a NaN in the sort left [NaN, 1, 2] unsorted with min NaN
+    // nor the legend's range: a NaN would break the sort
     expect(nan_at_0).toMatchObject({ unique_values: [1, 2] })
     // thousands of distinct values sort natively instead: the same list, NaN dropped, -0 as 0
     const many = make_struct(
@@ -651,7 +648,6 @@ describe(`Site property coloring`, () => {
     [`skips non-numeric`, [{ tag: `core`, frozen: true, charge: 1 }], [`charge`]],
     [`skips non-finite`, [{ charge: NaN, c_pe: 2 }], [`c_pe`]],
     [`skips vec3s with a bad component`, [{ velocity: [1, `x`, 0], charge: 0 }], [`charge`]],
-    // Source properties with formerly reserved names remain available to the user.
     [`preserves source provenance properties`, [{ orig_site_idx: 3, orig_unit_cell_idx: 1, charge: 0 }],
       [`charge`, `orig_site_idx`, `orig_unit_cell_idx`]],
     [`unions keys across sites`, [{ charge: 1 }, { c_pe: -2 }, undefined], [`c_pe`, `charge`]],

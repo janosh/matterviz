@@ -482,8 +482,8 @@ describe(`Wigner-Seitz folding and preview resolution`, () => {
       }
     }
     // Clipping runs in f64, storage is Float32 (eps 1.2e-7 at |k| ≤ 1.2): measured 6.5e-8 /
-    // 6.6e-8 past the zone (fcc / sheared), where whole-triangle folding left vertices 0.11 / 0.25
-    // outside. Open points carry the key rounding (√3·5e-6): measured 1.1e-5 off their face.
+    // 6.6e-8 past the zone (fcc / sheared). Open points carry the key rounding (√3·5e-6):
+    // measured 1.1e-5 off their face.
     expect(max_outside).toBeLessThan(2e-7)
     expect(max_off_face).toBeLessThan(2e-5)
     expect(n_unpaired).toBe(0)
@@ -737,7 +737,7 @@ describe(`free-electron sphere (numerical verification)`, () => {
 describe(`grid/lattice conventions`, () => {
   // A half-step grid shift (FRMSF lshift=2) places point i at (i + ½)/n. Sampling the sphere
   // on that shifted mesh and telling the extractor about the shift must reproduce the same
-  // sphere centre; ignoring the shift (the old behaviour) moves the surface by half a voxel.
+  // sphere centre; ignoring the shift moves the surface by half a voxel.
   test.each([
     { name: `identity`, k_lattice: IDENTITY_MATRIX3 },
     { name: `hexagonal`, k_lattice: HEXAGONAL },
@@ -796,8 +796,8 @@ describe(`grid/lattice conventions`, () => {
     expect(radii.reduce((sum, radius) => sum + radius, 0) / radii.length).toBeCloseTo(0.3, 2)
   })
 
-  // A 2D material's n x n x 1 k-mesh gives a tube through the cell. Only factors that happened to
-  // upsample the single kz point drew it, so auto showed nothing from n = 33 on.
+  // A 2D material's n x n x 1 k-mesh gives a tube through the cell, drawn only when the single
+  // kz point is upsampled.
   test.each([
     [12, 0],
     [24, 1],
@@ -904,7 +904,7 @@ describe(`grid/lattice conventions`, () => {
     else expect(upsample_grid(grid, factor).dims).toStrictEqual([121, 121, 121])
   })
 
-  test(`single-point endpoint-inclusive axis upsamples without NaN/crash`, () => {
+  test(`single-point endpoint-inclusive axis upsamples to finite values`, () => {
     // [1][n][n] grid: px = 0, so unguarded resampling computes 0/0 = NaN and the
     // tricubic wrap (v % 0) indexes garbage. A single x-plane has no cubes
     // to march, so the expected output is simply no surfaces.
@@ -952,7 +952,7 @@ describe(`compute_fermi_slice`, () => {
   // Slicing the box at z=0.05 cuts its four side walls: one closed unit-square contour
   test.each([
     [`triangles`, BOX_TRI_FACES],
-    [`quads`, quad_faces], // regression: the 4th edge of a quad used to be skipped
+    [`quads`, quad_faces],
   ])(`slices the box walls into one closed unit-square contour (%s)`, (_label, faces) => {
     const slice = compute_fermi_slice(make_box_fermi_data(faces), {
       miller_indices: [0, 0, 1],
@@ -1034,8 +1034,8 @@ describe(`detect_irreducible_bz`, () => {
   )
 
   // A small electron pocket around Gamma in a large supercell spans the full zone, yet every
-  // coordinate is inside 0.005 1/A, so the absolute 0.01 1/A tolerance this used to carry read
-  // it as a wedge and the surface got tiled 48 times.
+  // coordinate is inside 0.005 1/A: an absolute 0.01 1/A tolerance would read it as a wedge
+  // and tile the surface 48 times.
   const pocket: Vec3[] = positive_verts.map((_unused_value, idx) => [
     idx % 2 ? 5e-3 : -5e-3,
     4e-3,
@@ -1147,7 +1147,7 @@ describe(`lattice_point_group_matrices`, () => {
     // Cached: the same lattice returns the same array
     expect(lattice_point_group_matrices(k_lattice)).toBe(ops)
     // Any other primitive basis spans the same lattice. Reducing pairs of its vectors only can
-    // end on a longer third one, which lost half of the hexagonal operations
+    // end on a longer third one, losing half of the hexagonal operations
     const rand = math.mulberry32(1)
     for (let trial = 0; trial < 40; trial++) {
       const basis = k_lattice.map((row) => [...row]) as Matrix3x3
@@ -1175,9 +1175,9 @@ describe(`lattice_point_group_matrices`, () => {
     expect(recomputed).toStrictEqual(ops)
   })
 
-  // a hexagonal a = 3.21, c = 5.21 cell written to 4 decimals is off exact hexagonal by
-  // 7.2e-6 on the worst Gram entry, which the old fixed 1e-6 rejected: 24 ops fell to 8 and
-  // the wedge tiled a third of the zone with no visible symptom
+  // a hexagonal a = 3.21, c = 5.21 cell written to 4 decimals is off exact hexagonal by 7.2e-6
+  // on the worst Gram entry; a fixed 1e-6 tolerance would leave 8 ops, whose wedge tiles a
+  // third of the zone
   test(`a hexagonal lattice written to 4 decimals keeps all 24 operations`, () => {
     const rounded = math
       .reciprocal_lattice(

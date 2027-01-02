@@ -338,7 +338,8 @@ export function split_lobes(
   indices: Uint32Array,
 ): SurfaceLobes | null {
   const parent = Uint32Array.from({ length: positions.length / 3 }, (_, vert) => vert)
-  const root = (vert: number): number => {
+  const root = (start: number): number => {
+    let vert = start
     while (parent[vert] !== vert) {
       parent[vert] = parent[parent[vert]]
       vert = parent[vert]

@@ -593,8 +593,8 @@ const place = (points: LabeledPoint[], config = default_config) =>
   place_series(make_labeled_series(points), config)
 
 // Unset options keep their defaults: no font_size sizes a label at the 10px ScatterPoint draws
-// (not text-metrics' 12px, which placed it too far out), and an `undefined` weight (a spread
-// config) no longer turns every score NaN, freezing labels at their first candidates
+// (not text-metrics' 12px), and an `undefined` weight (a spread config) doesn't turn every
+// score NaN, which would freeze labels at their first candidates
 const sized_points = [labeled(100, 100, `Alpha`), labeled(104, 102, `Beta`)]
 test.each([
   [`font_size`, { font_size: undefined }, default_config],
@@ -861,7 +861,7 @@ describe(`compute_label_positions`, () => {
 
     // A label measured after an estimated first solve (BinnedScatterPlot) or given a new font
     // keeps nothing from its old box: a cool warm polish of offsets chosen for the old size
-    // left 3-96 overlapping pairs where a cold solve leaves 0-7
+    // leaves 3-96 overlapping pairs where a cold solve leaves 0-7
     test(`labels that changed size are placed afresh`, () => {
       const offsets: LabelWarmStart = new Map()
       place_series(make_labeled_series(pan_points), default_config, default_scales, offsets)

@@ -43,7 +43,7 @@ test.each([`empty`, `failed`])(`chemical potential data load: %s`, async (outcom
   try {
     flushSync()
     const regions = [...document.querySelectorAll(`.lazy-mount`)]
-    // every diagram's region was named "Chemical potential diagram"
+    // every diagram's region has its own name
     const names = new Set(regions.map((region) => region.getAttribute(`aria-label`)))
     expect(names.size).toBe(regions.length)
     for (const region of regions) trigger_intersection(region, false)

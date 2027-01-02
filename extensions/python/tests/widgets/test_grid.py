@@ -66,7 +66,6 @@ def test_widget_grid_static_repr(monkeypatch: pytest.MonkeyPatch) -> None:
     )
     bundle = grid._repr_mimebundle_()
     assert bundle == {"image/png": (grid, {"width": 720, "dpi": 96})}
-    # used to crash with AttributeError: 'Label' object has no attribute 'to_img'
     mixed_grid = widget_grid({"plot": BarPlotWidget(), "note": ipw.Label("hi")})
     message = r"got \{\"<b style=.*>note</b>\": 'Label'\}"
     for export in (mixed_grid.to_html, mixed_grid.to_img):

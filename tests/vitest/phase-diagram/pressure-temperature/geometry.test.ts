@@ -115,8 +115,8 @@ describe(`derive_regions`, () => {
     [`all three 0.07 past`, overshoot_triple(0.07), {}, [`a`, `b`, `c`], 0, triple_probes, 100],
     [`all three 1 past`, overshoot_triple(1), {}, [`a`, `b`, `c`], 0, triple_probes, 100],
     [`all three 0.5 short`, overshoot_triple(-0.5), {}, [`a`, `b`, `c`], 0, triple_probes, 100],
-    // the crossing 0.5 past the triple point lies in a|b's top half by arc length, though in its
-    // first segment by index: dense samples in the overshoot used to hand it to the bottom end
+    // the crossing 0.5 past the triple point lies in a|b's top half by arc length, though in
+    // its first segment by index (the overshoot is densely sampled)
     [`dense overshoot tail`, { ...window_10, phases: triple_phases, boundaries: [boundary(`ab`, [`a`, `b`], [[5, 0.5], ...Array.from({ length: 10 }, (_, idx): Vec2 => [5, 5.05 + idx * 0.05])]), ...exact_triple.boundaries.slice(1)] }, {}, [`a`, `b`, `c`], 0, [...triple_probes, [[4.9, 0.2], `a`], [[5.1, 0.2], `b`]], 100],
     // the default window ends at the overshooting a|b end: on the window edge, it still trims
     [`overshoot defining the window`, { phases: triple_phases, boundaries: [boundary(`ab`, [`a`, `b`], [[5, 0], [5, 6.5]]), ...exact_triple.boundaries.slice(1)] }, {}, [`a`, `b`, `c`], 0, [...triple_probes.slice(0, 2), [[3, 6.2], `c`]], 65],
@@ -169,9 +169,9 @@ describe(`derive_regions`, () => {
     },
   )
 
-  // Joining, trimming and extending never depend on the boundary order. Chained ends
-  // (u = 0.500, 0.508, 0.516: neighbors close, outer pair not) used to split by order when
-  // grouped around the first end found.
+  // Joining, trimming and extending never depend on the boundary order, as grouping chained
+  // ends (u = 0.500, 0.508, 0.516: neighbors close, outer pair not) around the first one found
+  // would.
   // oxfmt-ignore
   const permutations = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]
   // oxfmt-ignore
@@ -269,7 +269,7 @@ test.each([
   [`slope 1, consistent sigmas`, [[0, 0], [10, 10]], sigma(4, 4), [[-2, 2], [8, 12], [12, 8], [2, -2]]],
   // on a log axis +sigma and -sigma move different distances; the normal points to +y here
   [`asymmetric`, [[0, 0], [10, 0]], { plus: [0, -2], minus: [0, 5] }, [[0, 5], [10, 5], [10, -2], [0, -2]]],
-  // repeated points borrow a neighbor's normal (a repeated first point used to collapse it)
+  // repeated points borrow a neighbor's normal
   [`trailing repeat`, [[0, 0], [10, 0], [10, 0]], sigma(0, 1), [[0, 1], [10, 1], [10, 1], [10, -1], [10, -1], [0, -1]]],
   [`leading repeat`, [[0, 0], [0, 0], [10, 0]], sigma(0, 1), [[0, 1], [0, 1], [10, 1], [10, -1], [0, -1], [0, -1]]],
 ] satisfies [string, Vec2[], PixelSigma, Vec2[]][])(`uncertainty_band: %s`, (_label, line, delta, expected) => {

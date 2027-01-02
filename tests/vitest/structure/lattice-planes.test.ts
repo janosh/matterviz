@@ -226,7 +226,7 @@ describe(`tile_lattice_planes`, () => {
     const polys = lattice_plane_polygons(tiled, block)
     expect(polys).toHaveLength(1) // the one plane asked for, not the block's whole family
     for (const vert of polys[0].polygon) expect(vert[0]).toBeCloseTo(4, 10) // still x = 4 Å
-    // it now spans the block, where before it stopped at the first cell
+    // it spans the block, not just the first cell
     const spans = [1, 2].map((axis) => Math.max(...polys[0].polygon.map((vert) => vert[axis])))
     expect(spans).toStrictEqual([8, 4])
     // while auto offsets do fill the block
@@ -240,7 +240,7 @@ describe(`clip_frac_plane_to_cell`, () => {
     // Plane 3.29e-9 past the corner (0,0,1) along an edge nearly parallel to it (coefficient
     // 6.4e-4 on b), so the edge to (0,1,1) crosses the plane 5e-6 from the snapped corner.
     // Skipping edges with an on-plane endpoint keeps that crossing from becoming a second,
-    // near-duplicate vertex (which a string-rounding dedup used to let through).
+    // near-duplicate vertex.
     const coeffs: Vec3 = [-1.8798189163208008, 0.0006400197744369507, -0.4217844009399414]
     const level = math.dot(coeffs, [0, 0, 1]) + 3.29e-9
     const polygon = clip_frac_plane_to_cell(coeffs, level, cubic)

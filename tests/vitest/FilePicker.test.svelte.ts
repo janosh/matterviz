@@ -149,8 +149,7 @@ describe(`FilePicker`, () => {
       [`CIF`, `white`],
     ])
     expect(d3_color(badges[0].style.backgroundColor)?.formatRgb()).toBe(`rgb(79, 195, 247)`)
-    // row wash is a faded badge color. The old alpha-by-string-replace left non-rgba
-    // spellings at full strength, painting the row the same color as its badge.
+    // row wash is a faded badge color, also for non-rgba spellings
     expect(doc_query(`.file-item`).style.backgroundColor).toBe(`rgba(79, 195, 247, 0.2)`)
 
     paints.set(`chgcar`, file_type_paint(`#000000`))
@@ -172,7 +171,7 @@ describe(`FilePicker`, () => {
     expect(file_type_paint(badge)).toStrictEqual({ badge, item: expected_item })
   })
   // file types the demo pages list side by side: their row borders (badge color over the page)
-  // must differ clearly. Before, PDB, MMCIF and LAMMPS rows all fell back to one grey
+  // must differ clearly
   it.each([
     [`cif`, `mmcif`, `pdb`, `xyz`, `poscar`, `json`, `yaml`, `lmp`],
     [`hdf5`, `json`, `traj`, `xdatcar`, `xyz`],

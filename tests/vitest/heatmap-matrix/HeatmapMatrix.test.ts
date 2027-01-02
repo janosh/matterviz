@@ -615,7 +615,7 @@ describe(`milestone feature props`, () => {
           },
         },
       })
-      expect(offscreen).toHaveBeenCalled()
+      expect(offscreen).toHaveBeenCalledWith()
       offscreen.mockClear()
       flushSync(() => (query.current = `Al`))
       expect(get_data_cells()).toHaveLength(0)
@@ -1150,8 +1150,7 @@ describe(`virtualization`, () => {
     expect(Number(focused?.dataset?.[fixed_axis])).toBe(fixed)
   })
 
-  // Each scroll event inside one track used to hand every row a fresh cell array to re-diff,
-  // seen here through the tab-stop effect that re-runs per window change
+  // rows get a new cell array only as the window changes, seen here through the tab-stop effect
   test(`scrolling within one track leaves the rendered window untouched`, async () => {
     mount_virtual({ on_click: () => {} })
     await tick()
@@ -1169,8 +1168,7 @@ describe(`virtualization`, () => {
     expect(await tab_stop_writes(1200)).toBeGreaterThan(0)
   })
 
-  // Labels and summaries are one node per track, so the full list mounted 30 of each for a
-  // handful of cells. Measuring also left the scroll handler, so a resize must re-window.
+  // labels and summaries are one node per track
   test(`windows the label and summary tracks, and re-windows on a resize`, async () => {
     mount_virtual({ show_row_summaries: true, show_col_summaries: true })
     await tick()

@@ -387,8 +387,8 @@ test(`electronic-structure sweep: control bar, lazy frames, trends selection`, a
   await expect(viewer.locator(`[data-pane="bands"]`)).toHaveCount(2)
   await expect(viewer.locator(`[data-pane="trends"]`)).toHaveCount(1)
   await expect(phonon).toHaveCount(2)
-  // compared, every step lands, also back onto frames whose compared plots remount (their
-  // teardown once froze the frame index). The checkbox keeps its arrow keys while focused.
+  // compared, every step lands, also back onto frames whose compared plots remount. The
+  // checkbox keeps its arrow keys while focused.
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
   await viewer.hover()
   for (const [key, ratio] of [

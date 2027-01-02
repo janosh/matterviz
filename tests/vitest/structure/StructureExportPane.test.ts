@@ -109,7 +109,6 @@ describe(`StructureExportPane`, () => {
     const launch_flight = [...doc_query(`.export-pane`).querySelectorAll(`button`)].find(
       (button) => button.textContent?.includes(`Plan camera flight`),
     )
-    expect(launch_flight).toBeDefined()
     launch_flight?.click()
     await tick()
     expect(document.querySelector(`.export-pane.viewer-pane-open`)).toBeNull()
@@ -296,7 +295,7 @@ describe(`StructureExportPane`, () => {
   })
 
   // a trajectory's frames replace the structure under one series key: only a new series
-  // rebuilds the flight session (per frame, that leaked every frame its batch had shown)
+  // rebuilds the flight session
   test.each([
     [`discards the flight origin on structure replacement`, undefined, true],
     [`keeps the flight across the frames of one series`, `run`, false],

@@ -159,8 +159,8 @@ describe(`adaptive density utilities`, () => {
     const constant_series = [{ x: [7, 7], y: [3, 3] }]
     const linear = series_extents(constant_series, `linear`, `linear`, 0)
     expect(linear).toStrictEqual({ x: [6.5, 7.5], y: [2.5, 3.5] })
-    // past |10| linear pads grow to 5% of the value: 1e20 ± 0.5 === 1e20 collapsed the domain,
-    // and 5% of MAX_VALUE overflowed to Infinity
+    // linear pads grow to 5% of the value past |10|, since 1e20 ± 0.5 === 1e20, but 5% of
+    // MAX_VALUE must not overflow to Infinity
     const huge = (val: number) => series_extents([{ x: [val, val], y: [0, 1] }], `linear`).x
     expect(huge(20)).toStrictEqual([19, 21])
     expect(huge(1e20)).toStrictEqual([0.95e20, 1.05e20])
@@ -190,7 +190,7 @@ describe(`adaptive density utilities`, () => {
     expect(extents.y).toStrictEqual([1.1, 20.9])
   })
 
-  // exp(log(x)) and sinh(asinh(x)) round trips landed an ulp inside the data, cutting its ends
+  // exp(log(x)) and sinh(asinh(x)) round trips can land an ulp inside the data
   it.each([`log`, `arcsinh`] as const)(`unpadded %s extents hold every point`, (scale) => {
     const ends = [100, 13.7, 4210.9, 0.3, 77.7, 8.1]
     for (const min of ends) {

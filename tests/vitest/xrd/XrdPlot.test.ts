@@ -264,8 +264,8 @@ describe(`XrdPlot`, () => {
     },
   )
 
-  // Regression: the overbar must go on every digit of a multi-digit negative index
-  // (-10 → 1̄0̄), not just the last one (10̄), which is what a naive prefix would produce.
+  // the overbar goes on every digit of a multi-digit negative index (-10 → 1̄0̄), not just the
+  // last one (10̄)
   test(`overbar notation on multi-digit negative indices`, async () => {
     const target = await mount_xrd({
       patterns: {
@@ -528,8 +528,7 @@ describe(`XrdPlot`, () => {
     expect(series[1].querySelector(`path`)?.getAttribute(`fill`)).toContain(`rgba(255, 0, 0`)
   })
 
-  // Broadening is area-normalized, so an already normalized pattern profiles well under 1 and
-  // the old max(1, ...) floor left a y max of 0.01 at 5.92 of the fixed [0, 110] axis
+  // Broadening is area-normalized, so an already normalized pattern profiles well under 1
   test(`broadened profile fills the axis whatever the input intensity scale`, async () => {
     const peak_top = async (scale: number) => {
       const target = await mount_xrd({
@@ -547,7 +546,7 @@ describe(`XrdPlot`, () => {
     expect(await peak_top(0.0001)).toBeCloseTo(await peak_top(0.01), 6)
   })
 
-  // a lone pattern's profile series is unlabelled, which left an empty line atop its tooltip
+  // a lone pattern's profile series is unlabelled: no empty line atop its tooltip
   test(`broadened profile tooltip of a single pattern starts with its readout`, async () => {
     const target = await mount_xrd({
       patterns: pattern,
@@ -653,9 +652,8 @@ describe(`XrdPlot`, () => {
     // oxfmt-ignore
     expect(inputs.map((input) => [input.min, input.max])).toStrictEqual([[`0`, ``], [``, ``], [`0`, ``], [`0`, `1`]])
 
-    // V^2 <= 4UW couples all three, so no static `min` keeps the FWHM^2 radicand positive:
-    // W at its own allowed minimum throws at 2theta = 10 deg, and the uncaught throw used to
-    // blank the whole component
+    // V^2 <= 4UW couples all three, so no static `min` keeps the FWHM^2 radicand positive: W
+    // at its own allowed minimum throws at 2theta = 10 deg
     const set_w = async (value: string) => {
       await type_into(inputs[2], value)
       return [

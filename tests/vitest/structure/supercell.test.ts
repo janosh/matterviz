@@ -73,7 +73,8 @@ describe(`parse_supercell_scaling and parse_supercell_matrix`, () => {
     [[[1.5, 0, 0], [0, 1, 0], [0, 0, 1]], `must be integers`],
     [`1 1 0, -1 1.5 0, 0 0 1`, `Invalid supercell matrix`],
     [`1 1 0, -1 1 0, 0 0`, `Invalid supercell scaling`], // 8 numbers is no matrix
-    // det of entries past 1e5 can exceed 2^53 and round: 300001 rows gave det 900001, not 900002
+    // det of entries past 1e5 can exceed 2^53 and round: 300001 rows give det 900001, not
+    // 900002
     [[[300001, 300000, 300000], [300000, 300001, 300000], [300000, 300000, 300001]], `at most 100000`],
   ] as [string | Matrix3x3, string][])(`rejects %j (%s)`, (input, message) => {
     expect(() => parse_supercell_matrix(input)).toThrow(message)

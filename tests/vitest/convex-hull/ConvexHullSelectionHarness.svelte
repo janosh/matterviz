@@ -47,9 +47,8 @@
   const model = $derived(hull?.get_model())
   const stable_entries = $derived(model?.entries.filter((entry) => entry.is_stable) ?? [])
   const unstable_entries = $derived(model?.entries.filter((entry) => !entry.is_stable) ?? [])
-  // Plain (deeply-proxied) $state, matching how the demo binds selected_entry: the
-  // component writing a raw plot entry back through this binding re-proxies it, which
-  // used to loop the selection effect forever (raw !== proxy → effect_update_depth_exceeded)
+  // Plain (deeply-proxied) $state, matching how the demo binds selected_entry: a raw plot
+  // entry the component writes back through this binding is re-proxied, so raw !== proxy
   let entry_category = $state<typeof MAGNETIC_ORDERING_CATEGORY | null>(
     MAGNETIC_ORDERING_CATEGORY,
   )

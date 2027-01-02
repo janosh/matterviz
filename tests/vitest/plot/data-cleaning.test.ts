@@ -704,7 +704,7 @@ describe(`clean_multi_series`, () => {
     expect([xs, ...ys]).toStrictEqual(original)
   })
 
-  // silently truncating to the shortest array hid upstream length bugs
+  // truncating to the shortest array would hide upstream length bugs
   it(`rejects y arrays misaligned with x`, () => {
     expect(() => clean_multi_series(short, [gapped[0], short])).toThrow(
       `clean_multi_series: aligned arrays must have equal lengths, got x=3, y[0]=5, y[1]=3`,

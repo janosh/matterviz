@@ -41,8 +41,7 @@ const parse_fixture = (fixture: string, overrides: Record<string, unknown> = {})
   })
 
 describe(`vaspout.h5 parsing`, () => {
-  // With PSTRESS set, VASP's TOTEN column holds the enthalpy F + PV; it was reported as the
-  // energy, 0.25 eV off the OUTCAR reader's free energy on a real NPT run
+  // With PSTRESS set, VASP's TOTEN column holds the enthalpy F + PV
   it(`reports the free energy and keeps the PSTRESS enthalpy apart`, async () => {
     const plain = await parse_fixture(`vaspout-si-relax.h5`)
     const pressed = await parse_fixture(`vaspout-si-relax.h5`, { PSTRESS: 10 })
@@ -202,7 +201,6 @@ describe(`vaspout.h5 parsing`, () => {
     expect(error).toBeInstanceOf(VaspoutElectronicOnlyError)
     if (!(error instanceof VaspoutElectronicOnlyError)) throw error
     const electronic = error.electronic
-    expect(electronic.dos).not.toBeNull()
     expect(electronic.dos?.efermi).toBeCloseTo(0.5, 6)
   })
 
@@ -374,9 +372,8 @@ describe(`vaspout.h5 electronic results (DOS + bands)`, () => {
     n_kpoints: 306,
     branch_names: [`Γ-X`, `X-U`, `K-Γ`, `Γ-L`, `L-W`, `W-X`],
   }
-  // VASP 6.3+ writes the SCF eigenvalues on every run; they used to win over the band path,
-  // drawing an unlabelled 8-point mesh as a one-branch "path". An SCF group is a band path
-  // only in line mode, labelled from its own input/kpoints group.
+  // VASP 6.3+ writes the SCF eigenvalues on every run. An SCF group is a band path only in
+  // line mode, labelled from its own input/kpoints group.
   // oxfmt-ignore
   it.each<[string, Remap, { n_kpoints: number; branch_names: string[] } | null]>([
     [`KPOINTS_OPT path beside an SCF mesh`, scf_mesh(`Gamma`), tinisn_path],

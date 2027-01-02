@@ -114,7 +114,7 @@ describe(`create_orbit_link`, () => {
       Object.assign(leader.object, { zoom: 2.5 })
       set_pan_offset(leader.object, [12, -7], 100, 100)
       leader.dispatchEvent({ type: `change` }) // neither moved the camera
-      expect(changed).toHaveBeenCalled() // re-renders the follower
+      expect(changed).toHaveBeenCalledWith(expect.objectContaining({ type: `change` })) // re-renders the follower
       for (const { object, target } of others) {
         expect(object).toMatchObject({ zoom: 2.5 })
         expect(read_pan_offset(object)).toStrictEqual([12 * pan_scale, -7 * pan_scale])

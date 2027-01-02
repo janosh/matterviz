@@ -649,7 +649,6 @@ describe.each(RUN_CASES)(
       await run.properties.done
       await vector_maxima_settled(run.properties)
       const { rows } = run.properties
-      expect(rows.length).toBeGreaterThan(0)
       expect(rows.length).toBeLessThanOrEqual(n_frames)
       expect(rows[0].frame_number).toBe(0)
       expect(

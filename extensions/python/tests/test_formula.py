@@ -142,7 +142,7 @@ def test_parse_species_key(
         (-2, "Fe2-"),
         (np.float32(3), "Fe3+"),
         (2.5, "Fe2.5+"),
-        (8 / 3, "Fe2.6666666666666665+"),  # was Fe2.66667+, merging close states
+        (8 / 3, "Fe2.6666666666666665+"),  # close states must not merge
     ],
 )
 def test_species_key(oxidation_state: float | None, key: str) -> None:
@@ -181,7 +181,7 @@ def test_formula_strings(
     html = reduced_formula(composition, html=True)
     assert html.replace("<sub>", "").replace("</sub>", "") == reduced
     assert chemical_system(composition) == chem_sys
-    # a formula string names the same system, not its characters (was "2-3-F-O-e")
+    # a formula string names the same system, not its characters
     if 0 not in composition.values():
         assert chemical_system(reduced) == chem_sys
 
@@ -198,7 +198,7 @@ def test_formula_strings(
         ({"Fe": 1e-5, "O": 1}, {"Fe": 1e-5, "O": 1}),  # finer than 1/10000
         ({"Fe": 1 / 3, "O": 0.7}, {"Fe": 10, "O": 21}),
         ({"Fe": math.pi, "O": 1}, {"Fe": math.pi, "O": 1}),  # no ratio within 1e-4
-        ({"Fe": math.inf, "O": 1}, {"Fe": math.inf, "O": 1}),  # as TS, no NaN crash
+        ({"Fe": math.inf, "O": 1}, {"Fe": math.inf, "O": 1}),  # as TS
         ({}, {}),
     ],
 )

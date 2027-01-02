@@ -78,8 +78,7 @@ describe(`analytic MSD limits`, () => {
 
     // MSD(dt) itself must track the analytic line closely over the fit window
     const [fit] = fit_msd_curves(result)
-    expect(fit).not.toBeNull()
-    if (!fit) return
+    if (!fit) throw new Error(`no fit`)
     const rel_error = Math.abs(fit.diffusion_coefficient - expected_d) / expected_d
     // Measured error for this seed is 0.66%; 2% leaves room for the sampling noise of
     // overlapping origins without admitting mutations (an origin-loop off-by-one and a
@@ -142,8 +141,8 @@ describe(`FFT origin average`, () => {
 })
 
 describe(`periodic unwrapping`, () => {
-  // An atom drifting steadily through many periodic images: unwrapped it is ballistic,
-  // wrapped it sawtooths. This is the regression guard for the whole feature.
+  // An atom drifting steadily through many periodic images: unwrapped it is ballistic, wrapped
+  // it sawtooths.
   const [box_length, drift, n_frames] = [2, 0.37, 60]
   const wrapped_frames = Array.from({ length: n_frames }, (_unused, frame_idx) => {
     const raw = drift * frame_idx
@@ -176,12 +175,10 @@ describe(`periodic unwrapping`, () => {
     expect(compute_msd(build_positions(wrapped_frames)).unwrapped).toBe(false)
   })
 
-  // The unwrap decision is global, but the per-frame step used to fall back to a plain
-  // coordinate difference wherever that frame's lattice was null. Its neighbours are still
-  // wrapped, so that difference is a jump of up to one box length, and since the unwrap
-  // accumulates, one null cell poisoned every later frame (445 Å² at lag 10 against a true
-  // 900 Å²). The null cell must land on a frame where the atom crossed a face: elsewhere the
-  // raw difference coincides with the minimum image and hides the bug.
+  // The unwrap decision is global, so a frame whose lattice is null still needs its minimum
+  // image: its neighbours are wrapped, and since the unwrap accumulates, one raw jump of up to
+  // a box length would poison every later frame. The null cell must land on a frame where the
+  // atom crossed a face: elsewhere the raw difference coincides with the minimum image.
   const crossing_frame = wrapped_frames.findIndex(
     (frame, frame_idx) =>
       frame_idx > 0 &&
@@ -379,8 +376,7 @@ describe(`Einstein fit`, () => {
     const lags = Array.from({ length: 50 }, (_unused, idx) => idx + 1)
     const msd = lags.map((time) => 6 * expected_d * time + 0.3)
     const fit = fit_einstein_diffusion(lags, lags, msd)
-    expect(fit).not.toBeNull()
-    if (!fit) return
+    if (!fit) throw new Error(`no fit`)
     expect(fit.diffusion_coefficient).toBeCloseTo(expected_d, 14)
     expect(fit.slope).toBeCloseTo(6 * expected_d, 14)
     expect(fit.intercept).toBeCloseTo(0.3, 12)
@@ -442,9 +438,7 @@ describe(`Einstein fit`, () => {
     const result = compute_msd(ballistic([0.3, 0, 0], 200))
     const [early_fit] = fit_msd_curves(result, { start_fraction: 0.05, end_fraction: 0.25 })
     const [late_fit] = fit_msd_curves(result, { start_fraction: 0.7, end_fraction: 1 })
-    expect(early_fit).not.toBeNull()
-    expect(late_fit).not.toBeNull()
-    if (!early_fit || !late_fit) return
+    if (!early_fit || !late_fit) throw new Error(`no fit`)
     expect(late_fit.slope).toBeGreaterThan(early_fit.slope * 3)
     expect(early_fit.lag_window[1]).toBeLessThan(late_fit.lag_window[0])
   })

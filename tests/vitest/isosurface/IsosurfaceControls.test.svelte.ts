@@ -377,9 +377,8 @@ describe(`IsosurfaceControls multi-volume`, () => {
     expect(doc_query(`.volume-group .volume-range`).textContent).toBe(text)
   })
 
-  // A volume without surfaces offers a labelled add button in its body (the header's bare
-  // "+" was easy to miss once the last surface was removed); with surfaces, the header "+"
-  // adds another shell
+  // A volume without surfaces offers a labelled add button in its body (the header's bare "+"
+  // is easy to miss); with surfaces, the header "+" adds another shell
   test(`an empty volume offers Add surface in its body, a filled one in its header`, () => {
     mount_layers([make_layer(`0`)])
     const group = (idx: number) => document.querySelectorAll(`.volume-group`)[idx]
@@ -397,7 +396,6 @@ describe(`IsosurfaceControls multi-volume`, () => {
     expect(group(1).querySelector(`.empty-volume`)).toBeNull()
   })
 
-  // Each "+" on the same volume used to add an identical 20%/0.6 surface on top of the last
   test(`repeated add-surface clicks on one volume add distinct shells`, () => {
     const props = mount_layers([])
     // the first click swaps the empty volume's body button for the header "+"
@@ -456,9 +454,8 @@ describe(`IsosurfaceControls multi-volume`, () => {
     expect(Number(slider.value)).toBeCloseTo(1.04, 12)
   })
 
-  // A weak field (values 1e-6…8e-6) gets a slider over its own [abs_max / 200, abs_max]: a
-  // 0.001 floor on abs_max made the track [5e-6, 1e-3], so the 2e-6 isovalue showed as 5e-6
-  // and only 2 of 199 steps drew a surface
+  // A weak field (values 1e-6…8e-6) gets a slider over its own [abs_max / 200, abs_max], with
+  // no absolute floor on abs_max
   test(`isovalue slider spans a weak field's own range`, () => {
     const weak = make_volume_fixture(
       make_grid(2, 2, 2, (idx_x, idx_y, idx_z) => (idx_x * 4 + idx_y * 2 + idx_z + 1) * 1e-6),

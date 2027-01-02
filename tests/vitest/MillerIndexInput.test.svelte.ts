@@ -96,8 +96,8 @@ describe(`MillerIndexInput`, () => {
     expect(field.input.title).toContain(`uvw indices`)
     expect(field.input.value).toBe(`001`)
 
-    // intermediate keystrokes towards "10 0 1" never emit nor get rewritten (`10 0` was once
-    // parsed as compact [1, 0, 0])
+    // intermediate keystrokes towards "10 0 1" never emit nor get rewritten (`10 0` is no
+    // compact [1, 0, 0])
     for (const partial of [`1`, `10`, `10 `, `10 0`, `10 0 `]) {
       field.type(partial)
       expect(field.value).toStrictEqual([0, 0, 1])

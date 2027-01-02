@@ -172,8 +172,8 @@ describe(`BarPlot`, () => {
     ).rejects.toThrow(`count must be a non-negative integer, got ${count}`)
   })
 
-  // Count annotations stack into rows by their rendered x: the auto-padded frame scale
-  // and the edge clamp, not the default-padding estimate (labels then overlapped)
+  // Count annotations stack into rows by their rendered x: the auto-padded frame scale and the
+  // edge clamp, not the default-padding estimate
   test.each([
     [200, [1, 1, 1, 1, 1, 1, 1]],
     [200, [123456, 1, 1, 1, 1, 22, 123456]],
@@ -468,7 +468,7 @@ describe(`BarPlot`, () => {
     expect(long_x).toBeGreaterThan((await label_x(`a`))[0])
   })
 
-  // Start-anchored past the bar's end, the longest horizontal bar's label ran off the plot
+  // Start-anchored past the bar's end, the longest horizontal bar's label would leave the plot
   test(`keeps the longest horizontal bar's label inside the plot area`, async () => {
     const label = `a long label for the longest bar`
     const plot = await mount_sized_bar_plot({
@@ -482,7 +482,7 @@ describe(`BarPlot`, () => {
     expect(label_x + width).toBeLessThanOrEqual(clip_right + 1e-9)
   })
 
-  // plain-http pages have no crypto.randomUUID, which made every plot throw on mount
+  // plain-http pages have no crypto.randomUUID
   test(`mounts with unique clip and pattern ids without crypto.randomUUID`, async () => {
     vi.stubGlobal(`crypto`, {})
     onTestFinished(() => void vi.unstubAllGlobals())
@@ -501,7 +501,6 @@ describe(`BarPlot`, () => {
       bar: { label_rotation: 90, border_radius: 0 },
     })
     const label = plot.querySelector(`.bar-label`)
-    expect(label).not.toBeNull()
     expect(label?.getAttribute(`text-anchor`)).toBe(`end`)
     expect(label?.getAttribute(`transform`)).toBe(
       `rotate(90, ${label?.getAttribute(`x`)}, ${label?.getAttribute(`y`)})`,
@@ -679,9 +678,8 @@ describe(`BarPlot`, () => {
     expect(on_point_hover).toHaveBeenLastCalledWith(null)
   })
 
-  // NaN colour/size values are missing like null: d3 scales map NaN to undefined, which
-  // painted the marker and legend swatch black at the default radius
-  // the global `line` style (here its dash) is the fallback for series without their own
+  // NaN colour/size values are missing like null, though d3 scales map NaN to undefined. The
+  // global `line` style (here its dash) is the fallback for series without their own
   test(`line markers and legend keep the series style for NaN color/size values`, async () => {
     const values = [NaN, 1, 2, 3, 4]
     const line = { render_mode: `line`, markers: `line+points` } as const
@@ -825,7 +823,7 @@ describe(`BarPlot`, () => {
     [`series removed`, [grouped[0]]],
     [`bar removed`, [grouped[0], { ...grouped[1], x: [1], y: [6] }]],
     [`series hidden`, [grouped[0], { ...grouped[1], visible: false }]],
-    // NaN anchored the tooltip at NaN, which threw on invalid geometry; 0 draws no bar
+    // neither draws a bar
     [`NaN`, [grouped[0], { ...grouped[1], y: [6, NaN] }]],
     [`0`, [grouped[0], { ...grouped[1], y: [6, 0] }]],
   ])(
@@ -1205,10 +1203,9 @@ describe(`BarPlot`, () => {
       })
       const bar = query(plot, `path[role="button"]`)
       await fire(bar, mouse(`mousemove`))
-      expect(hover_fn).toHaveBeenCalled()
-      const data = hover_fn.mock.calls[0][0]
-      expect(data.category_label).toBe(`Alpha`)
-      expect(data.metadata).toStrictEqual({ id: 1 })
+      expect(hover_fn).toHaveBeenCalledWith(
+        expect.objectContaining({ category_label: `Alpha`, metadata: { id: 1 } }),
+      )
       // tooltip shows the category name, not its numeric index
       const tooltip_text = plot.querySelector(`.plot-tooltip`)?.textContent ?? ``
       expect(tooltip_text).toContain(`Alpha`)

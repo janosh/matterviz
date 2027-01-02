@@ -562,7 +562,7 @@ describe(`BinnedScatterPlot`, () => {
       ),
     )
     expect(tick_by_label).toMatchObject({ '1': `0%`, '10': `50%`, '100': `100%` })
-    expect(ctx.clip).toHaveBeenCalled()
+    expect(ctx.clip).toHaveBeenCalledWith()
   })
 
   test(`skips non-finite coordinates in point rendering`, async () => {
@@ -666,7 +666,7 @@ describe(`BinnedScatterPlot`, () => {
       selected_point_id: `selected`,
       ...unit_axes,
     })
-    expect(stroke).toHaveBeenCalled()
+    expect(stroke).toHaveBeenCalledWith()
     expect(Math.max(...radii)).toBeGreaterThan(4)
     // a frozen pulse still draws its first frame, so assert redraws (further arc() calls)
     const after_mount = radii.length

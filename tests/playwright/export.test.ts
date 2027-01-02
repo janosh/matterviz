@@ -138,7 +138,7 @@ for (const [name, route, toggle, tag, n_images, n_chart_groups] of [
     1,
     0,
   ],
-  // nested under a parent that re-spreads its props, which once unset the viewer's figure
+  // nested under a parent that re-spreads its props, which must not unset the figure
   [
     `a nested 3D viewer`,
     `/spectral/phonon-mode-explorer?file=NaCl-Gamma-X-band.yaml`,

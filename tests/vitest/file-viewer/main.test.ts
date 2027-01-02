@@ -179,9 +179,8 @@ test.each([`POSCAR`, `POSCAR_from_CHGCAR`])(
   },
 )
 
-// Content, not the name, decides the kind: names used to drop frames or grids or misroute files
-// JSON under a name no format claims is still JSON (the structure parser read one nested
-// structure out of a hull), while a non-JSON payload that merely starts with `[` is not
+// Content, not the name, decides the kind. JSON under a name no format claims is still JSON,
+// while a non-JSON payload that merely starts with `[` is not
 test.each([
   [`trajectories/mdanalysis-chain-dump.lammpstrj`, `md.dump`, `trajectory`],
   [`trajectories/vasp-XDATCAR-traj.gz`, `Si_run`, `trajectory`],
@@ -342,7 +341,7 @@ const hull_entries = [
   { composition: { Cu: 1 }, energy: 0, e_form_per_atom: 0, e_above_hull: 0, is_stable: true },
   { composition: { Al: 1, Cu: 1 }, energy: -0.2, e_form_per_atom: -0.1, e_above_hull: 0, is_stable: true },
 ]
-// A UTF-8 BOM survives a host's own decode (VS Code's Buffer.toString) and broke JSON.parse
+// A UTF-8 BOM survives a host's own decode (VS Code's Buffer.toString), but not JSON.parse
 test.each([``, `\uFEFF`])(`hull JSON named *convex* renders (prefix %j)`, async (prefix) => {
   const filename = `Al-Cu-convex-hull.json`
   await expect(
@@ -350,7 +349,7 @@ test.each([``, `\uFEFF`])(`hull JSON named *convex* renders (prefix %j)`, async 
   ).resolves.toMatchObject({ type: `convex_hull`, data: hull_entries, filename })
 })
 
-// Invalid orders used to fall back to the host's silently; now BrillouinZone reports them
+// BrillouinZone reports invalid orders, so they must not fall back to the host's
 test.each([
   [2, 2],
   [4, 4],
@@ -453,7 +452,7 @@ describe(`vaspout.h5 electronic routing`, () => {
     const result = await parse_file_content(scf_base64, `vaspout.h5`, true)
     expect(result.type).toBe(`trajectory`)
     const run = result.data as TrajectoryRun
-    expect(run.frame_count).toBeGreaterThanOrEqual(1)
+    expect(run.frame_count).toBe(8)
     expect(run.provenance.format).toBe(`vaspout-h5`)
 
     await load_display(result)
@@ -653,7 +652,6 @@ describe(`create_display trajectory display options`, () => {
     })
   })
 
-  // Invented keys (markers, show_grid, bin_count, ...) used to land on the wrapper div unread
   test(`plot settings reach Trajectory's scatter/histogram props under their real names`, () => {
     const defaults = {
       plot: { display: { x_grid: false } },
@@ -705,8 +703,7 @@ describe(`create_display trajectory display options`, () => {
   )
 })
 
-// A file past the host's inline limit arrives as a marker; it once fell through to the
-// structure parser and died with "XYZ frame too short"
+// A file past the host's inline limit arrives as a marker, which is no structure to parse
 describe(`LARGE_FILE markers`, () => {
   const marker = `LARGE_FILE:/data/movie.extxyz:268435456`
   const backing = trajectory_from_frames(

@@ -14,8 +14,8 @@ type Metrics = {
 const read_metrics = async (page: Page): Promise<Metrics> =>
   JSON.parse((await page.getByTestId(`perf-metrics`).textContent()) ?? `{}`) as Metrics
 
-// 12 groups x 12 subgroups x 10 leaves = 1596 nodes, the size where the pre-veil hover
-// dimming (one fill-opacity rewrite per arc) fell well below 60 fps
+// 12 groups x 12 subgroups x 10 leaves = 1596 nodes, where rewriting one fill-opacity per arc
+// on hover falls well below 60 fps
 const load_page = async (page: Page) => {
   await page.goto(`/test/sunburst-performance?top=12&mid=12&leaf=10`)
   await expect
@@ -74,9 +74,8 @@ test.describe(`Sunburst performance`, () => {
       await expect(page.locator(`.arc-paints path`)).toHaveCount(1)
       expect((await read_metrics(page)).zoom_root_id).toBe(`T0/M0`)
 
-      // All jobs retain their own hit target, but a run of identically patterned
-      // leaves paints one annulus. WebKit previously repainted the texture hundreds
-      // of times per hover (400+ ms frames for just 392 leaves).
+      // All jobs retain their own hit target, but a run of identically patterned leaves paints
+      // one annulus, else WebKit repaints the texture hundreds of times per hover.
       const paint = page.locator(`.arc-paints path`)
       const painted_path = await paint.getAttribute(`d`)
       expect(painted_path?.match(/M/g)?.length).toBe(2) // outer circle + inner hole
@@ -187,12 +186,10 @@ test.describe(`Sunburst performance`, () => {
       `zoom out: ${zoom_out_frames.frames} frames, longest ${zoom_out_frames.longest_ms.toFixed(1)} ms`,
     )
 
-    // Pre-gating a zoom rebuilt the layout and re-measured every label (~60 ms spikes at
-    // 5k arcs); zooming out remounts ~1.5k paths in one frame, hence the looser cap.
-    // longest_ms is the actual tripwire, so it is asserted first: a genuine stall then reports
-    // as a stall instead of as a frame shortfall. The frame count is only a liveness check, and
-    // its CI floor was a disguised fps threshold - a shared runner software-rendering 1.6k arcs
-    // came in at 6-7 frames per 500 ms against a floor of 9, failing all three attempts.
+    // Zooming out remounts ~1.5k paths in one frame, hence the looser cap. longest_ms is the
+    // actual tripwire, so it is asserted first: a genuine stall then reports as a stall
+    // instead of as a frame shortfall. The frame count is only a liveness check: a shared
+    // runner software-rendering 1.6k arcs manages 6-7 frames per 500 ms.
     for (const { frames, longest_ms } of [zoom_in_frames, zoom_out_frames]) {
       expect(longest_ms).toBeLessThan(IS_CI ? 400 : 150)
       expect(frames).toBeGreaterThan(IS_CI ? 3 : 15)

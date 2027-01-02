@@ -554,11 +554,10 @@ describe(`broaden_spectrum`, () => {
   })
 
   // A wide width ratio: the grid spans 10*max_width in steps of min_width/20, so ~2.4e12
-  // points, which used to hand broaden_peaks an uninterruptible fill loop (>4 min).
+  // points, a fill loop of minutes
   const wide_ratio_fwhm = (center: number) => (center === 0 ? 1e-8 : 10)
 
-  // A bad fwhm_fn surfaced downstream as "step_size must be > 0" without naming the stick;
-  // NaN and negative intensities silently gave all-NaN and all-zero curves
+  // Errors name the offending stick, not a derived quantity like step_size
   // oxfmt-ignore
   it.each([
     [`zero fwhm`, [100], [1], { fwhm: 0 }, /fwhm must be > 0/],
@@ -582,7 +581,7 @@ describe(`broaden_spectrum`, () => {
     expect(curve.y.every(Number.isFinite)).toBe(true)
   })
 
-  // The old max-1 rescaling and grid widening/cropping are gone: plain delegation, so exact
+  // Plain delegation, so exact
   it(`passes sticks (or none) straight through to broaden_peaks`, () => {
     const sticks = { x: [820, 1106, 1180], y: [0.4, 1.7, 0.9] }
     const [range, step_size, shape_factor]: [Vec2, number, number] = [[900, 1100], 0.5, 0.5]
@@ -590,14 +589,14 @@ describe(`broaden_spectrum`, () => {
     const direct = broaden_peaks(sticks, () => 12, shape_factor, range, step_size)
     expect(via_spectrum.y).toStrictEqual(direct.y)
     expect(via_spectrum.x).toStrictEqual(direct.x)
-    // sticks outside `range` still paint their tails across it (820 and 1180 are both
-    // within 20 x FWHM of the window), which is what the old grid extension existed for
+    // sticks outside `range` still paint their tails across it (820 and 1180 are both within
+    // 20 x FWHM of the window)
     expect(Math.max(...via_spectrum.y)).toBeGreaterThan(0)
     expect(broaden_spectrum({ x: [], y: [] })).toStrictEqual({ x: [], y: [] })
   })
 
-  // An absolute 1e-5 floor zeroed the whole 1e-9 curve (IR intensities in e^2/amu sit
-  // below it); with a relative floor, scaling every stick scales the curve exactly
+  // With a relative floor, scaling every stick scales the curve exactly (IR intensities in
+  // e^2/amu sit below an absolute 1e-5)
   it.each([1e-9, 1e9])(
     `broadens to the same profile with intensities scaled by %f`,
     (scale) => {
@@ -644,8 +643,7 @@ it(`to_transmittance puts the baseline at 1 and the strongest absorption at 0`, 
   expect(to_transmittance(wide)[999]).toBe(0)
 })
 
-// A negative index used to fall into the Gamma-search branch and report "no Gamma point",
-// which says nothing about the index the caller actually passed
+// A negative index is reported as such, not as "no Gamma point"
 const off_gamma: PhononModeData = {
   ...nacl_data,
   qpoints: [{ ...nacl_data.qpoints[0], q_position: [0.5, 0, 0] }],
@@ -714,8 +712,7 @@ describe(`parse_phonon_modes`, () => {
         // Frequencies come back in the order the file declares them (no sorting). The
         // fixtures are written to 14 decimals, hence the 1e-12 comparison.
         expect(mode.frequency, label).toBeCloseTo(expected_freqs[mode_idx], 12)
-        expect(mode.eigenvector, label).not.toBeNull()
-        if (!mode.eigenvector) continue
+        if (!mode.eigenvector) throw new Error(`${label} has no eigenvector`)
         // [n_atoms][3] complex layout
         expect(mode.eigenvector).toHaveLength(n_atoms)
         for (const atom_block of mode.eigenvector) expect(atom_block).toHaveLength(3)
@@ -932,8 +929,8 @@ describe(`IrRamanSpectrum component`, () => {
       await type_into(fwhm_input, String(reset_width * 2))
       await reset_section(`broadening`)
       expect(Number(fwhm_input.value)).toBe(reset_width)
-      // Bounds from the plotted range (padded 8 FWHM around a single peak) rose 1.6x on each
-      // drag to the max, so the width ran away without limit
+      // Bounds from the plotted range (padded 8 FWHM around a single peak) would rise 1.6x on
+      // each drag to the max
       const bounds = [fwhm_input.min, fwhm_input.max]
       for (let drag = 0; drag < 3; drag++) {
         await type_into(fwhm_input, fwhm_input.max)

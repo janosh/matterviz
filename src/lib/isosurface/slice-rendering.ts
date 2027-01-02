@@ -174,19 +174,19 @@ export function contour_segments(
   // A crossing on a cell edge moves from the edge midpoint to where the field equals the
   // threshold (d3's smoothLinear).
   const place = (coord_x: number, coord_y: number, threshold: number, out: number[]) => {
+    out[0] = coord_x
+    out[1] = coord_y
     if (Number.isInteger(coord_x)) {
       const row = coord_y - 0.5
       const left = values[row * width + coord_x - 1]
       const right = values[row * width + coord_x]
-      coord_x = coord_x + (threshold - left) / (right - left) - 0.5
+      out[0] = coord_x + (threshold - left) / (right - left) - 0.5
     } else {
       const col = coord_x - 0.5
       const below = values[(coord_y - 1) * width + col]
       const above = values[coord_y * width + col]
-      coord_y = coord_y + (threshold - below) / (above - below) - 0.5
+      out[1] = coord_y + (threshold - below) / (above - below) - 0.5
     }
-    out[0] = coord_x
-    out[1] = coord_y
   }
   const [start, end] = [
     [0, 0],

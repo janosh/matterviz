@@ -172,7 +172,7 @@ describe(`one_sided_periodogram`, () => {
     )
     // a weight enters as its square root on the amplitudes, so sqrt(2)^2 costs a few ulp
     expect(scaled.power[7] / (base.power[7] * 18)).toBeCloseTo(1, 14)
-    // components packed two per FFT once cancelled the smaller one: 2e16 +- 2 both round to 2e16
+    // packed two per FFT, 2e16 +- 2 both round to 2e16 and the smaller component cancels
     const tiny = Float64Array.of(0, 1e16, 1, 0, 0, -1e16, -1, 0)
     const packed = one_sided_periodogram(tiny, 2, 1, {
       ...plain,

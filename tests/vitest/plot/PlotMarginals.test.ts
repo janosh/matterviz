@@ -160,7 +160,7 @@ describe(`PlotMarginals integration`, () => {
       }))
       const before = path_of(panned)
       const sorts_before = n_sorts()
-      expect(sorts_before).toBeGreaterThan(0)
+      expect(sorts_before).toBe(1)
       // takes in 0, which a null must not turn into
       const range: Vec2 = [-1, n_points * 0.8]
       ranges.set(`x`, range)
@@ -187,11 +187,9 @@ describe(`PlotMarginals integration`, () => {
 
   test(`marginals=true renders top + right histogram strips with bars`, async () => {
     const root = await mount_scatter({ marginals: true })
-    expect(root.querySelector(`.marginal-top`)).not.toBeNull()
-    expect(root.querySelector(`.marginal-right`)).not.toBeNull()
     expect(root.querySelector(`.marginal-bottom`)).toBeNull()
-    expect(root.querySelectorAll(`.marginal-top rect`).length).toBeGreaterThan(0)
-    expect(root.querySelectorAll(`.marginal-right rect`).length).toBeGreaterThan(0)
+    expect(root.querySelectorAll(`.marginal-top rect`)).toHaveLength(10) // one per distinct x
+    expect(root.querySelectorAll(`.marginal-right rect`)).toHaveLength(9)
   })
 
   test(`enabling a top marginal shrinks the plot area (pad growth)`, async () => {
@@ -318,7 +316,7 @@ describe(`PlotMarginals integration`, () => {
       },
     })
     const paths = [...root.querySelectorAll(`.marginal-top path`)]
-    expect(paths.length).toBeGreaterThan(0)
+    expect(paths).toHaveLength(2) // fill and line
     for (const path of paths) {
       expect(path.getAttribute(`d`) ?? ``).not.toMatch(/NaN|Infinity/)
     }
@@ -334,7 +332,7 @@ describe(`PlotMarginals integration`, () => {
       series: x2_only,
       marginals: { top: { type: `histogram`, axis: `x2` } },
     })
-    expect(x2_top.querySelectorAll(`.marginal-top rect`).length).toBeGreaterThan(0)
+    expect(x2_top.querySelectorAll(`.marginal-top rect`)).toHaveLength(10)
   })
 
   // the marginal binds to the value axis, so its default side follows orientation: BarPlot's
@@ -427,7 +425,6 @@ describe(`marginal hover tooltips`, () => {
     expect(root.querySelector(`.plot-tooltip`)).toBeNull()
 
     const tooltip = await hover_strip(root)
-    expect(tooltip).not.toBeNull()
     expect(tooltip?.textContent).toContain(`range`)
     // tooltip is portaled out of the <svg> (an svg can't host an HTML tooltip) into the wrapper
     expect(tooltip?.closest(`svg`)).toBeNull()
@@ -566,7 +563,7 @@ describe(`marginal value-axis`, () => {
   // of the default top CDF value-axis are asserted together
   test(`Histogram default top CDF value-axis: title, percent ticks, and x-strip geometry`, async () => {
     const root = await mount_histogram({ series: hist_series, marginals: true })
-    expect(root.querySelectorAll(`.marginal-top path`).length).toBeGreaterThan(0) // cdf line
+    expect(root.querySelectorAll(`.marginal-top path`)).toHaveLength(2) // cdf fill and line
     const axis = query(root, `.marginal-axis-top`)
     expect(axis.querySelector(`.marginal-axis-title`)?.textContent).toBe(`CDF`)
     // CDF domain is [0,1] -> nice ticks [0,0.5,1] as percentages; the baseline 0% tick is dropped

@@ -29,8 +29,7 @@ const EQUAL_MASS_PAIRS = [
   [`Ts`, `Og`],
 ] as const
 
-// IUPAC standard atomic weights without the uncertainty digit, which was fused onto them
-// (207.2(1) stored as 207.21), skewing ASE velocities and densities
+// IUPAC standard atomic weights without the uncertainty digit (207.2(1) is not 207.21)
 test.each([
   [`Pb`, 207.2],
   [`Fe`, 55.845],
@@ -167,8 +166,6 @@ test.each([
 })
 
 // Wikipedia's element data pages, which pymatgen matches except Pm melting and Pr boiling.
-// The old values (Nd affinity 184.87 kJ/mol above O's 141, Pm melting at Pr's 1204 K, Er
-// boiling at Tb's 3503 K) put wrong colors on periodic-table heatmaps.
 test.each([
   [`electron_affinity`, { Ga: 29.06, Ce: 57.91, Pr: 10.54, Nd: 9.406, Gd: 20.5, Tb: 12.67 }],
   [`electron_affinity`, { Dy: 1.45, Lu: 23.04, Tl: 30.88, Th: 58.63, U: 30.39, Og: 7.72 }],
@@ -184,8 +181,8 @@ test.each([
 })
 
 // Pauling χ of thallium is valence dependent: 1.62 for Tl(I), its common state, and 2.04 for
-// Tl(III) (Allred, J. Inorg. Nucl. Chem. 17, 215 (1961)). The Tl(III) value put Tl after Ga,
-// In and Bi, so electronegativity-ordered formulas read InTlSe2 for TlInSe2.
+// Tl(III) (Allred, J. Inorg. Nucl. Chem. 17, 215 (1961)), which would put Tl after Ga, In and
+// Bi, so InTlSe2 for TlInSe2.
 test.each([
   [`TlInSe2`, `TlInSe2`],
   [`TlBiSe2`, `TlBiSe2`],
@@ -346,7 +343,7 @@ test.each([
   expect(element_from_lammps_type(atom_type)).toBe(expected)
 })
 
-// These used to be the rounded atomic weight, e.g. 64 for Cu, whose isotopes are 63 and 65
+// not the rounded atomic weight: 64 for Cu, whose isotopes are 63 and 65
 test(`neutrons are those of the most common isotope`, () => {
   const mass_numbers = { H: 1, Fe: 56, Ni: 58, Cu: 63, Br: 79, Ag: 107, Pb: 208, U: 238 }
   const picked = element_data.filter(({ symbol }) => symbol in mass_numbers)

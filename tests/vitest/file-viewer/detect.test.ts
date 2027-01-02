@@ -105,7 +105,7 @@ test.each([
   [`band_structure with empty branches`, null, { branches: [], labels_dict, kpoints: [[0, 0, 0]], bands: { '1': [[1]] }, efermi: 5.0 }],
   [`phase_diagram with 3 components (not binary)`, null, { ...binary_pd, components: [`A`, `B`, `C`] }],
   [`column table with unequal lengths`, null, { col_a: [1, 2, 3], col_b: [4, 5] }],
-  // make_volume needs a nonempty string id, so id-less grids threw on open
+  // make_volume needs a nonempty string id, so id-less grids can't open
   ...[{}, { id: `` }, { id: `  ` }, { id: 7 }].map((id_field) => [
     `volumetric grid with id ${JSON.stringify(id_field)}`, null, { ...flat_volume, ...id_field },
   ]),
@@ -148,8 +148,7 @@ describe(`scan_renderable_paths`, () => {
       expect(detect_view_type(get_value_at_path(fixture, path)), path).toBe(type)
   })
 
-  // pymatgen phonon band structures never serialise `branches`, which detection used to
-  // require, so a PhononBSDOSDoc's bands got no badge (only its DOS did)
+  // pymatgen phonon band structures never serialise `branches`
   test(`finds the phonon band structure and DOS inside a pymatgen phonon document`, () => {
     const doc = read_json_gz(`../../../src/site/phonons/mp-2667-Cs1Au1-pbe.json.gz`) as {
       phonon_bandstructure: Record<string, unknown>
@@ -213,7 +212,6 @@ test.each([
   // any numeric element counts (typeof NaN === number), not just the first one
   [`column-based with null/NaN first elements`, true, { x: [null, 2, 3], y: [NaN, 5, 6] }],
   [`row-based with null first row values`, true, [{ a: null, b: 4 }, { a: 2, b: 5 }, { a: 3, b: 6 }]],
-  // a leading null in EVERY column (or a first row of nulls) used to fail is_tabular_data
   [`column-based with all-null first elements`, true, { x: [null, 2, 3], y: [null, 5, 6] }],
   [`row-based with an all-null first row`, true, [{ a: null, b: null }, { a: 2, b: 5 }, { a: 3, b: 6 }]],
   [`column-based with 1 numeric col`, false, { name: [`Si`, `Ge`, `C`], energy: [-5.4, -4.6, -7.4] }],

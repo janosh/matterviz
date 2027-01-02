@@ -30,7 +30,7 @@ describe(`wyckoff_positions_from_moyo`, () => {
   })
 
   // moyo echoes back the atomic numbers analyze_structure handed it, so one off the table
-  // means the two disagree about the cell; a `?` row used to be printed instead
+  // means the two disagree about the cell
   test(`throws on an unknown atomic number`, () => {
     expect(() =>
       wyckoff_positions_from_moyo(make_wyckoff_dataset([[0, 0, 0]], [0], [`1a`])),
@@ -62,7 +62,6 @@ describe(`wyckoff_positions_from_moyo`, () => {
       ],
     },
     {
-      // the old ¼ + ½·min(u, 1 − u) score rated u = 1/2 WORST, so a generic 0.30 beat it
       desc: `picks the special 1/2 over a generic coordinate as orbit representative`,
       positions: [[0.3, 0.3, 0.3], ...three_sites.slice(1)],
       numbers: [1, 1, 1],
@@ -259,7 +258,7 @@ describe(`apply_symmetry_operations`, () => {
 
   // wrap_to_unit_cell only snaps within 1e-10 of 1, so x = 1 - 5e-10 survives wrapping while
   // its inversion image -x wraps to 5e-10; both round to 0.00000000 at 8 decimals and are one
-  // position (the key used to read 1.00000000 vs 0.00000000 and kept both)
+  // position
   test.each([1 - 5e-10, 1 - 1e-9, 1 - 4e-9])(
     `dedupes a position at %d against its lattice-equivalent image near 0`,
     (coord) => {

@@ -151,7 +151,7 @@ describe(`generate_plot_series`, () => {
     expect(
       generate_plot_series(rows, { include_all_properties: true }).map((srs) => srs.id),
     ).toStrictEqual([`energy`, `force_max`, `volume`])
-    // Legend labels omit units. Volume was not requested even before the two-axis cap.
+    // Legend labels omit units. Volume was not requested.
     expect(
       series.map(({ id, label, unit, visible, y_axis }) => [id, label, unit, visible, y_axis]),
     ).toStrictEqual([

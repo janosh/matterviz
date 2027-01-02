@@ -10,7 +10,8 @@ import {
 } from './shared.ts'
 
 // ORCA and OUTCAR both print Cartesian tensors as three rows, sometimes following a rule.
-export function table_start(lines: string[], idx: number): number {
+export function table_start(lines: string[], start: number): number {
+  let idx = start
   while (idx < lines.length && /^-*$/.test(lines[idx].trim())) idx++
   return idx
 }

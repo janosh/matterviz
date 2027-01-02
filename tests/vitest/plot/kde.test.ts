@@ -103,7 +103,7 @@ describe(`gaussian_kde`, () => {
   })
 
   // A far outlier stretches a fixed 100-point grid to ~5 units per step against a 0.2
-  // bandwidth. 3 points per bandwidth (capped at 2000) read the bulk's peak within 1%; the
+  // bandwidth. 3 points per bandwidth (capped at 2000) read the bulk's peak within 1%: the
   // worst case, a peak midway between grid points, reads at exp(-1/72) ~ 98.6% of its height.
   // 200.5 sits midway on a step-1/3 grid, and two samples make it outrank the range ends.
   test(`violin grid refines per bandwidth to resolve peaks`, () => {

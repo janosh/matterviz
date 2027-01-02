@@ -195,8 +195,8 @@ const axis_labels = (target: ParentNode): string[] =>
   )
 
 describe(`display modes`, () => {
-  // A frame with image atoms is not the one its worker prepared (sites, bonds and atom records
-  // were rebuilt on the main thread per frame), so they wait for pause while such frames play
+  // A frame with image atoms is not the one its worker prepared and is rebuilt on the main
+  // thread, so they wait for pause while such frames play
   test.each([
     [`hide while worker-prepared frames play`, true, false],
     [`stay while unprepared frames play`, false, true],
@@ -1230,7 +1230,7 @@ describe(`plot`, () => {
     await tick()
     await tick()
     expect(Object.values(legend_state(target))).toContain(true)
-    expect(props.visible_properties?.length).toBeGreaterThan(0)
+    expect(props.visible_properties).toStrictEqual([`temperature`])
     // a host (or legend) choice is a standing request and survives the next swap
     props.visible_properties = [`pressure`]
     props.trajectory = make_run({
@@ -1367,7 +1367,7 @@ describe(`plot`, () => {
 })
 
 // ScatterPlot pads to fit the axes shown (the y2 axis here); a side the caller pins holds
-// exactly, where fixed 60/100 px floors used to override it
+// exactly
 test(`the time-series plot keeps a caller's pinned padding`, async () => {
   const plot_area = async (padding: { r: number; b: number }) => {
     const target = await mount_default_ticked({ scatter_props: { padding } })
@@ -1507,7 +1507,6 @@ describe(`banners`, () => {
       const retry = [...target.querySelectorAll(`button`)].find(
         (button) => button.textContent.trim() === `Retry`,
       )
-      expect(retry).toBeDefined()
       retry?.click()
       await vi.waitFor(() => expect(collect_positions).toHaveBeenCalledTimes(2))
       if (kind === `rejected`)
@@ -1542,7 +1541,6 @@ describe(`panes`, () => {
     const launch_flight = [...doc_query(`.export-pane`).querySelectorAll(`button`)].find(
       (button) => button.textContent?.includes(`Plan camera flight`),
     )
-    expect(launch_flight).toBeDefined()
     launch_flight?.click()
     await tick()
     expect(props.active_pane).toBe(`flight`)
@@ -1587,7 +1585,6 @@ describe(`panes`, () => {
     const structure_flight = [...structure_export.querySelectorAll(`button`)].find((button) =>
       button.textContent?.includes(`Plan camera flight`),
     )
-    expect(structure_flight).toBeDefined()
     // the flight is the trajectory's to record: no video the structure pane could never enable
     expect(structure_export.textContent).not.toContain(`Video · AV1`)
     structure_flight?.click()

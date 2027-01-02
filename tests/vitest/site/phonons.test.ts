@@ -84,7 +84,6 @@ describe(`Phonon Module Tests`, () => {
       // Labeled qpoints must match labels_dict coordinates (within tolerance)
       for (const qpt of labeled_points) {
         const dict_coords = band_struct.labels_dict[qpt.label as string]
-        expect(dict_coords, `${identifier}: label ${qpt.label}`).toBeDefined()
         qpt.frac_coords.forEach((coord, idx) => {
           expect(
             Math.abs(coord - dict_coords[idx]),

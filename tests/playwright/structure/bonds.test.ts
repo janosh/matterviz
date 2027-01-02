@@ -399,7 +399,7 @@ test.describe(`Bond component`, () => {
         // The projected orientation can mirror left/right, but a constant mid-mix makes them match.
         expect(channel_diff(left, right), JSON.stringify({ left, right })).toBeGreaterThan(25)
         const dimmer_endpoint_max = Math.min(Math.max(...left), Math.max(...right))
-        // Gradient survives double conversion; endpoint max was 158 fixed versus 61 buggy.
+        // Gradient survives double conversion (endpoint max 158, or 61 when lost).
         expect(dimmer_endpoint_max, JSON.stringify({ left, right })).toBeGreaterThan(80)
 
         // Split: each half takes its atom's color, which mix only along the edge between them
@@ -842,8 +842,7 @@ test.describe(`Bond component`, () => {
         force: true,
         position: { x: canvas_rect.width / 2, y: canvas_rect.height / 2 },
       })
-      // Zoom in strongly enough that world-space label offsets would balloon;
-      // this keeps the regression sensitive to screen-space placement.
+      // Zoom in strongly enough that world-space label offsets would balloon.
       for (let wheel_idx = 0; wheel_idx < 8; wheel_idx++) {
         await zoom_wheel(page, -700)
       }

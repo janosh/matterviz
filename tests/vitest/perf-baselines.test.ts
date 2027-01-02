@@ -430,10 +430,10 @@ const cubic_grid = (edge: number, spacing: number): Vec3[] =>
     Math.floor(idx / edge ** 2) * spacing,
   ])
 
-// A cubic cluster of `edge`^3 atoms at 1.1 A plus one atom ejected `far` A away along x (an
-// MD blow-up frame). The stretched bounding box must not degrade the neighbour grid: a
-// cubic bin widened until the grid fits put the whole cluster in one bin and made the sweep
-// O(n^2) (50k atoms: 0.1 -> 4 s).
+// A cubic cluster of `edge`^3 atoms at 1.1 A plus one atom ejected `far` A away along x (an MD
+// blow-up frame). The stretched bounding box must not degrade the neighbour grid: a cubic bin
+// widened until the grid fits puts the whole cluster in one bin, an O(n^2) sweep (50k atoms:
+// 0.1 -> 4 s).
 const make_flyaway_cloud = (edge: number, far: number) =>
   make_molecule([...cubic_grid(edge, 1.1), [far, 0, 0] as Vec3].map((xyz) => [`C`, xyz]))
 
@@ -714,7 +714,7 @@ describe(`perf baselines`, { timeout: 120_000 }, () => {
   })
 
   // Bar geometry is one pass per series: per-bar derived values tracking the shared scales
-  // made mounting (and every pan frame) mark thousands of reactions
+  // would mark thousands of reactions on mount (and every pan frame)
   test(`Histogram 100k values x 5000 bins mount`, async () => {
     const rng = make_rng(11)
     const values = Array.from({ length: 100_000 }, () => rng() + rng() + rng())
@@ -1039,7 +1039,7 @@ describe(`perf baselines`, { timeout: 120_000 }, () => {
     })
   })
 
-  // Every kept match used to be compared against every earlier one: 19k matches took ~50 s
+  // Comparing every kept match against every earlier one takes ~50 s for these 19k
   test(`lattice match 2000 A^2 unbounded`, async () => {
     const substrate: [Vec2, Vec2] = [
       [2.556, 0],
