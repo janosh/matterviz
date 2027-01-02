@@ -169,7 +169,7 @@ describe(`XrdPlot`, () => {
     expect(text).not.toContain(`NaN`)
     // An all-empty [Infinity, 0] domain suppresses ticks instead of using [0, 90].
     if (desc === `all empty patterns`) {
-      expect(target.querySelectorAll(`.x-axis .tick`).length).toBeGreaterThan(0)
+      expect(target.querySelectorAll(`.x-axis .tick`)).toHaveLength(10) // 0 to 90 by 10
     }
   })
 
@@ -768,16 +768,16 @@ describe(`XrdPlot`, () => {
     await vi.waitFor(() => expect(busy()).toBe(`false`))
     await tick()
     const peak_count = () => target.querySelectorAll(`path[role="button"]`).length
-    const xray_peaks = peak_count()
-    expect(xray_peaks).toBeGreaterThan(0)
+    // fcc reflections up to h² + k² + l² = 27, with (333) on (511)
+    expect(peak_count()).toBe(10)
     const container = query(target, `.xrd-plot-container`)
     set_select(query<HTMLSelectElement>(target, `.toggle select`), `neutron`)
     expect(busy()).toBe(`true`)
-    expect(peak_count()).toBe(xray_peaks)
+    expect(peak_count()).toBe(10)
     expect(target.querySelector(`.xrd-empty-state`)).toBeNull()
     await vi.waitFor(() => expect(busy()).toBe(`false`))
     await tick()
-    expect(peak_count()).toBeGreaterThan(0)
+    expect(peak_count()).toBe(10)
     expect(target.querySelector(`.xrd-plot-container`)).toBe(container)
   })
 

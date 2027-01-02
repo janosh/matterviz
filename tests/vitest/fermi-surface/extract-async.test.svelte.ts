@@ -67,11 +67,9 @@ test(`worker extraction matches the main thread, sends each grid once, caches re
   expect(lattices[1]).toBe(lattices[0])
   expect_module_worker(stub.instances, `src/lib/fermi-surface/extract-worker.ts`)
   expect_worker_safe_import_graph([`src/lib/fermi-surface/extract-worker.ts`], 5) // no Svelte
-  // every mesh buffer is moved, none twice
-  for (const buffers of transfers) {
-    expect(buffers.length).toBeGreaterThan(0)
-    expect(new Set(buffers).size).toBe(buffers.length)
-  }
+  // every mesh buffer (positions, normals, indices of 1 then 3 sheets) is moved, none twice
+  expect(transfers.map((buffers) => new Set(buffers).size)).toStrictEqual([3, 9])
+  expect(transfers.map((buffers) => buffers.length)).toStrictEqual([3, 9])
   // other folding and another grid object extract anew; the grid crosses with its first
   // request only, later ones name its token
   await extract_fermi_surface_async(grid, { mu: 0, interpolation_factor: 0 })

@@ -308,6 +308,10 @@ describe(`StructureTypePlot`, () => {
     const added = make_bcc([1, 1, 1])
     props.structures = [...props.structures, { label: `added`, structure: added }]
     await vi.waitFor(() => expect(compute_spy).toHaveBeenCalledTimes(3))
-    expect(compute_spy).toHaveBeenLastCalledWith(added, { skip_csp: false }, expect.anything())
+    expect(compute_spy).toHaveBeenLastCalledWith(
+      added,
+      { skip_csp: false },
+      { signal: expect.any(AbortSignal) },
+    )
   })
 })

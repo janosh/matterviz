@@ -142,6 +142,47 @@ test(`export pane exports the whole diagram as one figure`, async () => {
   expect(result.data).toBe(`<svg/>`)
 })
 
+// What the saved file holds, read back from its bytes, against what the scene draws
+test(`GLB holds the hull, its edges and a translucent mesh and outline per drawn formula`, async () => {
+  const on_export = vi.fn()
+  const config = { formulas_to_draw: [`Fe2O3`, `FeO`], draw_formula_meshes: true }
+  const props = { entries, on_export, config }
+  const scene_props = await mount_diagram<ComponentProps<typeof ChemPotScene3D>>(props)
+  const { data, filename } = await export_via_pane(on_export, `GLB`)
+  expect(filename).toMatch(/^chempot-.+\.glb$/)
+  const glb = data as ArrayBuffer
+  const json = new Uint8Array(glb, 20, new DataView(glb).getUint32(12, true))
+  const { accessors, materials, meshes } = JSON.parse(new TextDecoder().decode(json)) as {
+    accessors: { count: number }[]
+    materials: { alphaMode?: string; pbrMetallicRoughness: { baseColorFactor?: number[] } }[]
+    meshes: {
+      primitives: { mode?: number; material: number; attributes: Record<string, number> }[]
+    }[]
+  }
+  const parts = meshes.map(({ primitives: [{ mode, material, attributes }] }) => {
+    const { alphaMode: alpha_mode, pbrMetallicRoughness: pbr } = materials[material]
+    const [red, green, blue, alpha] = pbr.baseColorFactor ?? [1, 1, 1, 1]
+    const color = `#${new THREE.Color(red, green, blue).getHexString()}`
+    const n_points = accessors[attributes.POSITION].count
+    return [mode, n_points, color, alpha_mode && alpha, `COLOR_0` in attributes]
+  })
+  const { hull_geometry, edge_geometry, formula_meshes, formula_edges } = scene_props()
+  const count = (geometry?: THREE.BufferGeometry | null) => geometry?.attributes.position.count
+  type Overlay = { geometry: THREE.BufferGeometry; color: string }
+  const overlay = (mode: number, alpha?: number) => (drawn: Overlay) => {
+    const color = `#${new THREE.Color(drawn.color).getHexString()}`
+    return [mode, count(drawn.geometry), color, alpha, false]
+  }
+  expect([formula_meshes.length, formula_edges.length]).toStrictEqual([2, 2])
+  // glTF primitive modes: 4 triangles, 1 line segments
+  expect(parts).toStrictEqual([
+    [4, count(hull_geometry), `#ffffff`, 0.4, true],
+    [1, count(edge_geometry), `#333333`, undefined, false],
+    ...formula_meshes.map(overlay(4, 0.13)),
+    ...formula_edges.map(overlay(1)),
+  ])
+})
+
 // the view alone (camera, colors, label toggles), which the diagram's JSON holds beside its
 // data; export_formats names the diagram's own formats like the standard ones
 test(`View exports the view settings on their own, export_formats narrows the pane`, async () => {

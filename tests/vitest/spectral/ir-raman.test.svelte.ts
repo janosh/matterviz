@@ -287,7 +287,7 @@ describe(`raman_invariants`, () => {
   it(`activities come from the tensor invariants unless precomputed ones are given`, () => {
     const expected = raman_invariants(co2_raman_tensors[7]).activity // CO2 nu1
     expect(co2_spectrum.modes[7].raman_activity).toBeCloseTo(expected, 12)
-    expect(expected).toBeGreaterThan(0)
+    expect(expected).toBeCloseTo(45 * (3.5 / 3) ** 2 + 7 * 1.4 ** 2, 10) // diag(0.7, 0.7, 2.1)
     const raman_activities = co2_data.qpoints[0].modes.map((_mode, idx) => idx)
     const overridden = spectrum_from_phonon_data(co2_data, co2_born_data, {
       raman_tensors: co2_raman_tensors,

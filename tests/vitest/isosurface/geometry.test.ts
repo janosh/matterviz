@@ -287,7 +287,7 @@ describe(`compute_isosurface_geometries`, () => {
     const { prepared, surface } = cubic_mesh(volume, 0.9)
     expect(prepared.grid.dims).toStrictEqual([25, 25, 25]) // planes 47..53 at 4 samples per interval
     expect(Math.max(...prepared.grid.values)).toBe(1)
-    expect(surface.indices.length).toBeGreaterThan(0)
+    expect(surface.indices).toHaveLength(24) // an octahedron
   })
 
   // A focus whose native-sample crop already misses the budget must skip the whole-source

@@ -487,7 +487,7 @@ describe(`Wigner-Seitz folding and preview resolution`, () => {
     expect(max_outside).toBeLessThan(2e-7)
     expect(max_off_face).toBeLessThan(2e-5)
     expect(n_unpaired).toBe(0)
-    expect(n_moved).toBeGreaterThan(0)
+    expect(n_moved).toBe(1)
     const cubic = make_band_data(12, sphere, { periodic: true, fermi_energy: 0.3 })
     const [cubic_sheet] = extract_fermi_surface(cubic).isosurfaces
     expect(fold_to_wigner_seitz(cubic_sheet, IDENTITY_MATRIX3)).toBe(cubic_sheet)

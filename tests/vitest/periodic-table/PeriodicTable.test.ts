@@ -27,8 +27,12 @@ import {
 } from '../setup.ts'
 import { CATEGORY_COUNTS } from '../test-fixtures.ts'
 
-// the demo's page URL, as the address bar shows it
-const page_url = (): string => location.href.slice(location.origin.length)
+// The demo's page URL, as the address bar shows it once its delayed write is due (fake timers)
+const written_url = async (): Promise<string> => {
+  await tick()
+  vi.advanceTimersByTime(300)
+  return location.href.slice(location.origin.length)
+}
 
 const mouseenter = new MouseEvent(`mouseenter`)
 const mouseleave = new MouseEvent(`mouseleave`)
@@ -74,6 +78,7 @@ describe(`PeriodicTable`, () => {
     history.replaceState(null, ``, `/periodic-table`)
     selected.category = null
     Object.assign(colors.category, DEFAULT_CATEGORY_COLORS)
+    vi.useRealTimers()
   })
   // hiding tile symbols also drops the default La-Lu/Ac-Lr inset tiles
   const hidden_content = { show_symbol: false, show_name: false, show_number: false }
@@ -365,10 +370,11 @@ describe(`PeriodicTable`, () => {
   })
 
   test(`demo rejects an unsupported heatmap key and uses automatic tile contrast`, async () => {
+    vi.useFakeTimers({ toFake: [`setTimeout`, `clearTimeout`] })
     // URL rewrites must not drop the fragment
     history.replaceState(null, ``, `/periodic-table?heatmap=phase#test-anchor`)
     mount(PeriodicTableDemo, { target: document.body })
-    await vi.waitFor(() => expect(page_url()).toBe(`/periodic-table#test-anchor`))
+    expect(await written_url()).toBe(`/periodic-table#test-anchor`)
     expect(document.querySelector(`.periodic-table .value`)).toBeNull()
 
     doc_query(`ul.options > li`).click()
@@ -387,12 +393,11 @@ describe(`PeriodicTable`, () => {
     expect(new Set([...tiles].map((tile) => tile.style.color))).toStrictEqual(
       new Set([`white`, `black`]),
     )
-    await vi.waitFor(() =>
-      expect(page_url()).toBe(`/periodic-table?heatmap=${heatmap_key}#test-anchor`),
-    )
+    expect(await written_url()).toBe(`/periodic-table?heatmap=${heatmap_key}#test-anchor`)
   })
 
   test(`demo preserves missing element properties instead of coloring them as zero`, async () => {
+    vi.useFakeTimers({ toFake: [`setTimeout`, `clearTimeout`] })
     history.replaceState(null, ``, `/periodic-table?heatmap=electronegativity`)
     mount(PeriodicTableDemo, { target: document.body })
     await tick()
@@ -407,7 +412,7 @@ describe(`PeriodicTable`, () => {
     doc_query(`form .multiselect ul.selected button.remove`).click()
     await tick()
     expect(doc_query(`form .multiselect ul.selected`).textContent?.trim()).toBe(``)
-    await vi.waitFor(() => expect(page_url()).toBe(`/periodic-table`))
+    expect(await written_url()).toBe(`/periodic-table`)
   })
 
   test(`gap prop overrides --ptable-gap and the f-block spacer sits in grid row 8`, () => {

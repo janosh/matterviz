@@ -179,7 +179,7 @@ const frame_charts: FrameChart[] = [
       annotation: `dodges the point labels`, // during a pan too, which must not re-solve it
     }),
     dense_props: () => {
-      const grid = Array.from({ length: 400 }, (_, idx) => [idx % 20, Math.floor(idx / 20)])
+      const grid = Array.from({ length: 144 }, (_, idx) => [idx % 12, Math.floor(idx / 12)])
       return {
         series: [`A`, `B`].map((label, series_idx) => ({
           x: grid.map(([col]) => col + series_idx * 0.5),

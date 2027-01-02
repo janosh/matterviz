@@ -1020,8 +1020,7 @@ describe(`scales`, () => {
     test(`forward transform maps domain ends to range ends and 0 to the symmetric midpoint`, () => {
       const positive = scale_arcsinh(1).domain([0, 100]).range([0, 100])
       expect([positive(0), positive(100)]).toStrictEqual([0, 100])
-      expect(positive(50)).toBeGreaterThan(0)
-      expect(positive(50)).toBeLessThan(100)
+      expect(positive(50)).toBeCloseTo((100 * Math.asinh(50)) / Math.asinh(100), 10)
       const symmetric = scale_arcsinh(1).domain([-100, 100]).range([0, 100])
       expect([symmetric(-100), symmetric(0), symmetric(100)]).toStrictEqual([0, 50, 100])
     })

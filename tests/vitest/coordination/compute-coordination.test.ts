@@ -448,7 +448,7 @@ describe(`CoordinationBarPlot`, () => {
       const expected = simple_cubic.sites.flatMap(({ species }, idx) =>
         species[0].element === element && coordination_nums[idx] === Number(cn) ? [idx] : [],
       )
-      expect(expected.length).toBeGreaterThan(0)
+      expect(expected).toHaveLength(2)
       expect(on_sites_hover).toHaveBeenLastCalledWith([
         { label: `Structure`, structure: simple_cubic, site_indices: expected },
       ])

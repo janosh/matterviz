@@ -276,7 +276,7 @@ describe(`density_contours`, () => {
       opts,
     )
     expect(moderate?.[0]).toBeGreaterThan(0)
-    expect(density_contours(zoomed_xs, ys, opts).length).toBeGreaterThan(0)
+    expect(density_contours(zoomed_xs, ys, opts)).toHaveLength(1)
   })
 
   test(`separate clusters give one ring each, outermost level first`, () => {

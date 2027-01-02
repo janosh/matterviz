@@ -187,14 +187,20 @@ describe(`Sunburst`, () => {
 
   // props that remove a feature's DOM when switched off
   test.each([
-    [`show_labels`, `.arc-label`, {}, { show_labels: false }],
-    [`export_formats`, `button.export-toggle`, {}, { export_formats: [] }],
-    [`show_breadcrumbs`, `.breadcrumbs`, { zoom_root_id: `A` }, { show_breadcrumbs: false }],
-  ] as const)(`turning off %s removes %s`, async (_prop, selector, extra, off) => {
+    [`show_labels`, `.arc-label`, {}, { show_labels: false }, 4],
+    [`export_formats`, `button.export-toggle`, {}, { export_formats: [] }, 1],
+    [
+      `show_breadcrumbs`,
+      `.breadcrumbs`,
+      { zoom_root_id: `A` },
+      { show_breadcrumbs: false },
+      1,
+    ],
+  ] as const)(`turning off %s removes %s`, async (_prop, selector, extra, off, n_shown) => {
     // each mount lives in its own container, so both variants can coexist
     const shown = await mount_sized_sunburst({ data: tree, ...extra })
     const hidden = await mount_sized_sunburst({ data: tree, ...extra, ...off })
-    expect(shown.querySelectorAll(selector).length).toBeGreaterThan(0)
+    expect(shown.querySelectorAll(selector)).toHaveLength(n_shown)
     expect(hidden.querySelectorAll(selector)).toHaveLength(0)
   })
 
@@ -894,12 +900,10 @@ describe(`icicle shape`, () => {
         (element) => element.getAttribute(`transform`) ?? ``,
       )
       // narrow cells use vertical labels, the wide one stays horizontal
-      expect(
-        transforms.filter((transform) => transform.includes(`rotate(-90)`)).length,
-      ).toBeGreaterThan(0)
-      expect(
-        transforms.filter((transform) => !transform.includes(`rotate`)).length,
-      ).toBeGreaterThan(0)
+      expect(transforms.filter((transform) => transform.includes(`rotate(-90)`))).toHaveLength(
+        10,
+      )
+      expect(transforms.filter((transform) => !transform.includes(`rotate`))).toHaveLength(1)
     }, 20)
   })
 })

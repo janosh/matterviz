@@ -249,7 +249,8 @@ describe(`compute_marginal_curve`, () => {
   ] as const)(`histogram %s`, (_desc, positions, weights, over, range_in, expected) => {
     const curve = compute(positions, over, [range_in[0], range_in[1]], `linear`, weights)
     expect(sum_bins(curve)).toBeCloseTo(expected, 6)
-    expect(as_bars(curve).max).toBeGreaterThan(0)
+    const { bins, max } = as_bars(curve)
+    expect(max).toBe(Math.max(...bins.map(({ value }) => value)))
   })
 
   // density (unlike probability) integrates to 1: sum(value_i * bin_width_i) == 1
@@ -347,6 +348,7 @@ describe(`compute_marginal_curve`, () => {
     const { points, max } = as_line(curve)
     expect(points.length).toBeGreaterThanOrEqual(100)
     expect(max).toBeGreaterThan(0)
+    expect(max).toBe(Math.max(...points.map(({ value }) => value)))
     expect(points.every((point) => Number.isFinite(point.value) && point.value >= 0)).toBe(
       true,
     )

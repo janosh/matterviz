@@ -132,7 +132,7 @@ describe(`phase_disagreement`, () => {
       ),
     }
     const temps = [100, 450, 900]
-    expect(phase_disagreement(renamed, eutectic, temps).fraction).toBeGreaterThan(0)
+    expect(phase_disagreement(renamed, eutectic, temps).fraction).toBeCloseTo(2 / 3, 12)
     const name_of = (id: string) => (id === `A` ? `FCC_A1` : undefined)
     expect(phase_disagreement(renamed, eutectic, temps, name_of)).toStrictEqual({
       segments: [],

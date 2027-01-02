@@ -117,7 +117,7 @@ describe(`ternary_grid_lines`, () => {
       const away =
         (line.from[0] - centroid_x) * line.outward[0] +
         (line.from[1] - centroid_y) * line.outward[1]
-      expect(away).toBeGreaterThan(0)
+      expect(away).toBeCloseTo(Math.sqrt(3) / 6, 12) // the unit triangle's inradius
     }
   })
 

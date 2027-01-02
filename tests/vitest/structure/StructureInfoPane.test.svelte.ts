@@ -269,7 +269,7 @@ describe(`StructureInfoPane`, () => {
           expect(rdf_spy).toHaveBeenCalledWith(
             structure,
             { cutoff: 8, n_bins: 80, pbc: undefined, mode: `full` },
-            expect.anything(),
+            expect.any(Function),
           )
       : () => expect(cn_spy).toHaveBeenCalledWith(structure, { strategy: `explicit_only` })
     // the first import compiles three plot modules: slow on CI, under testTimeout

@@ -140,11 +140,11 @@ describe(`HullSelection: copy and hover preview`, () => {
 // identities: selection, hover and popups match id-less entries by identity. The gas controls'
 // config is only exposed for a gas some entry's elements derive from (O2, not N2, for Li-O).
 it.each([
-  [0.5, `N2`],
-  [0.05, `O2`],
+  [0.5, `N2`, 4],
+  [0.05, `O2`, 3], // drops Li2O, 0.167 eV above the Li-LiO line
 ] as const)(
   `hull distance threshold %s keeps the marked plot entries (%s enabled)`,
-  (threshold, gas) => {
+  (threshold, gas, n_shown) => {
     const entries = [
       make_phase({ Li: 1 }),
       make_phase({ O: 1 }),
@@ -182,7 +182,7 @@ it.each([
     expect(before.filter(({ marker }) => marker)).toHaveLength(2)
     max_hull_dist = threshold
     flushSync()
-    expect(pipeline.plot_entries.length).toBeGreaterThan(0)
+    expect(pipeline.plot_entries).toHaveLength(n_shown)
     for (const plot_entry of pipeline.plot_entries) expect(before).toContain(plot_entry)
     expect(pipeline.gas_config?.enabled_gases).toStrictEqual(gas === `O2` ? [`O2`] : undefined)
     destroy()

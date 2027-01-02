@@ -503,7 +503,7 @@ describe(`compute_xrd_pattern edge cases`, () => {
     const tic = make_rocksalt(4.328, `Ti`, `C`)
     const electron = { radiation: `electron`, accelerating_voltage: 200 } as const
     const pattern = compute_xrd_pattern(tic, electron)
-    expect(pattern.x.length).toBeGreaterThan(0)
+    expect(pattern.x).toHaveLength(76) // fcc shells up to h² + k² + l² = 226
     expect(Math.max(...pattern.x)).toBeLessThanOrEqual(5)
     expect(pattern.y.every(Number.isFinite)).toBe(true)
     // the X-ray default range, set explicitly, is refused
@@ -690,7 +690,8 @@ describe(`radiation types`, () => {
         wavelength: radiation === `electron` ? electron_wavelength(200) : CU_KA,
         two_theta_range: radiation === `electron` ? [0, 3] : [0, 90],
       })
-      expect(pattern.x.length).toBeGreaterThan(0)
+      // fcc shells up to h² + k² + l² = 81 (electron) and 15
+      expect(pattern.x).toHaveLength(radiation === `electron` ? 28 : 5)
       expect(
         pattern.y.every((intensity) => Number.isFinite(intensity) && intensity >= 0),
       ).toBe(true)
@@ -781,7 +782,7 @@ describe(`radiation types`, () => {
     const electron = (options: XrdOptions) =>
       compute_xrd_pattern(tic, { radiation: `electron`, two_theta_range: [0, 3], ...options })
     const by_voltage = electron({ accelerating_voltage: 200 })
-    expect(by_voltage.x.length).toBeGreaterThan(0)
+    expect(by_voltage.x).toHaveLength(28)
     expect(by_voltage).toStrictEqual(electron({ wavelength: electron_wavelength(200) }))
   })
 
@@ -993,23 +994,24 @@ describe(`compute_xrd_pattern options`, () => {
 
   // Both wavelength input forms are accepted, x comes out sorted inside two_theta_range and
   // every parallel array lines up with it. a = 4 puts (100) at 22.2°, inside both windows.
-  test.each<[XrdOptions[`wavelength`], Vec2]>([
-    [CU_KA, [0, 30]],
-    [`CuKa`, [10, 60]],
+  test.each<[XrdOptions[`wavelength`], Vec2, number]>([
+    [CU_KA, [0, 30], 1],
+    [`CuKa`, [10, 60], 12], // six shells, each a Kα1/Kα2 doublet
     [
       [
         { wavelength: 1.5, weight: 1 },
         { wavelength: 0.75, weight: 0.1 },
       ],
       [10, 60],
+      24, // the shells up to h² + k² + l² = 28 at λ/2, where all of λ's lines land too
     ],
-  ])(`wavelength %p over two_theta_range %j`, (wavelength, two_theta_range) => {
+  ])(`wavelength %p over two_theta_range %j`, (wavelength, two_theta_range, n_peaks) => {
     const { x: angles, ...rest } = compute_xrd_pattern(make_simple_cubic_structure(4), {
       wavelength,
       two_theta_range,
     })
     const [min_angle, max_angle] = two_theta_range
-    expect(angles.length).toBeGreaterThan(0)
+    expect(angles).toHaveLength(n_peaks)
     expect(angles.every((angle) => angle >= min_angle && angle <= max_angle)).toBe(true)
     expect(angles).toStrictEqual(angles.toSorted((ang_a, ang_b) => ang_a - ang_b))
     for (const key of [`y`, `hkls`, `d_hkls`, `peak_lines`] as const) {

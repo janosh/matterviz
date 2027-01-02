@@ -475,7 +475,6 @@ describe(`total scattering-weighted PDF`, () => {
       const [xray, neutron] = [nih_pdf(`xray`), nih_pdf(`neutron`)]
       const cross_bin = bin_at(xray, NIH_A / 2)
       const like_bin = bin_at(xray, NIH_A / Math.SQRT2)
-      expect(cross_bin).toBeGreaterThan(0)
       expect(like_bin).toBeGreaterThan(cross_bin)
 
       // Only the Ni-H partial is nonzero at a/2, so its weight alone sets the sign there.

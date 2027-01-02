@@ -631,7 +631,7 @@ test.each([
     const classes = [`side_by_side`, `spectrum_stacked`]
     const active = classes.filter((name) => plot_pane.classList.contains(name))
     expect(active).toStrictEqual(layout ? [layout] : [])
-    expect(plot_pane.querySelectorAll(`line.mode-stick`).length).toBeGreaterThan(0)
+    expect(plot_pane.querySelectorAll(`line.mode-stick`)).toHaveLength(3) // optical
   })
   // bands beside or above the spectrum make a second plot, spanning the same frequencies
   const plots = [...plot_pane.querySelectorAll(`.scatter`)]
@@ -650,7 +650,7 @@ test(`links spectrum peaks and Γ-point bands on hover`, async () => {
   const target = render({ selection: { qpoint_idx: 0, mode_idx: 0 } })
   const plot_pane = await vi.waitFor(() => query(target, `.plot-pane`))
   await vi.waitFor(() =>
-    expect(plot_pane.querySelectorAll(`.scatter line.mode-stick`).length).toBeGreaterThan(0),
+    expect(plot_pane.querySelectorAll(`.scatter line.mode-stick`)).toHaveLength(3),
   )
   const [bands_plot, spectrum_plot] = [...plot_pane.querySelectorAll(`.scatter`)]
   // pointer coordinates below are plot pixels, so put each plot at the viewport origin

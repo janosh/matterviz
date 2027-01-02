@@ -854,8 +854,7 @@ describe(`convex hull replacement state`, () => {
       canvas.dispatchEvent(
         new MouseEvent(`mousemove`, { bubbles: true, clientX: 100, clientY: 100 }),
       )
-      expect(() => flushSync()).not.toThrow()
-
+      flushSync()
       expect(document.querySelector(`[data-has-hover="true"]`)).not.toBeNull()
     },
   )
@@ -1070,9 +1069,7 @@ describe(`convex hull replacement state`, () => {
       await mount_harness({ dim })
       // it painted at all to begin with
       await vi.waitFor(() => expect(clears.base).toBeGreaterThan(0))
-
-      const initial_builds = builds.mock.calls.length
-      expect(initial_builds).toBeGreaterThan(0)
+      expect(builds).toHaveBeenCalledOnce()
       for (const toggle of [
         `toggle-hull-labels`,
         `toggle-hull-category`,
@@ -1081,11 +1078,11 @@ describe(`convex hull replacement state`, () => {
         const before = clears.base
         button(toggle).click()
         await vi.waitFor(() => expect(clears.base).toBeGreaterThan(before))
-        expect(builds).toHaveBeenCalledTimes(initial_builds)
+        expect(builds).toHaveBeenCalledOnce()
       }
       button(`replace-convex-entries`).click()
       await tick()
-      expect(builds.mock.calls.length).toBeGreaterThan(initial_builds)
+      expect(builds).toHaveBeenCalledTimes(2)
     },
   )
 

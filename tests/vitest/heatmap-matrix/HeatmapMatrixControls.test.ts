@@ -85,7 +85,7 @@ describe(`HeatmapMatrixControls`, () => {
         .map((label) => label.textContent)
     const initial_full = labels(0)
     const initial_subset = labels(1)
-    expect(initial_full.length).toBeGreaterThan(0)
+    expect(initial_full).toStrictEqual([`H`, `Li`, `Be`, `Co`, `Ni`, `Cu`])
     set_select(orderings[1], `atomic_mass`)
     await tick()
     const reordered_subset = labels(1)

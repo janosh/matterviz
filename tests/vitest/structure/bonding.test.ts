@@ -1520,11 +1520,11 @@ describe(`neighbor_query`, () => {
   const stream_error = (positions: Vec3[], cutoff: number, given?: Float64Array) => {
     const structure = si_cloud(positions)
     const options = { cutoff, pbc: NO_PBC }
-    const list = neighbor_list.neighbor_query(structure, options)
     const expected = given ?? contact_table(positions.length)
     let remaining = 0
     if (given) for (const dist of given) remaining += Number(dist >= 0)
     else {
+      const list = neighbor_list.neighbor_query(structure, options)
       for (const [center, slot] of slots(list)) {
         const key = center * positions.length + list.neighbors[slot]
         remaining += Number(expected[key] < 0) // a repeated contact counts once

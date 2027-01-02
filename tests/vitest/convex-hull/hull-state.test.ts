@@ -87,7 +87,7 @@ describe(`compute_hull_model`, () => {
       )
       expect(facet_entries.every((entry) => !entry.exclude_from_hull)).toBe(true)
       const stable_vertices = facet_entries.filter((entry) => entry.entry_id === `stable`)
-      expect(stable_vertices.length).toBeGreaterThan(0)
+      expect(stable_vertices).toHaveLength(dim) // one facet per corner it replaces
       for (const entry of stable_vertices) {
         expect(entry).toMatchObject({ e_above_hull: 0, is_stable: true })
         expect(entry).toBe(model.entries.find((candidate) => candidate.entry_id === `stable`))

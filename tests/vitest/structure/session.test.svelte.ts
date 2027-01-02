@@ -1049,14 +1049,14 @@ describe(`edit-atoms`, () => {
     const notice = `Cannot edit fractional coordinates: lattice is singular`
     const notice_count = () => notices.filter((msg) => msg === notice).length
     for (let step = 0; step < 10; step++) {
-      expect(() => session.move_sites([0], [0.1, 0, 0])).not.toThrow()
+      session.move_sites([0], [0.1, 0, 0])
       flushSync()
     }
     expect(host.structure?.sites[0].xyz).toStrictEqual([expect.closeTo(1.5, 9), 1, 0])
     expect(host.structure?.sites[0].abc).toStrictEqual([0.1, 0.2, 0])
     expect(notice_count(), `10 drag moves -> 1 notice`).toBe(1)
 
-    expect(() => session.add_atom([2, 2, 0], `O`)).not.toThrow()
+    session.add_atom([2, 2, 0], `O`)
     flushSync()
     const added = host.structure?.sites[2]
     expect(added?.species[0].element).toBe(`O`)

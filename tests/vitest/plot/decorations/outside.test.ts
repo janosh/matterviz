@@ -466,7 +466,7 @@ describe(`build_obstacles_norm`, () => {
     const other = { points: [{ x: 0.5, y: 0.5 }, { x: 0.6, y: 0.1 }], draws_line: true }
     const first = build_obstacles_norm([other, mark], 300, 200)
     const first_reads = counter.reads
-    expect(first_reads).toBeGreaterThan(0)
+    expect(first_reads).toBe(raw.length)
     expect(build_obstacles_norm([other, mark], 300, 200)).toStrictEqual(first)
     expect(build_obstacles_norm([mark], 300, 200)).toStrictEqual(
       build_obstacles_norm([{ points: raw, draws_line: true }], 300, 200),

@@ -172,7 +172,7 @@ describe(`broaden_peaks`, () => {
       broaden_peaks({ x: [0], y: [1] }, () => 1, shape, [0, 5], 5).y[1]
     // Power-of-two weights make the expected scaling exact for each component.
     const gaussian = at_five_fwhm(0)
-    expect(gaussian).toBeGreaterThan(0)
+    expect(gaussian / (2 * Math.sqrt(Math.LN2 / Math.PI) * 2 ** -100)).toBeCloseTo(1, 12)
     expect(at_five_fwhm(eta)).toBe((1 - eta) * gaussian + eta * at_five_fwhm(1))
   })
 

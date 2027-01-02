@@ -536,7 +536,7 @@ describe(`compute_polyhedra`, () => {
         provenance: { ...provenance, polyhedron_center: undefined },
       })),
     }
-    expect(compute_polyhedra(unstamped, bonds, options).length).toBeGreaterThan(0)
+    expect(compute_polyhedra(unstamped, bonds, options)).toHaveLength(6) // not the two CN 3 tips
   })
 
   test(`explicit bonds with cell_shift close polyhedra across the cell boundary`, () => {

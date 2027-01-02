@@ -194,7 +194,6 @@ describe(`periodic unwrapping`, () => {
     [`a face-crossing frame`, wrapped_frames, crossing_frame],
     [`frame 1, seeded from the frame-0 cell`, shifted, 1],
   ])(`a null lattice at %s does not corrupt the unwrap`, (_label, frames, null_idx) => {
-    expect(null_idx).toBeGreaterThan(0)
     expect(frames[null_idx][0][0]).toBeLessThan(frames[null_idx - 1][0][0]) // wrapped here
     const reference = compute_msd(build_positions(frames, { lattice: box }))
     const with_gap = build_positions(frames, { lattice: box })

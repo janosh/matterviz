@@ -325,7 +325,6 @@ describe(`FormulaFilter`, () => {
       })
       open_examples()
       const example_btn = example_tags().find((btn) => btn.textContent === `Co,Ni`)
-      expect(example_btn).toBeDefined()
       example_btn?.click()
       flushSync()
       expect(on_change).toHaveBeenLastCalledWith(`Co,Ni`, `elements`)

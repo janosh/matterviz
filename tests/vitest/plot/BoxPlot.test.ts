@@ -74,13 +74,16 @@ describe(`BoxPlot`, () => {
     `renders with %s`,
     async (_label, props) => {
       const plot = await mount_sized_box_plot(props)
-      const expected = rendered_box_count(props.series)
+      const { series = [] } = props
+      const expected = rendered_box_count(series)
       expect(plot.querySelectorAll(`.box-series`)).toHaveLength(expected)
       expect(plot.querySelectorAll(`g.box-series[role="button"]`)).toHaveLength(expected)
       expect(plot.querySelectorAll(`.value-label`)).toHaveLength(
         props.show_value_labels ? expected : 0,
       )
-      expect(plot.querySelectorAll(`g.x-axis g.tick`).length).toBeGreaterThan(0)
+      expect(plot.querySelectorAll(`g.x-axis g.tick`)).toHaveLength(
+        series.length === 0 ? 6 : series.length,
+      )
     },
   )
 
@@ -980,10 +983,7 @@ describe(`BoxPlot`, () => {
       throw new TypeError(`Show mean/outliers are not checkboxes`)
     }
     expect([mean.checked, outliers.checked]).toStrictEqual([false, true])
-    const [kde_calls, summary_calls] = [kde_spy, summary_spy].map(
-      (spy) => spy.mock.calls.length,
-    )
-    expect(Math.min(kde_calls, summary_calls)).toBeGreaterThan(0)
+    for (const spy of [kde_spy, summary_spy]) expect(spy).toHaveBeenCalledOnce()
     // no outliers drawn once they're toggled off; the mean line appears, without re-estimating
     mean.click()
     outliers.click()
@@ -994,10 +994,7 @@ describe(`BoxPlot`, () => {
     // dropping the box keeps every violin, and so their density estimates
     await set_value(`Glyph`, `violin`)
     expect(plot.querySelectorAll(`.iqr-box`)).toHaveLength(0)
-    expect([kde_spy, summary_spy].map((spy) => spy.mock.calls.length)).toStrictEqual([
-      kde_calls,
-      summary_calls,
-    ])
+    for (const spy of [kde_spy, summary_spy]) expect(spy).toHaveBeenCalledOnce()
     await reset_section(`box / violin`, plot)
     expect([mean.checked, outliers.checked]).toStrictEqual([false, true])
     expect(plot.querySelectorAll(`.box-series line[stroke-dasharray="3 2"]`)).toHaveLength(0)

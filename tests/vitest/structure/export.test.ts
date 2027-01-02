@@ -606,7 +606,7 @@ describe(`Export functionality`, () => {
       const matrix_only = { ...original, lattice: { matrix: original.lattice.matrix } }
       expect(structure_to_cif_str(matrix_only as AnyStructure)).toBe(exported)
       const reparsed = parse_cif(exported)
-      expect(math.det_3x3(reparsed.lattice.matrix)).toBeGreaterThan(0)
+      expect(math.det_3x3(reparsed.lattice.matrix)).toBeCloseTo(216, 10)
       // 8-decimal fractional coords in a 6 Å cell leave ~1e-8 Å per coordinate
       expect(invariants(reparsed)).toStrictEqual(close_to(6))
     })

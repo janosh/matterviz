@@ -96,7 +96,7 @@ describe(`dodge`, () => {
         // Overflow alternates edges, so the pile is balanced
         const left = [...offsets].filter((offset) => offset === -20).length
         expect(Math.abs(2 * left - pile)).toBeLessThanOrEqual(1)
-      } else expect(Math.min(...offsets)).toBeGreaterThan(0)
+      } else expect(Math.min(...offsets)).toBe(2.5) // radius + padding
     },
   )
 

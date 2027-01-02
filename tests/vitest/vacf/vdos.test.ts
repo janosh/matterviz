@@ -31,7 +31,6 @@ describe(`VDOS peak position`, () => {
       // dt = 1 fs, so a frequency of f cycles/frame is f * 1000 THz
       const result = compute_vacf(orbit(1000, cycles_per_frame), { dt: 1, time_unit: `fs` })
       expect(result.frequency_unit).toBe(`THz`)
-      expect(result.curves[0].peak_frequency).not.toBeNull()
       // Tolerance is tied to the frequency grid, not picked by eye: the VDOS is only
       // evaluated on bins of width 1 / (n_fft * dt), so the reported peak can be off by
       // up to half a bin from discretisation alone. One full bin leaves room for the

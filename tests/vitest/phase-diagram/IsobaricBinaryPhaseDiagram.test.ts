@@ -685,7 +685,7 @@ describe(`IsobaricBinaryPhaseDiagram`, () => {
       y_axis: { range: [1000, 0] as Vec2 },
     })
     const band_rect = wrapper.querySelector(`.temperature-bands rect`)
-    expect(Number(band_rect?.getAttribute(`height`))).toBeGreaterThan(0)
+    expect(Number(band_rect?.getAttribute(`height`))).toBeCloseTo(0.2 * (bottom - top), 9)
     expect(wrapper.querySelectorAll(`.temperature-bands line`)).toHaveLength(2)
   })
 

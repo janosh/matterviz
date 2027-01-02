@@ -222,10 +222,10 @@ describe(`Histogram`, () => {
         y_axis: { scale_type: `log`, format: `.6~g`, ...(range ? { range } : {}) },
       })
     const valid_ticks = [await log_ticks(), await log_ticks([1, null])]
-    for (const ticks of valid_ticks) {
-      expect(ticks.length).toBeGreaterThan(0)
-      expect(Math.min(...ticks)).toBeGreaterThan(0)
-    }
+    expect(valid_ticks).toStrictEqual([
+      [5, 6, 7, 8, 9, 10],
+      [1, 10],
+    ])
     // oxfmt-ignore
     for (const invalid_range of [[0, null], [null, -5]] as const) {
       expect(await log_ticks([...invalid_range])).toStrictEqual(valid_ticks[0])
@@ -987,8 +987,7 @@ describe(`Histogram`, () => {
     // Repair below a tiny positive upper bound, keeping bin edges ascending like the axis.
     const tiny_recovered = bin_values([1e-20, 2e-19, 8e-19, 1e-18], [0, 1e-18], 2, `log`)
     expect(Array.from(tiny_recovered.counts)).toStrictEqual([1, 2])
-    expect(tiny_recovered.edges[0]).toBeGreaterThan(0)
-    expect(tiny_recovered.edges[0]).toBeLessThan(2e-19)
+    expect(tiny_recovered.edges[0] / 1e-19).toBeCloseTo(1, 12)
     expect(tiny_recovered.edges[2]).toBe(1e-18)
     const arcsinh = bin_values([-10, -1, 1, 10], [-10, 10], 2, `arcsinh`)
     expect(Math.abs(arcsinh.edges[1])).toBeLessThan(1e-12)

@@ -49,6 +49,7 @@ test(`bundled pairs are the expected polymorphs and re-encodings, and all diff c
     `mp-7000-optimade.json+quartz-alpha.cif`,
   ])
   for (const [first, second] of pairs) {
-    expect(() => compute_structure_diff(first.structure, second.structure)).not.toThrow()
+    const { displacements } = compute_structure_diff(first.structure, second.structure)
+    expect(displacements).toHaveLength(second.structure.sites.length)
   }
 })

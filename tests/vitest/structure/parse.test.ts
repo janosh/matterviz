@@ -1961,14 +1961,14 @@ describe(`parse_structure_file`, () => {
   // https://github.com/janosh/matterviz/issues/353)
   // oxfmt-ignore
   test.each([
-    [`CIF`, `Li10GeP2S12.cif`], [`POSCAR`, `BaTiO3-tetragonal.poscar`], [`pymatgen JSON`, `mp-1.json`],
-    [`extxyz`, `quartz.extxyz`], [`phonopy YAML`, `BeO-zw12zc18p-phono3py.yaml.gz`],
-  ])(`detects %s content with blob-URL UUID filename`, (_label, fixture) => {
+    [`CIF`, `Li10GeP2S12.cif`, 58], [`POSCAR`, `BaTiO3-tetragonal.poscar`, 5], [`pymatgen JSON`, `mp-1.json`, 2],
+    [`extxyz`, `quartz.extxyz`, 6], [`phonopy YAML`, `BeO-zw12zc18p-phono3py.yaml.gz`, 64],
+  ])(`detects %s content with blob-URL UUID filename`, (_label, fixture, n_sites) => {
     const content = read_fixture(fixture)
     const result = parse_structure_file(content, `8a3bf2c4-d1e2-4f5a-9b8c-7d6e5f4a3b2c`)
     // content sniffing must land on the same parser the real extension selects
     expect(result).toStrictEqual(parse_structure_file(content, fixture))
-    expect(result.sites.length).toBeGreaterThan(0)
+    expect(result.sites).toHaveLength(n_sites)
   })
 
   test(`still trusts conflicting extension over content`, () => {

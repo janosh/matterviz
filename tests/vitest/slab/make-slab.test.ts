@@ -183,7 +183,7 @@ describe(`lattice basis`, () => {
     expect(math.dot(transform[2], miller)).toBe(1)
     // right-handed oriented cell, so rebuilding from lattice parameters is safe
     const oriented = math.dot(transform, bulk_matrix)
-    expect(math.det_3x3(oriented)).toBeGreaterThan(0)
+    expect(math.det_3x3(oriented)).toBeCloseTo(math.det_3x3(bulk_matrix), 10)
   })
 
   // oxfmt-ignore

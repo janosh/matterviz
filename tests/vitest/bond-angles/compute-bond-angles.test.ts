@@ -486,16 +486,17 @@ describe(`BondAnglePlot`, () => {
   const pair = { NaCl: rocksalt, Pd: palladium }
   test.each([
     // 180 is the inclusive upper bound in resolve_angle_bins, so it must still plot
-    [`single crystal with bin_width=180`, { structures: rocksalt, bin_width: 180 }],
+    [`single crystal with bin_width=180`, { structures: rocksalt, bin_width: 180 }, 2],
     // is_crystal() would misread a lattice-less molecule as a Record of structures
-    [`single lattice-less molecule`, { structures: water }],
-    [`record with default split_mode=by_triplet`, { structures: pair }],
-    [`split_mode=by_structure`, { structures: pair, split_mode: `by_structure` }],
-    [`split_mode=none`, { structures: pair, split_mode: `none` }],
-  ])(`renders bars on a 0-180 degree axis for %s`, async (_name, props) => {
+    [`single lattice-less molecule`, { structures: water }, 1],
+    // rocksalt has 90 and 180 deg angles per triplet, fcc Pd 60, 90, 120 and 180 deg
+    [`record with default split_mode=by_triplet`, { structures: pair }, 8],
+    [`split_mode=by_structure`, { structures: pair, split_mode: `by_structure` }, 6],
+    [`split_mode=none`, { structures: pair, split_mode: `none` }, 4],
+  ])(`renders bars on a 0-180 degree axis for %s`, async (_name, props, n_bars) => {
     const root = await mount_plot(props)
     expect(root.querySelector(`svg`)).toBeInstanceOf(SVGSVGElement)
-    expect(root.querySelectorAll(`path, rect`).length).toBeGreaterThan(0)
+    expect(root.querySelectorAll(`path[role="button"]`)).toHaveLength(n_bars)
     expect(root.textContent).toContain(`Bond Angle (°)`)
     expect(root.textContent).toContain(`Count`)
   })

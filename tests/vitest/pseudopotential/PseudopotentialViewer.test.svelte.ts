@@ -1,5 +1,6 @@
 import { BOHR_TO_ANGSTROM } from '#lib/constants.ts'
 import type { IsosurfaceSettings, VolumetricData } from '#lib/isosurface/types.ts'
+import * as radial from '#lib/pseudopotential/radial.ts'
 import {
   type LengthUnit,
   type Pseudopotential,
@@ -64,6 +65,14 @@ const titles = () => texts(`.title strong`)
 const click = (selector: string) => {
   doc_query(selector).click()
   flushSync()
+}
+// For tests of the file list, which read no volume: sampling 72³ points takes ~10 ms per file,
+// redone for all files when one is added or removed
+const sample_orbitals_coarsely = () => {
+  const { orbital_volume } = radial
+  vi.spyOn(radial, `orbital_volume`).mockImplementation((mesh, channel, options) =>
+    orbital_volume(mesh, channel, { ...options, n_grid: 12 }),
+  )
 }
 const drop = (...files: File[]) => viewer().dispatchEvent(create_drop_event(files))
 
@@ -175,6 +184,7 @@ test(`knows a file it was given when that is dropped`, async () => {
 })
 
 test(`leaves files beyond 12 to the picker`, () => {
+  sample_orbitals_coarsely()
   const labels = Array.from({ length: 14 }, (_, idx) => `file ${idx}`)
   mount_viewer({ pseudopotentials: labels.map((label) => ({ ...only_s, label })) })
   const all = labels.map((label) => `Si ${label}`)
@@ -336,6 +346,7 @@ test(`reports a drop without pseudopotentials`, async () => {
 })
 
 test(`tells dropped files of one name apart, reports broken ones and caps the pins`, async () => {
+  sample_orbitals_coarsely()
   const props = $state<ComponentProps<typeof PseudopotentialViewer>>({
     pseudopotentials: [only_s, { label: `empty`, data: { ...scalar.data, orbitals: [] } }],
     dropped: [],
@@ -381,6 +392,7 @@ test(`tells dropped files of one name apart, reports broken ones and caps the pi
 })
 
 test(`shows the files of a dropped folder that fit the other elements`, async () => {
+  sample_orbitals_coarsely()
   const props = $state<ComponentProps<typeof PseudopotentialViewer>>({
     pseudopotentials: [scalar],
     element: undefined,

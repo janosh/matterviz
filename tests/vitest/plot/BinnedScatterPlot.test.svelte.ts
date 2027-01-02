@@ -631,11 +631,10 @@ describe(`BinnedScatterPlot`, () => {
     await settle()
     expect(radii.at(-1)).toBe(2 * (first_radius ?? 0))
     expect([read_x.mock.calls.length, read_size.mock.calls.length]).toStrictEqual(reads)
-    const extent_calls = extents.mock.calls.length
-    expect(extent_calls).toBeGreaterThan(0)
+    expect(extents).toHaveBeenCalledOnce()
     x_axis = { range: [0.25, 0.75] }
     await settle()
-    expect(extents.mock.calls).toHaveLength(extent_calls)
+    expect(extents).toHaveBeenCalledOnce()
   })
 
   // A point drawn at radius 18 must stay pickable 17px off its center

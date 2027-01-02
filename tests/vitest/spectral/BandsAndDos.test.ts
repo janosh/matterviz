@@ -265,7 +265,7 @@ describe(`bands/DOS wrappers`, () => {
       800,
       400,
     )
-    expect(() => flushSync()).not.toThrow()
+    flushSync()
     const [bands_plot, dos_plot] = [...root.querySelectorAll(`.scatter`)]
     expect(y_tick_text(bands_plot)).toStrictEqual(y_tick_text(dos_plot))
     expect(y_tick_text(bands_plot).length).toBeGreaterThan(2)

@@ -371,11 +371,12 @@ describe(`centrosymmetry`, () => {
   // the denominator ties the strict majority and falls back to 12, putting 0.75*a^2 back on
   // the slab's crystalline interior. hcp is the converse, its classified atoms close-packed.
   test.each([
-    [`bcc`, () => make_bcc([4, 4, 4]), CNA_TYPES.bcc, 8],
-    [`hcp`, () => make_hcp([4, 4, 4]), CNA_TYPES.hcp, 12],
+    // 8 layers of 16 atoms, of which bcc's two neighbor shells leave 4 whole and hcp's one 6
+    [`bcc`, () => make_bcc([4, 4, 4]), CNA_TYPES.bcc, 8, 64],
+    [`hcp`, () => make_hcp([4, 4, 4]), CNA_TYPES.hcp, 12, 96],
   ])(
     `a half-surface %s slab derives its own neighbor count`,
-    (_label, build, code, want_n) => {
+    (_label, build, code, want_n, n_interior) => {
       const bulk = build()
       const { n_csp_neighbors, centrosymmetry, cna_types } = compute_structure_id({
         ...bulk,
@@ -384,7 +385,7 @@ describe(`centrosymmetry`, () => {
       if (!centrosymmetry || !cna_types) throw new Error(`analysis missing`)
       expect(n_csp_neighbors).toBe(want_n)
       const interior = [...centrosymmetry].filter((_csp, idx) => cna_types[idx] === code)
-      expect(interior.length).toBeGreaterThan(0)
+      expect(interior).toHaveLength(n_interior)
       if (code !== CNA_TYPES.bcc) return
       // the bcc slab is the reachable tie: its surface outnumbers its crystalline interior,
       // which must still read as centrosymmetric

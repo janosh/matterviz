@@ -173,7 +173,7 @@ describe(`GibbsEnergyPlot`, () => {
   ])(`cursor at x = %s reads out the edge segment`, async (composition, component) => {
     const cursor = { composition, temperature: 900, source: `diagram` }
     const wrapper = await mount_plot({ data: model, cursor })
-    expect(wrapper.querySelectorAll(`circle.cursor-marker`).length).toBeGreaterThan(0)
+    expect(wrapper.querySelectorAll(`circle.cursor-marker`)).toHaveLength(2)
     const mu_text = [...wrapper.querySelectorAll(`text.mu`)]
       .map((el) => el.textContent ?? ``)
       .find((text) => text.startsWith(`Δμ${component}`))
