@@ -1,5 +1,6 @@
+import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { globSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
+import { globSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runInThisContext } from 'node:vm'
@@ -286,3 +287,35 @@ test.each([
   })
   expect(out?.code).toBe(expected)
 })
+
+test(`the Svelte helper of tsrs answers requests that fill its 64 KiB read buffer`, async () => {
+  const root = join(import.meta.dirname, `../..`)
+  const helper = spawn(process.execPath, [`dist/server.js`], {
+    cwd: realpathSync(`${root}/node_modules/@sveltejs/ts-content-mapper`),
+    stdio: [`pipe`, `pipe`, `ignore`],
+  })
+  onTestFinished(() => void helper.kill())
+  let output = ``
+  helper.stdout.on(`data`, (chunk) => (output += chunk))
+  const ask = async (id: number, method: string, params: object, n_bytes = 0) => {
+    const message = (pad: number) => {
+      const padded = { ...params, pad: `x`.repeat(pad) }
+      const body = JSON.stringify({ jsonrpc: `2.0`, id, method, params: padded })
+      return `Content-Length: ${body.length}\r\n\r\n${body}`
+    }
+    const unpadded = message(n_bytes).length - n_bytes // the padded length has more digits
+    helper.stdin.write(message(Math.max(n_bytes - unpadded, 0)))
+    await expect.poll(() => output, { timeout: 10_000 }).toContain(`"id":${id},"result"`)
+  }
+  await ask(1, `initialize`, {})
+  await ask(2, `openProject`, {
+    projectHandle: `root`,
+    configFileName: `${root}/tsconfig.json`,
+  })
+  const file = {
+    projectHandle: `root`,
+    fileName: `${root}/src/lib/A.svelte`,
+    content: `<p>a</p>`,
+  }
+  for (const id of [3, 4, 5]) await ask(id, `transform`, file, 2 ** 16)
+}, 30_000)

@@ -6,6 +6,15 @@ import { gunzipSync } from 'node:zlib'
 import type { Plugin } from 'vite'
 import { COMPONENTS } from './elements/components.ts'
 
+// tsrs reads .svelte files through a helper process (@sveltejs/ts-content-mapper), which loads
+// Vite configs for their Svelte options. Vite+'s native module makes stdin blocking as it loads,
+// and then a request that fills Node's 64 KiB read buffer exactly leaves the helper waiting for
+// more input forever: lint and type checks hung in CI at random.
+if (process.argv[1]?.includes(`ts-content-mapper`)) {
+  const { _handle } = process.stdin as { _handle?: { setBlocking?: (on: boolean) => void } }
+  _handle?.setBlocking?.(false)
+}
+
 export const split_query = (path: string): [clean: string, query: string] => {
   const clean = path.replace(/\?.*$/, ``)
   return [clean, path.slice(clean.length)]

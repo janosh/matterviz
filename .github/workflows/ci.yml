@@ -23,64 +23,10 @@ concurrency:
   cancel-in-progress: ${{ github.workflow == 'CI' }}
 
 jobs:
-  hang:
-    name: TEMP hang ${{ matrix.variant }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
-    strategy:
-      fail-fast: false
-      matrix:
-        variant: [base, no-compile-cache, svelte-config, load-config]
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/setup
-        with:
-          extensions: vscode anywidget jupyterlab
-          build-package: 'false'
-      - name: Reproduce
-        env:
-          VARIANT: ${{ matrix.variant }}
-        run: |
-          mkdir -p /tmp/reports
-          [ "$VARIANT" = no-compile-cache ] && unset NODE_COMPILE_CACHE
-          if [ "$VARIANT" = svelte-config ]; then
-            echo 'export default {}' > svelte.config.js
-            export SVELTE_TS_CONTENT_MAPPER_CONFIG=$PWD/svelte.config.js
-          fi
-          if [ "$VARIANT" = load-config ]; then
-            cat > /tmp/load.mjs <<'JS'
-          import fs from 'node:fs'
-          const mapper = fs.realpathSync(`node_modules/@sveltejs/ts-content-mapper`)
-          const { loadProjectSvelteConfig } = await import(`${mapper}/dist/svelte-config.js`)
-          await loadProjectSvelteConfig(process.argv[2])
-          process.exit(0)
-          JS
-            for dir in . extensions/vscode extensions/jupyterlab extensions/anywidget; do
-              hung=0
-              for _ in $(seq 12); do timeout 15 node /tmp/load.mjs $dir > /dev/null 2>&1; [ $? = 124 ] && hung=$((hung + 1)); done
-              echo "load $dir: $hung of 12 hung"
-            done
-            exit 0
-          fi
-          export NODE_OPTIONS="--report-on-signal --report-signal=SIGUSR2 --report-directory=/tmp/reports"
-          TSRS_LINT_RUN_EXTERNAL_CODE=1 vp check > /tmp/check.txt 2>&1 &
-          for second in $(seq 100); do kill -0 $! 2>/dev/null || break; sleep 1; done
-          if ! kill -0 $! 2>/dev/null; then echo "finished after ${second}s"; tail -5 /tmp/check.txt; exit 0; fi
-          echo "HUNG"; cat /tmp/check.txt
-          ps -eo pid,ppid,nlwp,stat,pcpu,etimes,wchan:24,args --sort=pid | grep -vE '\]$' | tail -40 | cut -c1-330
-          for pid in $(pgrep -f 'ts-content-mapper|tsrs|tsc' ); do
-            echo "=== $pid $(tr '\0' ' ' < /proc/$pid/cmdline | cut -c1-200)"
-            for task in /proc/$pid/task/*; do echo "$(cat $task/comm) $(sudo cat $task/wchan) syscall=$(sudo cut -d' ' -f1-3 $task/syscall)"; done | sort | uniq -c
-            ls -l /proc/$pid/fd | grep -E 'pipe|socket' | awk '{print $9 $10 $11}' | tr '\n' ' '; echo
-          done
-          pkill -USR2 -f ts-content-mapper; sleep 6; ls -l /tmp/reports
-          for report in /tmp/reports/*; do jq -c '{cmd: .header.commandLine, js: .javascriptStack, native: [.nativeStack[]?.symbol], uv: [.libuv[] | select(.is_active) | {type, fd, readable, writable, pid}]}' "$report"; done
-          exit 1
-
   prek:
     name: Lint and type-check
     runs-on: ubuntu-latest
-    timeout-minutes: 10 # takes ~2 min; the type-aware lint has hung until GitHub's 6 h limit
+    timeout-minutes: 10
     steps:
       - name: Checkout source
         uses: actions/checkout@v7
