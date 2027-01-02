@@ -1,6 +1,6 @@
 <script lang="ts">
   import { open_material, type MaterialSource } from '#lib/file-viewer/open.ts'
-  import { DEFAULT_ISOSURFACE_SETTINGS } from '#lib/isosurface/types.ts'
+  import { with_isosurface_defaults } from '#lib/isosurface/types.ts'
   import { DEFAULT_PNG_DPI, export_figure } from 'svelte-widgets/figure-export'
   import { blob_to_data_url } from 'svelte-widgets/browser'
   import { apply_structure_material, Structure } from '#lib/structure/index.ts'
@@ -62,7 +62,7 @@
     const empty = {
       structure: undefined,
       volumetric_data: undefined,
-      isosurface_settings: { ...DEFAULT_ISOSURFACE_SETTINGS, ...isosurface_settings },
+      isosurface_settings: with_isosurface_defaults(isosurface_settings),
       active_volume_id: undefined,
     }
     try {

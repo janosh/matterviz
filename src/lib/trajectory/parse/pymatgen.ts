@@ -3,7 +3,7 @@ import { is_plain_object } from 'svelte-widgets/utils'
 import { display_idx } from '#lib/labels.ts'
 import type { Matrix3x3, Vec3 } from '#lib/math.ts'
 import * as math from '#lib/math.ts'
-import { json_species } from '#lib/structure/parse.ts'
+import { json_species } from '#lib/structure/parsers/json.ts'
 import { mat3x3_from_rows } from '#lib/structure/parsers/shared.ts'
 import {
   compute_force_stats,

@@ -265,74 +265,18 @@ def make_structure(
     }
 
 
-def _completed_cell(cell: np.ndarray) -> np.ndarray:
-    """Cell with unit normals to the others in place of zero vectors (the c of a 2D
-    sheet), as MatterViz's ``complete_lattice_matrix`` does.
-    """
-    cell = cell.copy()
-    zero_axes = [axis for axis in range(3) if np.linalg.norm(cell[axis]) < 1e-10]
-    if len(zero_axes) == 2:
-        axis = 3 - sum(zero_axes)
-        direction = cell[axis] / np.linalg.norm(cell[axis])
-        seed = np.eye(3)[int(abs(direction[0]) >= 0.9)]  # not parallel to direction
-        normal = np.cross(direction, seed)
-        cell[axis - 2] = normal / np.linalg.norm(normal)
-        zero_axes = [(axis + 2) % 3]
-    if len(zero_axes) == 1:
-        (axis,) = zero_axes
-        normal = np.cross(cell[axis - 2], cell[axis - 1])
-        if (length := np.linalg.norm(normal)) >= 1e-10:  # else the others are parallel
-            cell[axis] = normal / length
-    return cell
-
-
-def _completed(struct: Mapping[str, Any]) -> dict[str, Any]:
-    """Structure dict with what MatterViz derives for JSON files too: a lattice without
-    ``pbc`` is periodic, zero cell vectors become unit normals to the others, and each
-    site's ``abc`` and ``xyz`` follow from one another.
-    """
-    filled = {**struct, "sites": [*struct["sites"]]}
-    lattice, sites = struct.get("lattice"), filled["sites"]
-    needed = {"abc", "xyz"} if lattice else {"xyz"}
-    for idx, site in enumerate(sites):
-        if not needed & site.keys():
-            raise ValueError(f"sites[{idx}] needs {' or '.join(sorted(needed))}")
-    if not lattice:
-        return filled
-    pbc = lattice.get("pbc", [True, True, True])
-    filled["lattice"] = {**lattice, "pbc": pbc}
-    given_cell = np.asarray(lattice["matrix"], dtype=float)
-    cell = _completed_cell(given_cell)
-    if (cell != given_cell).any():
-        filled["lattice"] = lattice_dict(cell, pbc)
-    for key, given in (("xyz", "abc"), ("abc", "xyz")):
-        lacking = [idx for idx, site in enumerate(sites) if key not in site]
-        if not lacking:
-            continue
-        if key == "abc" and abs(np.linalg.det(cell)) < 1e-12:
-            raise ValueError(
-                f"sites[{lacking[0]}] needs abc: lattice {cell.tolist()} has no volume"
-            )
-        coords = np.array([sites[idx][given] for idx in lacking], dtype=float)
-        rows = coords @ (cell if key == "xyz" else np.linalg.inv(cell))
-        for idx, row in zip(lacking, rows.tolist(), strict=True):
-            sites[idx] = {**sites[idx], key: row}
-    return filled
-
-
 def structure_dict(obj: Any) -> dict[str, Any]:
     """pymatgen-layout dict (MatterViz's JSON structure format) of a structure-like
     object: pymatgen's own ``as_dict()``, a conversion of ASE ``Atoms`` or
-    ``PhonopyAtoms``, or a structure dict, completed where ``pbc``, ``abc`` or
-    ``xyz`` are left out.
+    ``PhonopyAtoms``, or a structure dict as is (widgets derive a left out ``pbc``,
+    ``abc`` or ``xyz`` in the browser).
 
     Raises:
         TypeError: If ``obj`` is not structure-like, e.g. a dict without a sites
             list.
-        ValueError: If a site has no usable coordinates.
     """
     if is_structure_dict(obj):
-        return _completed(obj)
+        return dict(obj)
     if has_class(obj, *_PYMATGEN_STRUCTURES):
         return obj.as_dict()
     if has_class(obj, *_ASE_ATOMS):

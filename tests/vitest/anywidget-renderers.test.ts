@@ -54,6 +54,8 @@ vi.mock(`matterviz`, async () => ({
   volume_from_binary: (raw: unknown) => ({ binary_volume: raw }),
   trajectory_from_binary: (value: unknown) => ({ binary_run_of: value }),
   structures_from_binary: (value: unknown) => [{ binary_structures: value }],
+  structure_from_json: (await import(`../../src/lib/structure/parsers/json.ts`))
+    .structure_from_json,
   is_plain_object,
   // the real one builds a run and throws on malformed payloads (covered in open.test.ts)
   trajectory_from_json: (value: unknown) => {
@@ -541,7 +543,7 @@ describe(`WIDGET_MODEL_KEYS contract`, () => {
       data_keys: [`structure`],
       defaults: {},
       outputs: [],
-      preprocessors: [`volume`],
+      preprocessors: [`structures`, `volume`],
     })
     expect(WIDGET_MODEL_META.eos_plot.doc).toMatch(/^Fit and plot an equation of state/)
   })
@@ -658,6 +660,66 @@ describe(`widget config wiring`, () => {
     expect(`hidden_elements` in props).toBe(false)
     const unset = run_widget(`structure`).props
     expect(`hidden_elements` in unset).toBe(false)
+  })
+
+  describe(`structure dicts`, () => {
+    const species = [{ element: `C`, occu: 1 }]
+    // a sheet as written by hand: no pbc, a zero cell vector and one kind of coordinates per site
+    const sheet = {
+      lattice: {
+        matrix: [
+          [2, 0, 0],
+          [0, 4, 0],
+          [0, 0, 0],
+        ],
+      },
+      sites: [
+        { species, abc: [0.5, 0.5, 0] },
+        { species, xyz: [3, 1, 2] },
+      ],
+    }
+    const read = {
+      lattice: { pbc: [true, true, true], volume: 8 },
+      sites: [
+        { abc: [0.5, 0.5, 0], xyz: [1, 2, 0] },
+        { abc: [1.5, 0.25, 2], xyz: [3, 1, 2] }, // not wrapped into the cell
+      ],
+    }
+    const props_taking_structures = Object.entries(WIDGETS).flatMap(([widget_type, spec]) =>
+      spec.drive
+        .filter(({ prop }) => /^(?:structures?|reference|target)$/.test(prop))
+        .map(({ prop }) => [widget_type, prop]),
+    )
+
+    test.each(props_taking_structures)(`%s completes its %s`, (widget_type, key) => {
+      expect(run_widget(widget_type, { [key]: sheet }).props[key]).toMatchObject(read)
+    })
+
+    test.each([
+      [
+        `coordination_bar_plot`,
+        `structures`,
+        { a: sheet, b: { structure: sheet, color: `red` } },
+        { a: read, b: { structure: read, color: `red` } },
+      ],
+      [`structure_explorer`, `structures`, [sheet], [read]],
+      [
+        `neb_plot`,
+        `paths`,
+        { hop: { images: [{ energy: 1, structure: sheet }] } },
+        { hop: { images: [{ energy: 1, structure: read }] } },
+      ],
+    ])(`%s completes the structures nested in its %s`, (widget_type, key, value, expected) => {
+      expect(run_widget(widget_type, { [key]: value }).props[key]).toMatchObject(expected)
+    })
+
+    test.each([
+      [{ xyz: [0, 0, 0] }, `JSON site 1 has no species`],
+      [{ species }, `JSON site 1 has neither abc nor xyz coordinates`],
+    ])(`site %j fails by name`, (site, message) => {
+      const structure = { ...sheet, sites: [site] }
+      expect(() => run_widget(`structure`, { structure })).toThrow(message)
+    })
   })
 
   // a slider streaming structures keeps one camera and selection until the atoms change

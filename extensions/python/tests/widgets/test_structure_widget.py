@@ -35,7 +35,7 @@ _VOLUME: dict[str, Any] = {
     "periodic": True,
 }
 _UNNAMED_VOLUME = {key: val for key, val in _VOLUME.items() if key != "id"}
-_LAYER = {"isovalue": 0.1, "color": "red", "opacity": 1, "visible": True}
+_LAYER = {"isovalue": 0.1}
 
 
 def with_site_props(

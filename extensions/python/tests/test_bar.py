@@ -104,17 +104,16 @@ def test_spacegroup_structures(
 def test_spacegroup_structures_without_pbc_or_coords(
     widget_cls: SpacegroupWidgetType, dropped: str
 ) -> None:
-    """Lattices without pbc are periodic; sites missing abc or xyz derive them."""
+    """Left out pbc, abc or xyz stay so: the browser derives them."""
     struct = make_structure(np.eye(3) * 3 + 0.5, ["Si", "O"], [[0] * 3, [0.5, 0, 0]])
     del struct["lattice"]["pbc"]
-    full_sites = [dict(site) for site in struct["sites"]]
     for site in struct["sites"]:
         del site[dropped]
-    cell = widget_cls(structures=struct).structures
-    assert cell["lattice"]["pbc"] == [True] * 3
-    for site, full in zip(cell["sites"], full_sites, strict=True):
-        for key in ("abc", "xyz"):  # derived: within 2 f64 ulp of 3.5
-            np.testing.assert_allclose(site[key], full[key], rtol=0, atol=1e-15)
+    kept = {"species", "abc", "xyz"} - {dropped}
+    assert widget_cls(structures=struct).structures == {
+        "lattice": {"matrix": struct["lattice"]["matrix"]},
+        "sites": [{key: site[key] for key in kept} for site in struct["sites"]],
+    }
 
 
 @pytest.mark.parametrize("pbc", [(False,) * 3, (True, True, False)])

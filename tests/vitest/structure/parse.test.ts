@@ -2100,7 +2100,7 @@ describe(`parse_structure_file`, () => {
       const lattice = cubic_lattice_json(2)
       const sites = [
         { species: [{ element: `C` }], xyz: [1, 0.5, 3] },
-        { species: [{ element: `C` }], abc: [0.25, 0.5, 0.75] },
+        { species: [{ element: `D` }], abc: [0.25, 0.5, 0.75] }, // pymatgen's deuterium
         // pymatgen's null oxidation state, a disordered site and a bare element symbol
         {
           species: [{ element: `Fe`, occu: 0.5, oxidation_state: null }, `Ni`],
@@ -2117,11 +2117,11 @@ describe(`parse_structure_file`, () => {
       const plain = (element: string, occu = 1) => ({ element, occu })
       expect(result.sites.map(({ species }) => species)).toStrictEqual([
         [plain(`C`)],
-        [plain(`C`)],
+        [{ ...plain(`H`), isotope: `D` }],
         [plain(`Fe`, 0.5), plain(`Ni`)],
       ])
       // unlabelled sites are named like every other parser's, never left undefined
-      expect(result.sites.map(({ label }) => label)).toStrictEqual([`C1`, `C2`, `Fe3`])
+      expect(result.sites.map(({ label }) => label)).toStrictEqual([`C1`, `H2`, `Fe3`])
     })
 
     // oxfmt-ignore
@@ -2142,6 +2142,8 @@ describe(`parse_structure_file`, () => {
       [`a string occu`, { sites: [{ species: [{ element: `Fe`, occu: `0.5` }], abc: [0, 0, 0] }], lattice: cubic_lattice_json(2) }, `JSON site 1 has an invalid species: {"element":"Fe","occu":"0.5"} (occu must be a finite number >= 0)`],
       [`a negative occu`, { sites: [bare_site(`H`), { species: [{ element: `Fe`, occu: -0.5 }], abc: [0, 0, 0] }], lattice: cubic_lattice_json(2) }, `JSON site 2 has an invalid species: {"element":"Fe","occu":-0.5} (occu must be a finite number >= 0)`],
       [`a string oxidation_state`, { sites: [{ species: [{ element: `Fe`, occu: 1, oxidation_state: `2+` }], abc: [0, 0, 0] }], lattice: cubic_lattice_json(2) }, `(oxidation_state must be a finite number or null)`],
+      [`a null site`, { sites: [bare_site(`H`), null], lattice: cubic_lattice_json(2) }, `JSON site 2 is not an object`],
+      [`a pbc of numbers`, { sites: [bare_site(`H`)], lattice: { ...cubic_lattice_json(2), pbc: [1, 1, 0] } }, `JSON lattice pbc must be 3 booleans, got [1,1,0]`],
       [`2-row lattice matrix`, { sites: [bare_site(`H`)], lattice: { matrix: [[1, 0, 0], [0, 1, 0]] } }, /Expected 3x3 matrix for JSON lattice matrix, got 2 rows/],
     ])(`fails fast on %s`, (_description, input, message) => {
       expect(() => parse_structure_file(JSON.stringify(input), `test.json`)).toThrow(message)

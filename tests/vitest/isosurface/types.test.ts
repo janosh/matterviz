@@ -166,6 +166,35 @@ test.each([
     { halo: 0.3, display_range: null },
     { ...DEFAULT_ISOSURFACE_SETTINGS, halo: 0.3 },
   ],
+  [
+    {
+      layers: [
+        { volume_id: `a`, isovalue: 1, opacity: 0, visible: false },
+        { volume_id: `b`, isovalue: 2, color: `red`, negative_color: null },
+      ],
+    },
+    {
+      ...DEFAULT_ISOSURFACE_SETTINGS,
+      layers: [
+        {
+          volume_id: `a`,
+          isovalue: 1,
+          opacity: 0,
+          visible: false,
+          color: `#3b82f6`,
+          negative_color: `#ef4444`,
+        },
+        {
+          volume_id: `b`,
+          isovalue: 2,
+          opacity: 0.6,
+          visible: true,
+          color: `red`,
+          negative_color: undefined, // both lobes red
+        },
+      ],
+    },
+  ],
 ])(
   `with_isosurface_defaults(%j) fills missing keys from the defaults`,
   (partial, expected) => {

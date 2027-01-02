@@ -1,7 +1,7 @@
 import type { ElementSymbol } from '#lib/element/types.ts'
 import type { FileLoadData } from '#lib/io/types.ts'
 import type { Matrix3x3, Vec3 } from '#lib/math.ts'
-import type { IsosurfaceSettings } from '#lib/isosurface/types.ts'
+import type { IsosurfaceInput } from '#lib/isosurface/types.ts'
 import type { HoverHandlers, TouchHoverProps } from '#lib/scene/interactivity.ts'
 import type { CameraProjection } from '#lib/settings.ts'
 import type { StructureSettings } from './settings.ts'
@@ -61,6 +61,7 @@ export {
 } from './site.ts'
 export { default as Structure } from './Structure.svelte'
 export { structures_from_binary } from './binary.ts'
+export { structure_from_json } from './parsers/json.ts'
 export { default as StructureExplorer } from './StructureExplorer.svelte'
 export type { StructureSettings, StructureOptions } from './settings.ts'
 export { default as StructureGallery } from './StructureGallery.svelte'
@@ -108,7 +109,7 @@ export type StructureView = {
       `depth_cue` | `ambient_occlusion` | `ambient_light` | `directional_light`
     >
   >
-  isosurface_settings?: Partial<IsosurfaceSettings>
+  isosurface_settings?: IsosurfaceInput
 }
 
 // What scene_children snippets get: the radius an atom is drawn with, and the wrapper that makes

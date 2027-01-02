@@ -60,6 +60,7 @@ import {
   trigger_resize_observer,
   type PinStep,
 } from '../setup.ts'
+import { stub } from '../stub.ts'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -499,9 +500,7 @@ describe(`ScatterPlot`, () => {
     })
     const rect = DOMRect.fromRect({ x: 10, y: 20, width: 80, height: 16 })
     vi.spyOn(Element.prototype, `getBoundingClientRect`).mockReturnValue(rect)
-    vi.spyOn(Range.prototype, `getClientRects`).mockReturnValue([
-      rect,
-    ] as unknown as DOMRectList)
+    vi.spyOn(Range.prototype, `getClientRects`).mockReturnValue(stub<DOMRectList>([rect]))
     const svg = plot_svg(plot)
     const live_markup = svg.outerHTML
     const doc = new DOMParser().parseFromString(
@@ -1244,7 +1243,7 @@ describe(`ScatterPlot`, () => {
           { x: [1, 2], y: [5, 5], markers: `line`, visible },
           { x: [1, 2], y: [4, 6], markers: `line` },
         ],
-        error_bands: [{ series: { type: `series`, series_idx: 0 }, error: 100 }],
+        error_bands: [{ series: { series_idx: 0 }, error: 100 }],
       })
       expect(plot.querySelector(`.y-axis`)?.textContent?.includes(`100`)).toBe(visible)
     })
@@ -2731,12 +2730,20 @@ describe(`ScatterPlot`, () => {
     const state = $state({ series: bands() })
     const typo_ref = { type: `series`, series_id: `typo` } as const
     await mount_sized_scatter_plot(
-      bind_props({ fill_regions: [{ upper: typo_ref, lower: 0 }] }, state),
+      bind_props(
+        {
+          fill_regions: [{ upper: typo_ref, lower: 0 }],
+          error_bands: [{ series: { series_idx: 5 }, error: 1 }],
+        },
+        state,
+      ),
     )
     state.series = bands()
     flushSync()
     expect(warn.mock.calls).toStrictEqual([
-      [`ScatterPlot: fill references no series: ${JSON.stringify(typo_ref)}`],
+      [
+        `ScatterPlot: fill references no series: ${JSON.stringify(typo_ref)}, {"series_idx":5}`,
+      ],
       [`ScatterPlot: identical legend rows "Band", give them a shared legend_id`],
     ])
   })

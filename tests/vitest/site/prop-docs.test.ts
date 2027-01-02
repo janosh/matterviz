@@ -101,11 +101,7 @@ test(
       element,
     ])
     expect(links(`isosurface_settings`)).toStrictEqual([
-      [
-        `Partial`,
-        `https://www.typescriptlang.org/docs/handbook/utility-types.html#partialtype`,
-      ],
-      [`IsosurfaceSettings`, source_href(`IsosurfaceSettings`)],
+      [`IsosurfaceInput`, source_href(`IsosurfaceInput`)],
     ])
     expect(links(`site_table_props`).map(([name]) => name)).toStrictEqual([
       `Partial`,

@@ -256,6 +256,12 @@ export interface IsosurfaceSettings {
   display_range?: [Vec2, Vec2, Vec2]
 }
 
+// Settings as callers write them: missing keys take DEFAULT_ISOSURFACE_SETTINGS, those of a layer
+// the next palette color, the opacity of an auto-added first shell and visible: true
+export type IsosurfaceInput = Partial<Omit<IsosurfaceSettings, `layers`>> & {
+  layers?: (Partial<IsosurfaceLayer> & Pick<IsosurfaceLayer, `isovalue` | `volume_id`>)[]
+}
+
 // Categorical palette for auto-coloring isosurface layers (Tailwind-inspired)
 export const LAYER_COLORS = [
   `#3b82f6`, // blue
@@ -303,10 +309,20 @@ export const DEFAULT_ISOSURFACE_SETTINGS: IsosurfaceSettings = {
 // Fills partial settings (e.g. from Python or a custom element) from the defaults, so
 // `{ wireframe: true }` keeps the default layers, finish and halo. Unset/null keys count as missing.
 export const with_isosurface_defaults = (
-  settings: Partial<IsosurfaceSettings> = {},
+  settings: IsosurfaceInput = {},
 ): IsosurfaceSettings => ({
   ...DEFAULT_ISOSURFACE_SETTINGS,
   ...Object.fromEntries(Object.entries(settings).filter(([, value]) => value != null)),
+  layers: (settings.layers ?? []).map((layer, idx) => ({
+    ...layer,
+    color: layer.color ?? LAYER_COLORS[idx % LAYER_COLORS.length],
+    // a given color alone draws both lobes
+    negative_color:
+      layer.negative_color ??
+      (layer.color ? undefined : LAYER_COLORS[(idx + 1) % LAYER_COLORS.length]),
+    opacity: layer.opacity ?? SHELL_STEPS[0][1],
+    visible: layer.visible ?? true,
+  })),
 })
 
 // [isovalue fraction of abs_max, opacity] for the nth shell auto-added to a volume: the usual

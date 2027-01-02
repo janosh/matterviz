@@ -1501,15 +1501,12 @@
     assigned_series.length === 0
       ? ``
       : [
-          ...fill_regions.flatMap(({ upper, lower }) => [upper, lower]),
+          ...fill_regions
+            .flatMap(({ upper, lower }) => [upper, lower])
+            .filter((ref) => typeof ref === `object` && ref.type === `series`),
           ...error_bands.map(({ series: ref }) => ref),
         ]
-          .filter(
-            (ref) =>
-              typeof ref === `object` &&
-              ref.type === `series` &&
-              !resolve_series_ref(ref, assigned_series),
-          )
+          .filter((ref) => !resolve_series_ref(ref, assigned_series))
           .map((ref) => JSON.stringify(ref))
           .join(`, `),
   )

@@ -157,7 +157,6 @@ export const drive_prop = (key: string): DrivenProp => ({
 
 // Trait/prop names are listed as whitespace-separated words
 export const words = (list: string): string[] => list.trim().split(/\s+/)
-export const drive_props = (keys: string): DrivenProp[] => words(keys).map(drive_prop)
 
 // Like drive_prop, but a trait set to None reaches the component as null instead of its
 // default, for object props where null means off (e.g. color_bar=None hides the bar). {} keeps

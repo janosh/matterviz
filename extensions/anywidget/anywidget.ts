@@ -29,7 +29,6 @@ import { widget_css } from './widget-css.ts'
 import {
   derived_prop,
   drive_prop,
-  drive_props,
   get_prop,
   next_event_id,
   nullable_prop,
@@ -83,6 +82,19 @@ const cleanup_element = (element: HTMLElement): void => {
 // Build an object of { key: model.get(key) } for each key in the list
 const pick_props = (model: AnyModel, keys: readonly string[]) =>
   Object.fromEntries(keys.map((key) => [key, get_prop(model, key)]))
+
+// The props taking structures, which reach the component as structures_io reads them
+const STRUCTURE_PROPS = new Set(words(`structure structures reference target paths`))
+const drive_props = (keys: string): DrivenProp[] =>
+  words(keys).map((key) =>
+    STRUCTURE_PROPS.has(key)
+      ? {
+          ...drive_prop(key),
+          compute: (model) => structures_io().read_structures(get_prop(model, key)),
+          load: structures_io.load,
+        }
+      : drive_prop(key),
+  )
 
 // Each key lands unchanged under the prop path `path` (targets of a picked prop)
 const nested_targets = (
@@ -1169,12 +1181,7 @@ export const WIDGETS: Record<string, WidgetSpec> = {
       derived_prop(
         `structures`,
         [`structures`],
-        (model) => {
-          const value = get_prop(model, `structures`) ?? []
-          return is_binary_envelope(value)
-            ? structures_io().structures_from_binary(value)
-            : value
-        },
+        (model) => structures_io().read_structures(get_prop(model, `structures`) ?? []),
         { structures: { type: [`object`, `array`] } },
         structures_io.load,
       ),

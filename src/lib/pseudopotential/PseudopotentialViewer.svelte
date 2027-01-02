@@ -12,7 +12,7 @@
     type VolumetricData,
   } from '#lib/isosurface/types.ts'
   import ViewerError from '#lib/layout/ViewerError.svelte'
-  import { add, type Vec3 } from '#lib/math.ts'
+  import { add, same_values, type Vec3 } from '#lib/math.ts'
   import { nuclear_radius, Nucleus } from '#lib/nucleus/index.ts'
   import type { ScatterPlotOptions } from '#lib/plot/index.ts'
   import { ScatterPlot } from '#lib/plot/index.ts'
@@ -269,15 +269,39 @@
   // Å per femtometer: all nuclei are enlarged alike, uranium's to under a fifth of the frame
   const nucleus_scale = $derived(0.024 * frame_edge)
   const FM_PER_ANGSTROM = 1e5
+  // The last volume of each pane as long as what it is made of stays, so adding or removing a file
+  // keeps the other panes' grids (~10 ms each) and the surfaces drawn from them
+  const keep_last = () => {
+    let last: { inputs: unknown[]; volume: VolumetricData }[] = []
+    return (wanted: ({ inputs: unknown[]; make: () => VolumetricData } | undefined)[]) => {
+      const kept = wanted.map(
+        (want) =>
+          want &&
+          (last.find(({ inputs }) => same_values(inputs, want.inputs)) ?? {
+            inputs: want.inputs,
+            volume: want.make(),
+          }),
+      )
+      last = kept.filter((entry) => entry !== undefined)
+      return kept.map((entry) => entry?.volume)
+    }
+  }
+  const [keep_sampled, keep_colored] = [keep_last(), keep_last()]
   // Always in Å: a grid in another unit would rebuild the surfaces, which blanks them briefly
   const sampled = $derived(
-    panes.map(({ data, shown, label }) =>
-      shown && shapes.length > 0
-        ? at_frame_center({
-            ...orbital_volume(data.radii, shown, { half_width, shape_idx: shape, id: label }),
-            label: `${shown.label} (Å<sup>−3/2</sup>)`, // titles the cross-section's color bar
-          })
-        : undefined,
+    keep_sampled(
+      panes.map(({ data: { radii }, shown, key }) => {
+        if (!shown || shapes.length === 0) return undefined
+        const { values, l, label } = shown
+        return {
+          inputs: [key, radii, values, l, label, half_width, frame_edge, shape],
+          make: () =>
+            at_frame_center({
+              ...orbital_volume(radii, shown, { half_width, shape_idx: shape, id: key }),
+              label: `${label} (Å<sup>−3/2</sup>)`, // titles the cross-section's color bar
+            }),
+        }
+      }),
     ),
   )
   const max_amplitude = $derived(
@@ -286,9 +310,14 @@
   // One color range for all cross-sections. Centered on zero, it keeps zero neutral on every
   // plane, even where the orbital has only one sign.
   const volumes = $derived(
-    sampled.map(
-      (volume): VolumetricData | undefined =>
-        volume && { ...volume, color_range: [-max_amplitude, max_amplitude] },
+    keep_colored(
+      sampled.map(
+        (volume) =>
+          volume && {
+            inputs: [volume, max_amplitude],
+            make: () => ({ ...volume, color_range: [-max_amplitude, max_amplitude] }),
+          },
+      ),
     ),
   )
   const isovalue = $derived((max_amplitude * isovalue_percent) / 100)

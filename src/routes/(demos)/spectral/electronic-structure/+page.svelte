@@ -7,7 +7,7 @@
     with_energy_unit,
   } from '#lib/fermi-surface/index.ts'
   import { ElectronicStructure, normalize_band_structure } from '#lib/spectral/index.ts'
-  import { is_structure_like, structure_from_json } from '#lib/structure/parse.ts'
+  import { is_structure_like, structure_from_json } from '#lib/structure/parsers/json.ts'
   import { is_crystal } from '#lib/structure/validation.ts'
   import { is_plain_object, to_error } from 'svelte-widgets/utils'
   import raw_bands from '#site/electronic/cu-fcc-bands.json.gz'

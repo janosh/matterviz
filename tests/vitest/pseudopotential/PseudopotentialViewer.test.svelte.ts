@@ -66,8 +66,7 @@ const click = (selector: string) => {
   doc_query(selector).click()
   flushSync()
 }
-// For tests of the file list, which read no volume: sampling 72³ points takes ~10 ms per file,
-// redone for all files when one is added or removed
+// For tests of the file list, which read no volume: sampling 72³ points takes ~10 ms per file
 const sample_orbitals_coarsely = () => {
   const { orbital_volume } = radial
   vi.spyOn(radial, `orbital_volume`).mockImplementation((mesh, channel, options) =>
@@ -120,6 +119,29 @@ test(`compares the same orbital of each potential at one isovalue and scale`, ()
   expect(first.isosurface_settings.layers).toHaveLength(1)
   expect(read_view_mode).toHaveBeenCalledOnce()
   stop()
+})
+
+test(`resamples only orbitals whose data or cube changed`, () => {
+  sample_orbitals_coarsely()
+  const state = $state({ pseudopotentials: [spin_orbit] })
+  mount_viewer(bind_props({ channel: `3P` }, state))
+  const samples = vi.mocked(radial.orbital_volume).mock.calls
+  const first_volume = () => (panes[0] as PaneProps).volumetric_data[0]
+  const kept = first_volume()
+  // another element also changes the pane titles
+  const carbon = { label: `C`, data: { ...scalar.data, element: `C` as const } }
+  flush_set(state, { pseudopotentials: [spin_orbit, carbon] })
+  flush_set(state, { pseudopotentials: [spin_orbit] })
+  expect(samples).toHaveLength(2)
+  // the isosurface caches its grid by volume, an equal copy would be marched again
+  expect(first_volume()).toBe(kept)
+  const wide = { label: `wide`, data: pseudo([`3P j=1/2`], 0.5, 2) }
+  flush_set(state, { pseudopotentials: [spin_orbit, wide] })
+  expect(samples).toHaveLength(4) // on the larger cube both share
+  expect(first_volume()).not.toBe(kept)
+  const shrunk = { ...spin_orbit.data, radii: radii.map((radius) => 0.98 * radius) }
+  flush_set(state, { pseudopotentials: [{ label: `so`, data: shrunk }, wide] })
+  expect(samples).toHaveLength(5)
 })
 
 test(`numbers projectors, keeps the 3D choice valid and writes bindings back`, () => {

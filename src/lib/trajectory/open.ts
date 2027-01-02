@@ -10,7 +10,7 @@ import { decode_text_chunks, MAX_STRING_CHARS, text_encoding_of } from '#lib/io/
 import { is_binary } from '#lib/io/is-binary.ts'
 import { is_plain_object, to_error } from 'svelte-widgets/utils'
 import type { AnyStructure } from '#lib/structure/index.ts'
-import { is_structure_like, structure_from_json } from '#lib/structure/parse.ts'
+import { is_structure_like, structure_from_json } from '#lib/structure/parsers/json.ts'
 import { FORMAT_PATTERNS, xyz_ext_hint } from './format-detect.ts'
 import {
   attach_frame_forces,

@@ -24,8 +24,8 @@ export interface FillGradient {
   type: `linear` | `radial`
   // For linear gradients: angle in degrees (0 = horizontal left-to-right, 90 = vertical top-to-bottom)
   angle?: number
-  // For radial gradients: center position (0-1 normalized)
-  center?: { x: number; y: number }
+  // For radial gradients: center position (0-1 normalized, default 0.5 each)
+  center?: { x?: number; y?: number }
   // Color stops: array of [offset (0-1), color] pairs
   stops: readonly [number, string][]
 }
@@ -134,7 +134,7 @@ interface FillRegionOptions {
 // Convenience type for error bands (symmetric or asymmetric around a series)
 export interface ErrorBand {
   // Reference to the central series
-  series: Extract<FillBoundary, { type: `series` }>
+  series: { type?: `series` } & ({ series_idx: number } | { series_id: string | number })
 
   // Symmetric (scalar or per-point array) or asymmetric {upper, lower} magnitudes, resolved
   // like a series' x_error/y_error bars

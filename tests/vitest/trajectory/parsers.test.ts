@@ -10,7 +10,8 @@ import { create_frac_to_cart, is_finite_matrix3x3 } from '#lib/math.ts'
 import { structure_to_json_str, structure_to_xyz_str } from '#lib/structure/export.ts'
 import { get_element_counts } from '#lib/structure/density.ts'
 import type { Pbc } from '#lib/structure/pbc.ts'
-import { parse_xyz, structure_from_json } from '#lib/structure/parse.ts'
+import { parse_xyz } from '#lib/structure/parse.ts'
+import { structure_from_json } from '#lib/structure/parsers/json.ts'
 import type { TrajectoryFrame, TrajectoryRun } from '#lib/trajectory/index.ts'
 import { is_loaded_signal, is_signal_descriptor } from '#lib/trajectory/run.ts'
 import { trajectory_from_frames } from '#lib/trajectory/runs/memory.ts'
@@ -90,6 +91,7 @@ import {
   make_ase_md_buffer,
   synthetic_extxyz,
 } from './fixtures.ts'
+import { stub } from '../stub.ts'
 
 const read_fixture = (filename: string): string | ArrayBuffer =>
   /\.(?:h5|hdf5|traj)$/.test(filename)
@@ -3299,7 +3301,7 @@ describe(`HDF5 slice budgets`, () => {
   ])(`bounds a whole-dataset read of shape %j at 128 MiB (allowed: %s)`, (shape, allowed) => {
     const to_array = vi.fn(() => [])
     const dataset = { shape, to_array, slice: vi.fn() } as unknown as H5Dataset
-    const h5_file = { get: () => dataset } as unknown as H5File
+    const h5_file = stub<H5File>({ get: () => dataset })
     const read = () => read_dataset(h5_file, `/ion_dynamics/position_ions`, `vaspout.h5`)
     if (allowed) expect(read()).toStrictEqual([])
     else {

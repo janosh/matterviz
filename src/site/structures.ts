@@ -3,12 +3,11 @@ import { get_alphabetical_formula } from '#lib/composition/format.ts'
 import type { FileInfo } from '#lib/io/index.ts'
 import {
   detect_structure_type,
-  is_structure_like,
   optimade_structure_from_raw,
   optimade_to_structure,
   parse_structure_file,
-  structure_from_json,
 } from '#lib/structure/parse.ts'
+import { is_structure_like, structure_from_json } from '#lib/structure/parsers/json.ts'
 import { is_crystal } from '#lib/structure/validation.ts'
 import { fixture_ext, glob_basename, site_file_info } from '#site/imports.ts'
 

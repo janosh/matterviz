@@ -511,6 +511,54 @@ def test_widget_renders_and_exports(
     assert not re.search(r' (d|x|y|cx|cy|points)="[^"]*\d\.\d{3}', markup)
 
 
+# A canvas, SVG or HTML figure and no notice that one is still being computed. Brillouin
+# zones draw before WebAssembly finds their k-path.
+_OFFLINE_DRAWN_JS = """() => {
+  const root = document.querySelector("#widget-root")
+  const figures = [...root.querySelectorAll("canvas, svg, .periodic-table, .grid")]
+  const figure = figures.some((node) => {
+    const { width, height } = node.getBoundingClientRect()
+    return Math.min(width, height) >= 50
+  })
+  const needs_path = location.pathname.includes("BrillouinZone")
+  return figure && !/Computing|Loading/.test(root.innerText) &&
+    (!needs_path || root.querySelector(".sym-label"))
+}"""
+
+
+def test_every_widget_draws_from_an_offline_page(
+    request: pytest.FixtureRequest, tmp_path: Path
+) -> None:
+    """Each widget type's to_html(inline=True) page, which embeds only the parts of the
+    bundle its type needs, draws without errors.
+    """
+    pages = {cls.__name__: f"{tmp_path}/{cls.__name__}.html" for cls in WIDGET_CASES}
+    for widget_cls, (factory, _vector) in WIDGET_CASES.items():
+        factory(request).to_html(pages[widget_cls.__name__], inline=True)
+
+    async def problems(path: str, slots: asyncio.Semaphore) -> list[str]:
+        async with slots, await (await headless._get_browser()).new_page() as page:
+            errors: list[str] = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.on(
+                "console",
+                lambda msg: errors.append(msg.text) if msg.type == "error" else None,
+            )
+            await page.goto(f"file://{path}", wait_until="domcontentloaded")
+            try:
+                await page.wait_for_function(_OFFLINE_DRAWN_JS, timeout=20_000)
+            except headless._TIMEOUT_ERRORS as exc:
+                errors.append(str(exc))
+            return errors
+
+    async def check_all() -> list[list[str]]:
+        slots = asyncio.Semaphore(4)
+        return await asyncio.gather(*(problems(path, slots) for path in pages.values()))
+
+    found = headless._run_in_browser_thread(check_all(), budget=5 * TIMEOUT)
+    assert {name: errs for name, errs in zip(pages, found, strict=True) if errs} == {}
+
+
 @pytest.mark.parametrize(
     "widget_cls",
     [
