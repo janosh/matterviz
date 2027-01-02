@@ -28,7 +28,7 @@ test(`condition selection preserves the sweep and experiment edits without mobil
   await preview.hover()
   const popup = page.getByRole(`dialog`, { name: `More favorable competitors`, exact: true })
   await expect(popup).toBeVisible()
-  expect(await popup.textContent()).toBe(await preview.textContent())
+  await expect(popup).toHaveText((await preview.textContent()) ?? ``)
   expect(await competitors.evaluate((row) => row.getBoundingClientRect().height)).toBe(
     row_height,
   )
@@ -59,7 +59,7 @@ test(`condition selection preserves the sweep and experiment edits without mobil
   await wrapped.hover()
   const wrapped_popup = page.getByRole(`dialog`, { name: `Model conditions`, exact: true })
   await expect(wrapped_popup).toBeVisible()
-  expect(await wrapped_popup.textContent()).toBe(await wrapped.textContent())
+  await expect(wrapped_popup).toHaveText((await wrapped.textContent()) ?? ``)
   await page.keyboard.press(`Escape`)
   // addStyleTag hands back a Node handle, and Node lacks ChildNode.remove()
   // oxlint-disable-next-line prefer-dom-node-remove
