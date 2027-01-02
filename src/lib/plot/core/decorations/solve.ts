@@ -108,6 +108,10 @@ const with_auto_legend_tracks = (
 export const solve_decorations = (scene: DecorationScene): DecorationSolution => {
   validate_unique_ids(scene.items)
   const evicted = new Set<EvictableKind>()
+  if (!scene.obstacles_norm.length)
+    for (const { kind, location } of scene.current?.placements ?? [])
+      if (location === `outside` && (kind === `legend` || kind === `colorbar`))
+        evicted.add(kind)
   for (;;) {
     const result = place_decorations(scene, evicted)
     if (typeof result !== `string`) return result
@@ -175,7 +179,13 @@ const place_decorations = (
     const is_free = item.kind === `free-annotation`
     // Earlier decorations' footprints are exclusions, which outweigh any data overlap, so
     // interior decorations only stack when nothing else fits.
+    const now = scene.current && get_decoration_placement(scene.current, item.id)
     const result = compute_element_placement({
+      current: scene.current &&
+        now?.location === `interior` && {
+          rect: { x: now.x, y: now.y, ...now.footprint },
+          plot_bounds: scene.current.plot_bounds,
+        },
       plot_bounds,
       element_size: footprint,
       axis_clearance: clearance,

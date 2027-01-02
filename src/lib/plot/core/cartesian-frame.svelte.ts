@@ -652,6 +652,8 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
   }
   const pinned_rects = $derived([...legend_pinned_rects, ...(opts.exclusion_rects?.() ?? [])])
   const marginal_pad = $derived(reserve_marginal_pad(opts.marginals()))
+  // What was last painted, for decorations to stay put (non-reactive)
+  let on_screen: DecorationSolution | undefined
   // A legend drag holds the layout (re-solving per mousemove would resize the plot under the
   // cursor), as does a pan unless the frame's own geometry moves; their end re-solves once.
   let held:
@@ -686,6 +688,7 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
       exclusion_rects:
         items.length && ref_lines.length ? [...pinned_rects, ...label_rects()] : pinned_rects,
       items,
+      current: on_screen,
     }
     let solution = solve_decorations(scene)
     // A legend or color bar above/below shortens the plot, which can wrap a y/y2 title into more
@@ -832,6 +835,13 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
           ...ref_line_axes,
         }),
   )
+  // Once painted with data: spots picked before it loads, or measures, are no reason to stay
+  $effect(() => {
+    const solution = decoration_solution
+    if (!on_screen && !solved.scene.obstacles_norm.length) return undefined
+    const paint_frame = requestAnimationFrame(() => (on_screen = solution))
+    return () => cancelAnimationFrame(paint_frame)
+  })
   const legend_placement = $derived(get_decoration_placement(decoration_solution, `legend`))
   // A managed legend below the plot wraps into a row; a dragged or dropped one keeps the wrap
   // it had (last_below: non-reactive memory of the solver's side)

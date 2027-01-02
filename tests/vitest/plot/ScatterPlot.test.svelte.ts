@@ -4110,6 +4110,39 @@ describe(`ScatterPlot`, () => {
     await vi.waitFor(() => expect(disjoint_colorbar()).toMatchObject({ width, height }))
   })
 
+  test(`the colorbar stays in its corner until data reaches it, not when the plot empties`, async () => {
+    const cloud = (x: number[], y: number[]) => ({ x, y, color_values: y })
+    const axis = { range: [0, 10] as Vec2 }
+    // data everywhere but at the bottom right
+    const filled = [cloud([0.5, 0.5, 9.5, 5], [0.5, 9.5, 9.5, 9.5])]
+    // its dropdown keeps it on an empty plot
+    const color_bar = { property_options: [{ key: `energy`, label: `Energy` }] }
+    const props = $state({
+      ...bare,
+      series: [] as DataSeries[],
+      x_axis: axis,
+      y_axis: axis,
+      color_bar,
+    })
+    const plot = await mount_sized_scatter_plot(props)
+    const corner = () => {
+      const { x, y } = solved_decoration_rect(query(plot, `.colorbar-wrapper`))
+      return `${y > 150 ? `bottom` : `top`} ${x > 150 ? `right` : `left`}`
+    }
+    for (const [series, expected] of [
+      [filled, `bottom right`],
+      [[], `bottom right`],
+      [[cloud([5, 9.5], [9, 9.5])], `bottom right`], // more room at the bottom left
+      [[cloud([9.5, 9.5, 0.5], [0.5, 9.5, 9.5])], `bottom left`],
+      [[], `bottom left`],
+    ] as const) {
+      props.series = [...series]
+      await flush_render()
+      await next_animation_frame()
+      expect(corner()).toBe(expected)
+    }
+  })
+
   // The tooltip dodges a pinned legend and colorbar through the frame's exclusion list.
   // place_tooltip sums overlap areas, so a rect listed twice would be dodged twice.
   test(`lists a pinned legend and colorbar once each for the tooltip to dodge`, async () => {

@@ -6,6 +6,8 @@ import {
   measure_text_line,
   wrap_text_paragraph,
 } from '#lib/plot/core/text-metrics.ts'
+import { lerp } from '#lib/math.ts'
+import { clamp01 } from '#lib/utils.ts'
 import type { FontSpec, TextLineMetrics } from '#lib/plot/core/text-metrics.ts'
 import type { AxisConfig } from '#lib/plot/core/types.ts'
 import { label_to_text, lower_bound } from 'svelte-widgets/utils'
@@ -630,6 +632,9 @@ interface ElementPlacementConfig {
   dock?: boolean
   // Data to avoid covering: points, or rects (bars, bins) where a size is given
   obstacles: readonly { x: number; y: number; width?: number; height?: number }[]
+  // Where the element is now and the plot it is in: it stays there, or as far along a resized
+  // plot, while that is a free spot
+  current?: { rect: Rect; plot_bounds: Rect } | false
 }
 
 interface ElementPlacementResult {
@@ -675,9 +680,9 @@ export const rect_overlap_area = (left: Rect, right: Rect): number =>
     Math.min(left.y + left.height, right.y + right.height) - Math.max(left.y, right.y),
   )
 
-// Place a legend/colorbar: in a free plot corner if there is one (or with `dock`, beside what
-// fills it), else in the free spot with the most room around it, else where it covers the
-// least data. Obstacles and exclusion rects fill an occupancy grid whose summed-area table
+// Place a legend/colorbar: where it is now if that is free, else in a free plot corner (or with
+// `dock`, beside what fills it), else in the free spot with the most room around it, else where
+// it covers the least data. Obstacles and exclusion rects fill an occupancy grid whose summed-area table
 // counts any candidate in O(1), so every cell position is tried and every obstacle counts.
 export function compute_element_placement(
   config: ElementPlacementConfig,
@@ -690,6 +695,7 @@ export function compute_element_placement(
     exclude_rects = [],
     dock = false,
     obstacles,
+    current,
   } = config
   // Include overflowing descendants such as colorbar tick labels after first render.
   const { width, height, offset_x, offset_y } = full_footprint_or(element, element_size)
@@ -768,6 +774,21 @@ export function compute_element_placement(
     y: top - offset_y,
     overlaps,
   })
+
+  if (current) {
+    const along = (side: `x` | `y`, size: `width` | `height`, [lo, hi]: [number, number]) => {
+      const { rect, plot_bounds: bounds } = current
+      const slack = bounds[size] - rect[size] - 2 * axis_clearance
+      const moved = rect[side] - bounds[side] - axis_clearance
+      // rounded, for a corner to stay exactly one
+      return slack > 0 ? lerp(lo, hi, clamp01(Math.round((1e9 * moved) / slack) / 1e9)) : lo
+    }
+    const [left, top] = [
+      along(`x`, `width`, [x_min, x_max]),
+      along(`y`, `height`, [y_min, y_max]),
+    ]
+    if (covered(left, top) === 0) return at({ left, top }, 0)
+  }
 
   // 1. A free corner, the one with the most room (farthest from the data); ties top-left first.
   // A one-cell lead is a tie: right/bottom corners sit off the grid and round out by a cell, so

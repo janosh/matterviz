@@ -123,6 +123,36 @@ describe(`decoration solver`, () => {
     expect(placements).toMatchObject(expected)
   })
 
+  test(`decorations on screen stay in a resized or emptied plot while nothing is in the way`, () => {
+    const items: DecorationItem[] = [
+      { id: `colorbar`, kind: `colorbar`, footprint: { width: 100, height: 40 } },
+    ]
+    const solve = (scene: Partial<DecorationScene>) => {
+      const solution = solve_decorations({ ...scene_for(items), ...scene })
+      const [{ x, y, location }] = solution.placements
+      return { solution, at: [x, y, location] }
+    }
+    const at_left = [0.1, 0.5, 0.9].map((y) => ({ x: 0.1, y }))
+    const { solution: current, at } = solve({
+      obstacles_norm: [...at_left, { x: 0.9, y: 0.1 }],
+    })
+    expect(at).toStrictEqual([418, 308, `interior`]) // bottom right
+    expect(solve({ current }).at).toStrictEqual(at)
+    expect(solve({ current, width: 950, height: 300 }).at).toStrictEqual([
+      818,
+      208,
+      `interior`,
+    ])
+    // data there sends it elsewhere
+    expect(solve({ current, obstacles_norm: [{ x: 0.9, y: 0.9 }] }).at[0]).toBeLessThan(300)
+
+    const crowded = solve({ obstacles_norm: dense_unit_grid })
+    expect(crowded.at[2]).toBe(`outside`)
+    expect(solve({ current: crowded.solution }).at).toStrictEqual(crowded.at)
+    const sparse = { current: crowded.solution, obstacles_norm: at_left }
+    expect(solve(sparse).at[2]).toBe(`interior`)
+  })
+
   test(`a host control over the only free corner sends the legend out`, () => {
     const control = { x: 400, y: 20, width: 130, height: 100 }
     const scene = { ...scene_for([corner_legend], corner_free), exclusion_rects: [control] }

@@ -87,6 +87,9 @@ export type DecorationScene = {
   label_rects?: readonly Rect[]
   items: readonly DecorationItem[]
   gap?: number
+  // The solution on screen: decorations only leave their spot inside for a better one when
+  // something gets in the way, and one outside stays there while the plot is empty
+  current?: DecorationSolution
 }
 
 export type DecorationPlacement = {
