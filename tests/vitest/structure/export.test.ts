@@ -557,6 +557,16 @@ describe(`Export functionality`, () => {
       expect(reparsed).toStrictEqual(expected.filter((label) => label !== `M_1_1`))
     })
 
+    // each repeat searched its suffix from 1 again: these took over 10 s, the test timeout
+    it(`numbers 20,000 equally labeled sites without rescanning`, () => {
+      const sites = Array.from({ length: 20_000 }, (_unused, idx) =>
+        make_site(`Na`, [idx / 20_000, 0, 0], [idx / 4000, 0, 0], `Na`),
+      )
+      const cif = structure_to_cif_str({ sites, lattice: diag_lattice(5) })
+      const labels = cif.split(`\n`).flatMap((line) => /^Na\S*(?= Na )/.exec(line)?.[0] ?? [])
+      expect(labels).toStrictEqual(sites.map((_site, idx) => (idx ? `Na_${idx}` : `Na`)))
+    })
+
     // a line break in the id pushed the scale factor down a line, so the export did not parse
     it(`writes a multi-line id as a one-line POSCAR title`, () => {
       const sites = [make_site(`Fe`, [0.1, 0.2, 0.3], [0.5, 1, 1.5])]

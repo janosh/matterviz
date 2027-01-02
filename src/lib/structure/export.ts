@@ -433,22 +433,30 @@ const cif_token = (value: string): string =>
       ? `"${value}"`
       : `'${value}'`
 
-// `label` when free, else `${label}_k` with the smallest k not in `taken`; claims the result
-const claim_free_label = (label: string, taken: Set<string>): string => {
-  let unique = label
-  for (let suffix = 1; taken.has(unique); suffix++) unique = `${label}_${suffix}`
-  taken.add(unique)
-  return unique
+// Claims labels beside the `reserved` ones: `label` when free, else `${label}_k` with the
+// smallest free k. Claims only grow, so each label's search resumes where its last one ended:
+// from 1 every time, 40k equally labeled atoms took 25 s to write.
+const label_claimer = (reserved: readonly string[]) => {
+  const taken = new Set(reserved)
+  const next_suffix = new Map<string, number>()
+  return (label: string): string => {
+    let unique = label
+    let suffix = next_suffix.get(label) ?? 1
+    while (taken.has(unique)) unique = `${label}_${suffix++}`
+    next_suffix.set(label, suffix)
+    taken.add(unique)
+    return unique
+  }
 }
 
 // Unique CIF site labels (_atom_site_label must identify one row): a label's first occurrence
 // stays verbatim and repeats take the smallest free `_k` suffix (Na, Na_1, Na_2), as parse_cif
 // names symmetry images. Every input label is reserved first, so no suffix clashes with one.
 const unique_cif_labels = (labels: readonly string[]): string[] => {
-  const taken = new Set(labels)
+  const claim_label = label_claimer(labels)
   const written = new Set<string>()
   return labels.map((label) => {
-    if (written.has(label)) return claim_free_label(label, taken)
+    if (written.has(label)) return claim_label(label)
     written.add(label)
     return label
   })
@@ -751,7 +759,7 @@ export function structure_to_cif_str(
   const site_labels = unique_cif_labels(
     structure.sites.map((site, idx) => site.label || `${site.species[0].element}${idx + 1}`),
   )
-  const taken = new Set(site_labels)
+  const claim_label = label_claimer(site_labels)
   for (const { idx, abc } of written) {
     const site = structure.sites[idx]
     const coords_str = abc
@@ -761,9 +769,7 @@ export function structure_to_cif_str(
     const site_label = site_labels[idx]
     for (const [spec_idx, species] of site.species.entries()) {
       const symbol = type_symbol(species)
-      const label = spec_idx
-        ? claim_free_label(`${site_label}_${spec_idx}`, taken)
-        : site_label
+      const label = spec_idx ? claim_label(`${site_label}_${spec_idx}`) : site_label
       const occu = (species.occu ?? 1).toFixed(8)
       const info = adp_info[idx]
       const adp_type = info?.isotropic ? `Uiso` : `Uani`
