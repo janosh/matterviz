@@ -531,6 +531,7 @@ describe(`WIDGET_MODEL_KEYS contract`, () => {
       data_keys: [`x_items`, `y_items`, `values`],
       defaults: { color_bar: {} },
       outputs: [],
+      preprocessors: [],
     })
     expect(WIDGET_MODEL_META.scatter_plot.defaults).toStrictEqual({
       color_bar: {},
@@ -540,6 +541,7 @@ describe(`WIDGET_MODEL_KEYS contract`, () => {
       data_keys: [`structure`],
       defaults: {},
       outputs: [],
+      preprocessors: [`volume`],
     })
     expect(WIDGET_MODEL_META.eos_plot.doc).toMatch(/^Fit and plot an equation of state/)
   })
@@ -1267,8 +1269,7 @@ describe(`render() lifecycle`, () => {
     dispose()
   })
 
-  // regression: a mount throwing on a malformed trait leaked every model listener, and
-  // render() left the theme watcher running and the partial DOM in place
+  // e.g. on a malformed trait. The theme watcher and partial DOM go too
   test(`a throwing mount unregisters the model listeners it added`, async () => {
     const model = new MockModel({ widget_type: `throwing`, series: [], _synced_keys: [] })
     const element = document.createElement(`div`)
@@ -1340,8 +1341,7 @@ describe(`render() lifecycle`, () => {
     },
   )
 
-  // the view no longer reflects Python's state, so it gives way to the error instead of
-  // the change handler's exception reaching only the console
+  // the view can't show Python's state, so it gives way to the error
   test(`a malformed trait update tears the widget down and shows the error`, async () => {
     const console_error = vi.spyOn(console, `error`).mockImplementation(() => {})
     const model = new MockModel({ widget_type: `trajectory` })

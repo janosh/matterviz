@@ -111,8 +111,7 @@ def test_headless_bar_plot_svg(bar_plot_widget: BarPlotWidget) -> None:
     assert root is not None
     size = dict(re.findall(r' (width|height|viewBox)="([^"]+)"', root.group()))
     # the viewBox is padded by half the widest stroke so edge strokes aren't clipped
-    # the chart fills the requested height too (it used to shrink to its 300 px
-    # minimum when only the export root was sized)
+    # the chart fills the requested height too
     assert 600 <= float(size["width"]) <= 602
     assert 450 <= float(size["height"]) <= 452
     assert size["viewBox"].split()[2:] == [size["width"], size["height"]]
@@ -368,7 +367,7 @@ def test_to_html_inline_renders_offline(
 
     out_path = tmp_path / "widget.html"
     html = make_widget().to_html(str(out_path), inline=True)
-    assert ("JSON.parse(" in html) == (selector == "svg")
+    assert ("mount(el, JSON.parse(" in html) == (selector == "svg")
 
     with (
         sync_playwright() as pw,
@@ -474,7 +473,7 @@ def test_to_html_preserves_metric_keys(
     path = tmp_path / "metric.html"
     chart = mv.widget_grid({"coverage": widget}) if as_grid else widget
     html = chart.to_html(str(path), inline=True)
-    assert ("JSON.parse(new TextDecoder()" in html) == compressed
+    assert ("mount(el, JSON.parse(" in html) == compressed
     with sync_playwright() as pw, pw.chromium.launch().new_page(offline=True) as page:
         page.goto(path.as_uri())
         node = page.locator("[data-treemap-node-idx][aria-label]")

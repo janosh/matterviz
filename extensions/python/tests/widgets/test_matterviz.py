@@ -33,13 +33,19 @@ MIRROR_URL = "https://mirror.example/build"
 def urlopen(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Mock:
     """Isolate bundle loading: no bundle dir override or checkout build, empty
     in-process cache, disk cache in tmp_path/cache, and downloads answered by this
-    mock with the URL.
+    mock with the URL, or for JSON a treemap's files.
     """
     monkeypatch.delenv(ENV_VAR, raising=False)
     monkeypatch.setattr(widget_base, "_CHECKOUT_BUILD", f"{tmp_path}/no-checkout")
     monkeypatch.setattr(widget_base, "_asset_texts", {})
     monkeypatch.setattr(widget_base, "_CACHE_ROOT", f"{tmp_path}/cache")
-    mock = Mock(side_effect=lambda url, **_: io.BytesIO(f"// {url}".encode()))
+
+    def answer(url: str, **_kwargs: Any) -> io.BytesIO:
+        """A bundle file's content."""
+        chunks = '{"treemap": ["matterviz.js"]}'
+        return io.BytesIO((chunks if url.endswith(".json") else f"// {url}").encode())
+
+    mock = Mock(side_effect=answer)
     monkeypatch.setattr(widget_base.urllib.request, "urlopen", mock)
     return mock
 
@@ -111,7 +117,8 @@ def test_remote_bundle_syncs_as_url(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Remote bundles sync as the split entry's URL, fetching nothing until a
-    headless or inline export downloads the single file, once per process.
+    inline export downloads the widget's chunks and a headless one the single file,
+    once per process.
     """
     monkeypatch.setattr(widget_base, "MATTERVIZ_ANYWIDGET_VERSION", version)
     if env_dir:
@@ -131,10 +138,14 @@ def test_remote_bundle_syncs_as_url(
     # widgets keep the bundle they synced whatever the env var is by then
     monkeypatch.setenv(ENV_VAR, "https://other.example")
     for widget in widgets:
-        assert "const esm_url = URL.createObjectURL" in widget.to_html(inline=True)
+        assert '"matterviz/matterviz.js"' in widget.to_html(inline=True)
         assert widget._resolve_esm() == f"// {bundle_dir}/matterviz.js"
         assert widget._esm == split_url
-    urlopen.assert_called_once_with(f"{bundle_dir}/matterviz.js", timeout=30)
+    assert [call.args[0] for call in urlopen.call_args_list] == [
+        f"{bundle_dir}/split/widget-chunks.json",
+        split_url,
+        f"{bundle_dir}/matterviz.js",
+    ]
 
 
 def test_local_bundle_syncs_gzipped(
@@ -170,8 +181,6 @@ def test_local_bundle_syncs_gzipped(
     monkeypatch.delenv(ENV_VAR)
     assert packed_text(old_widget) == "/* build 1 */"
     assert old_widget._resolve_esm() == "/* build 1 */"
-    # a local build has no URL a page could reference, so it is inlined
-    assert "const esm_url = URL.createObjectURL" in old_widget.to_html()
     urlopen.assert_not_called()
 
 
@@ -299,18 +308,17 @@ def test_export_widgets(fmt: str, ext: str, tmp_path: Any) -> None:
     ):
         paths = mv.export_widgets(widgets, out_dir, fmt=fmt, dpi=300)  # ty: ignore[invalid-argument-type]
         # names that would escape out_dir or need a missing subdirectory fail before
-        # rendering (writing used to fail after rendering all, or land elsewhere)
+        # rendering
         for bad_name in ("../escaped", "sub/name", "", "..", "."):
             with pytest.raises(ValueError, match=r"must be plain file names, got \["):
                 mv.export_widgets({"ok": widgets["a"], bad_name: widgets["b"]}, out_dir)
-        # names differing only in case overwrote each other on case-insensitive
-        # filesystems like macOS and Windows
+        # names differing only in case are one file on macOS and Windows
         with pytest.raises(ValueError, match=r"more than case, got \[\['A', 'a'\]\]"):
             mv.export_widgets(
                 {"A": widgets["a"], "b": widgets["b"], "a": widgets["b"]}, out_dir
             )
         # macOS also folds full case mappings (ß as SS) and Unicode normalization
-        # forms (precomposed é as e + combining acute), which used to pass the check
+        # forms (precomposed é as e + combining acute)
         for name_pair in (("straße", "STRASSE"), ("café", "cafe\u0301")):
             with pytest.raises(ValueError, match="must differ in more than case"):
                 mv.export_widgets(dict.fromkeys(name_pair, widgets["a"]), out_dir)

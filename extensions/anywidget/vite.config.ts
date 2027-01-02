@@ -64,6 +64,7 @@ export const widget_scope = `.matterviz-widget`
 // model-schema.ts) so Python wrappers can generate and test their traits without a browser.
 // Imports the built single file itself (what ships is what's described), with happy-dom's DOM
 // globals installed since module-level code reads them
+let preprocessors: Record<string, string[]> = {} // per widget_type, for emit_widget_chunks
 const emit_widget_model_keys: Rolldown.Plugin = {
   name: `emit-widget-model-keys`,
   async writeBundle({ dir }) {
@@ -79,12 +80,16 @@ const emit_widget_model_keys: Rolldown.Plugin = {
       const bundle_url = `${pathToFileURL(`${dir}/matterviz.js`).href}?build=${Date.now()}`
       const bundle = (await import(bundle_url)) as typeof widget_module
       const model_keys = await bundle.widget_model_keys()
+      const model_meta = await bundle.widget_model_meta()
+      preprocessors = Object.fromEntries(
+        Object.entries(model_meta).map(([type, meta]) => [type, meta.preprocessors]),
+      )
       const { schema, option_types } = widget_model_schema(
         `${dist_dir}/types`,
         COMPONENTS,
         await bundle.widget_model_targets(),
         model_keys,
-        await bundle.widget_model_meta(),
+        model_meta,
       )
       const write_json = (name: string, data: unknown): void =>
         writeFileSync(`${dir}/${name}`, `${JSON.stringify(data, null, 2)}\n`)
@@ -140,6 +145,48 @@ const plugins = [
 
 // match the root matterviz printWidth: both checks cover these files, so a narrower
 // width here would have each `vp check --fix` undo the other's formatting
+// Writes build/split/widget-chunks.json: per widget_type, the split build's files a page showing
+// the widget can load, so offline HTML exports embed only those
+const emit_widget_chunks: Rolldown.Plugin = {
+  name: `emit-widget-chunks`,
+  generateBundle(_options, bundle) {
+    const chunks = Object.values(bundle).filter((file) => file.type === `chunk`)
+    // the chunk holding a module and, where others share it, the one re-exporting it for import()
+    const chunks_of = (path: string): Rolldown.OutputChunk[] => {
+      const found = chunks.filter(
+        ({ facadeModuleId, moduleIds }) => facadeModuleId === path || moduleIds.includes(path),
+      )
+      if (!found.length) throw new Error(`emit-widget-chunks: no chunk holds ${path}`)
+      return found
+    }
+    // the chunks' files and their imports', those loaded on demand only if `lazy`
+    const closure = (roots: Rolldown.OutputChunk[], lazy: boolean): Set<string> => {
+      const names = new Set(roots.map(({ fileName }) => fileName))
+      for (const name of names) {
+        const file = bundle[name]
+        if (file?.type !== `chunk`) throw new Error(`emit-widget-chunks: no chunk ${name}`)
+        for (const dep of [...file.imports, ...(lazy ? file.dynamicImports : [])])
+          names.add(dep)
+      }
+      return names
+    }
+    const source = (name: string) => chunks_of(resolve(import.meta.dirname, `${name}.ts`))
+    const shared = closure([`index`, `anywidget`, `standalone`].flatMap(source), false)
+    const files = Object.entries(COMPONENTS).map(([widget_type, path]) => {
+      const roots = [
+        ...chunks_of(resolve(dist_dir, `src`, `${path}.svelte`)),
+        ...preprocessors[widget_type].flatMap((name) => source(`preprocessors/${name}`)),
+      ]
+      return [widget_type, [...shared.union(closure(roots, true))].toSorted()]
+    })
+    this.emitFile({
+      type: `asset`,
+      fileName: `widget-chunks.json`,
+      source: JSON.stringify(Object.fromEntries(files)),
+    })
+  },
+}
+
 const config = make_config({ fmt: { printWidth: 95 } })
 
 export default defineConfig({
@@ -190,6 +237,7 @@ export default defineConfig({
         {
           ...minified,
           dir: resolve(import.meta.dirname, `build/split`),
+          plugins: [emit_widget_chunks],
           // widget-css.ts as a chunk without imports, so no chunk registering CSS is part of an
           // import cycle that would evaluate it before the registry
           codeSplitting: {

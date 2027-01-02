@@ -39,6 +39,7 @@ from matterviz.widgets.base import (
     MatterVizWidget,
     _bundle_dir,
     export_widgets,
+    fetch_widget_asset,
 )
 from matterviz.widgets.scatter_plot import ScatterPlotWidget
 from tests.widgets.conftest import decode_gzip_script
@@ -519,15 +520,17 @@ def test_to_html(
     """to_html pages import the bundle by URL or inline it, mount the widget's data
     through the standalone module, and are written to the given file.
     """
-    bundle_path = f"{os.environ['MATTERVIZ_ANYWIDGET_DIR']}/matterviz.js"
+    build_dir = os.environ["MATTERVIZ_ANYWIDGET_DIR"]
     if not local_build:  # as installed from git: no env var, no checkout around it
         monkeypatch.delenv("MATTERVIZ_ANYWIDGET_DIR")
         monkeypatch.setattr("matterviz.widgets.base._CHECKOUT_BUILD", str(tmp_path))
     css = 'height: 300px; font-family: "x"'
     widget = ScatterPlotWidget(series=[{"x": [0, 1], "y": [1, 2]}], css=css)
-    if not local_build:  # the remote bundle's text, were it downloaded
-        with open(bundle_path, encoding="utf-8") as file:
-            widget._esm_text = file.read()
+    if not local_build:  # the remote bundle's files, were they downloaded
+        monkeypatch.setattr(
+            "matterviz.widgets.base.fetch_widget_asset",
+            lambda name, _bundle_dir: fetch_widget_asset(name, build_dir),
+        )
     out_path = f"{tmp_path}/sub/widget.html"
     html = widget.to_html(out_path, **html_kwargs)
     with open(out_path, encoding="utf-8") as file:
@@ -541,20 +544,26 @@ def test_to_html(
     loader, mount = html.split("const { mount } = await bundle")
     mounted = re.fullmatch(
         r'\.standalone\(\);\nconst root = document\.getElementById\("widget-root"\);\n'
-        r"\{\nconst el = root;\nmount\(el, (.+)\);\n\}\n\n</script>\n</body></html>",
+        r"\{\nconst el = root;\nmount\(el, (.+)\);\n\}\n\n\}\)\(\)\n</script>\n"
+        r"</body></html>",
         mount,
     )
     assert mounted is not None
     assert mounted.group(1) == _widget_data_json(widget._frontend_state())
     if esm_url is None:
-        assert (
-            decode_gzip_script(loader, parallel=True) == widget._resolve_esm().encode()
-        )
-        assert "URL.revokeObjectURL(esm_url)" in loader
+        # only the files this widget can load, which import each other by mapped name
+        chunks = json.loads(decode_gzip_script(loader, parallel=True))
+        names = {name.removeprefix("matterviz/").split("-")[0] for name in chunks}
+        assert {"matterviz.js", "anywidget", "ScatterPlot"} <= names
+        assert names.isdisjoint({"BarPlot", "Structure", "trajectory"})
+        imports = re.compile(r"""(?:from|import)["'`]([^"'`]+\.js)["'`]""")
+        imported = {*imports.findall("".join(chunks.values()))}
+        assert imported
+        assert imported <= chunks.keys()
     else:  # hosted bundle
         esm_url = esm_url.format(bundle_dir=_bundle_dir())
         assert loader.endswith(
-            f'<script type="module">\nconst esm_url = "{esm_url}";\n'
+            f'<script>\n(async () => {{\nconst esm_url = "{esm_url}";\n'
             "const bundle = await import(esm_url);\n"
         )
 

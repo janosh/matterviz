@@ -659,7 +659,8 @@ def _html_page(head: str, style: str = "", *script: str, body: str = "") -> str:
 </head><body style="margin: 0; padding: 0; font-family: system-ui, sans-serif;">
 <div id="widget-root" style="{style}">{body}</div>"""
     if script:
-        script = ('\n<script type="module">\n', *script, "\n</script>")
+        # classic, since a module script would rule out the loader's import map
+        script = ("\n<script>\n(async () => {\n", *script, "\n})()\n</script>")
     return "".join((prefix, *script, "\n</body></html>"))
 
 
