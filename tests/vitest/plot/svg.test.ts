@@ -1,5 +1,11 @@
 import { line_curve_factory } from '#lib/plot/core/curves.ts'
-import { bar_path, interpolate_path, line_path, violin_path } from '#lib/plot/core/svg.ts'
+import {
+  bar_path,
+  interpolate_path,
+  line_path,
+  path_points,
+  violin_path,
+} from '#lib/plot/core/svg.ts'
 import type { LineCurve } from '#lib/plot/core/types.ts'
 import { line } from 'd3-shape'
 import { describe, expect, it } from 'vite-plus/test'
@@ -115,6 +121,31 @@ describe(`line_path`, () => {
   })
 })
 
+describe(`path_points`, () => {
+  it.each([
+    [`a straight line`, `M0,0L3,4`, 2.5, [[0, 0], [1.5, 2], [3, 4]]], // oxfmt-ignore
+    // 12 long through its control points, so in quarters: on the curve, not its chord
+    [`a curve`, `M0,0C0,4,4,4,4,0`, 3, [[0, 0], [0.625, 2.25], [2, 3], [3.375, 2.25], [4, 0]]], // oxfmt-ignore
+    [`a pen lift`, `M0,0L1,0M5,0L6,0`, 9, [[0, 0], [1, 0], [5, 0], [6, 0]]], // oxfmt-ignore
+    [`no path`, ``, 1, []],
+  ])(`%s`, (_name, path, step, expected) => {
+    expect(path_points(path, step, [0, 9, 0, 9])).toStrictEqual(
+      expected.map((point) => point.map((coord) => expect.closeTo(coord, 10))),
+    )
+  })
+
+  it.each([`M-4e9,5L4e9,5`, `M-4e9,5C-1e9,5,1e9,5,4e9,5`])(
+    `samples only the visible part of %s`,
+    (path) => {
+      const xs = path_points(path, 4, [0, 100, 0, 10]).map(([x]) => x)
+      expect(xs.length).toBeLessThan(100)
+      const gaps = [0, ...xs, 100].slice(1).map((x, idx) => x - [0, ...xs][idx])
+      expect(Math.min(...gaps)).toBeGreaterThanOrEqual(0)
+      expect(Math.max(...gaps)).toBeLessThanOrEqual(4)
+    },
+  )
+})
+
 describe(`interpolate_path`, () => {
   it.each([
     [`same commands`, `M0,0L10,0`, `M0,10L10,20`, `M0,5L10,10`],
@@ -137,6 +168,7 @@ describe(`interpolate_path`, () => {
       `M0,0L1,0L2,0L2.5,0L4,0L5,0L6,0`,
     ],
     [`an inner gap closes`, `M0,0L2,0Z`, `M0,0L2,0ZM4,0L6,0Z`, `M0,0L1.25,0ZM2.75,0L4,0Z`],
+    [`coordinates round to 3 digits`, `M0,0L1,-1`, `M0.0001,0L2.2222,-2`, `M0,0L1.611,-1.5`],
     [`growing from nothing`, ``, `M2,0L4,0L6,0`, `M2,0L3,0L4,0`],
     [`shrinking to a point`, `M2,0L4,0L6,0`, `M2,0Z`, `M2,0L3,0L4,0`],
     [`shrinking to nothing`, `M2,0L4,0L6,0`, ``, `M2,0L3,0L4,0`],

@@ -154,6 +154,49 @@ function clip_diagonal(
   return seg && !(seg[0] === seg[2] && seg[1] === seg[3]) ? seg : null
 }
 
+// relative coords: 0 = min, 1 = max of the axis, interpolated linearly in pixels
+const relative_px = (scale: Scale, min: number, max: number, frac: number): number =>
+  scale(min) + frac * (scale(max) - scale(min))
+
+// Pixel position of a segment's or line's point in its coord_mode
+const point_to_px =
+  ({ coord_mode }: RefLine, { x_min, x_max, y_min, y_max, x_scale, y_scale }: RefLineAxes) =>
+  ([x_val, y_val]: Vec2): Vec2 =>
+    coord_mode === `relative`
+      ? [relative_px(x_scale, x_min, x_max, x_val), relative_px(y_scale, y_min, y_max, y_val)]
+      : [x_scale(x_val), y_scale(y_val)]
+
+// Arrowheads of a segment drawn between `endpoints` (resolve_line_endpoints) with a stroke of
+// `width` px: the heads' SVG path and the shaft's endpoints, which stop inside the heads so a
+// thick one doesn't blunt their tips. An end cut off by the plot's edge gets no head.
+export function segment_arrow(
+  ref_line: RefLine,
+  axes: RefLineAxes,
+  endpoints: Vec4,
+  width: number,
+): { shaft: Vec4; heads: string } | null {
+  if (ref_line.type !== `segment` || !ref_line.arrow) return null
+  const [x_1, y_1, x_2, y_2] = endpoints
+  const length = Math.hypot(x_2 - x_1, y_2 - y_1)
+  if (!length) return null
+  const along: Vec2 = [(x_2 - x_1) / length, (y_2 - y_1) / length]
+  const ends = { start: [ref_line.p1, x_1, y_1, -1], end: [ref_line.p2, x_2, y_2, 1] } as const
+  const shaft: Vec4 = [...endpoints]
+  const heads = ([`start`, `end`] as const).map((name, end_idx) => {
+    const [point, tip_x, tip_y, sign] = ends[name]
+    const [true_x, true_y] = point_to_px(ref_line, axes)(normalize_point(point))
+    const cut = Math.hypot(true_x - tip_x, true_y - tip_y) > 1e-6
+    if (cut || ![name, `both`].includes(ref_line.arrow ?? ``)) return ``
+    const head = Math.min(5 + 3 * width, ref_line.arrow === `both` ? length / 2 : length)
+    const [back_x, back_y] = [tip_x - sign * head * along[0], tip_y - sign * head * along[1]]
+    const half = 0.4 * head
+    shaft[2 * end_idx] = tip_x - 0.8 * sign * head * along[0]
+    shaft[2 * end_idx + 1] = tip_y - 0.8 * sign * head * along[1]
+    return `M${tip_x},${tip_y}L${back_x - half * along[1]},${back_y + half * along[0]}L${back_x + half * along[1]},${back_y - half * along[0]}Z`
+  })
+  return { shaft, heads: heads.join(``) }
+}
+
 // Compute the screen coordinates for a reference line against the axes it is drawn on (see
 // resolve_ref_line_axes). Returns [x1, y1, x2, y2] in pixel coordinates, or null if the line
 // is not visible. Lines are drawn straight in pixel space, so extension, clipping and relative
@@ -167,10 +210,6 @@ export function resolve_line_endpoints(ref_line: RefLine, axes: RefLineAxes): Ve
   if (x_lo > x_hi || y_lo > y_hi) return null
   const finite = (pixels: Vec4 | null): Vec4 | null =>
     pixels?.every(Number.isFinite) ? pixels : null
-  const to_px = ([x_val, y_val]: Vec2): Vec2 => [x_scale(x_val), y_scale(y_val)]
-  // relative coords: 0 = min, 1 = max of the axis, interpolated linearly in pixels
-  const relative_px = (scale: Scale, min: number, max: number, frac: number): number =>
-    scale(min) + frac * (scale(max) - scale(min))
 
   if (ref_line.type === `horizontal` || ref_line.type === `vertical`) {
     const is_horizontal = ref_line.type === `horizontal`
@@ -189,7 +228,7 @@ export function resolve_line_endpoints(ref_line: RefLine, axes: RefLineAxes): Ve
     // slope/intercept define a data-space line (a curve on nonlinear axes, see
     // diagonal_curve), so it is clipped in data space
     const seg = clip_diagonal(ref_line, axes)
-    return seg && finite([...to_px([seg[0], seg[1]]), ...to_px([seg[2], seg[3]])])
+    return seg && finite([x_scale(seg[0]), y_scale(seg[1]), x_scale(seg[2]), y_scale(seg[3])])
   }
   if (ref_line.type !== `segment` && ref_line.type !== `line`) return null
 
@@ -198,6 +237,7 @@ export function resolve_line_endpoints(ref_line: RefLine, axes: RefLineAxes): Ve
   if (ref_line.type === `line` && (p1[0] > p2[0] || (p1[0] === p2[0] && p1[1] > p2[1]))) {
     ;[p1, p2] = [p2, p1]
   }
+  const to_px = point_to_px(ref_line, axes)
   const [px_1, px_2] = [to_px(p1), to_px(p2)]
   if (![...px_1, ...px_2].every(Number.isFinite)) return null
   const [rect_x_1, rect_x_2] = [x_scale(x_lo), x_scale(x_hi)]
@@ -313,10 +353,14 @@ export function compute_annotation_position(
     }
     perp_x = sign * normal_x * gap
     perp_y = sign * normal_y * gap
+  } else {
+    // a single point: the text sits on that side of it
+    perp_x = side === `left` ? -gap : side === `right` ? gap : 0
+    perp_y = side === `above` ? -gap : side === `below` ? gap : 0
   }
 
-  const text_anchor =
-    side === `left` ? `end` : side === `right` ? `start` : POSITION_TEXT_ANCHOR[position]
+  const beside_anchor = len > 0 ? POSITION_TEXT_ANCHOR[position] : `middle`
+  const text_anchor = side === `left` ? `end` : side === `right` ? `start` : beside_anchor
 
   // Keep the text readable: never upside down
   let rotation: number | undefined

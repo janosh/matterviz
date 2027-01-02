@@ -2,6 +2,7 @@ import ReferenceLine from '#lib/plot/core/components/ReferenceLine.svelte'
 import type { Vec4 } from '#lib/math.ts'
 import type { RefLine } from '#lib/plot/index.ts'
 import { create_reference_annotation_candidates } from '#lib/plot/core/reference-line.ts'
+import { scaleLog } from 'd3-scale'
 import { flushSync, mount } from 'svelte'
 import { beforeEach, describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { doc_query } from '../setup.ts'
@@ -99,6 +100,56 @@ describe(`ReferenceLine`, () => {
       expect(Number(visible_line()?.getAttribute(attr) ?? `0`)).toBeCloseTo(value, 0)
     }
   })
+
+  test.each([
+    // black fills left of the middle, where the shaft runs, white ones to the right
+    [`unset colors contrast`, {}, {}, `white`, `white`],
+    [`own line color`, { color: `teal` }, {}, `teal`, `teal`],
+    [`own annotation color`, {}, { color: `teal` }, `white`, `teal`],
+    [`text on its own background`, {}, { background: `#eee` }, `white`, `currentColor`],
+  ])(`over a heatmap: %s`, (_name, style, text_style, line_color, text_color) => {
+    const annotation = { text: `note`, ...text_style }
+    const mid_line: Vec4 = [x_scale(10), y_scale(50), x_scale(30), y_scale(50)]
+    const [annotation_placement] = create_reference_annotation_candidates(mid_line, annotation)
+    const fill_at = (x: number) => (x < 400 ? `black` : `white`)
+    mount_line(
+      { type: `segment`, p1: [10, 50], p2: [30, 50], arrow: `end`, style, annotation },
+      { annotation_placement, fill_at },
+    )
+    expect(visible_line()?.getAttribute(`stroke`)).toBe(line_color)
+    const head = doc_query(`path.arrowheads`)
+    expect(head.getAttribute(`fill`)).toBe(line_color)
+    // the tip is at the segment's end, the shaft stops short of it
+    expect(head.getAttribute(`d`)).toMatch(/^M260,300L/)
+    expect(Number(visible_line()?.getAttribute(`x2`))).toBeLessThan(260)
+    expect(doc_query(`text`).getAttribute(`fill`)).toBe(text_color)
+    expect(query_all(`.halo`)).toHaveLength(0)
+  })
+
+  test(`a diagonal bent by a log axis contrasts with the fills along its curve`, () => {
+    const log_scale = scaleLog().domain([1, 1000]).range([550, 50])
+    const log_axes = { ...axes, y_min: 1, y_max: 1000, y_scale: log_scale }
+    // black above the straight chord between its ends, where the curve runs
+    const fill_at = (x: number, y: number) => {
+      const chord = 550 - (500 * (x - x_scale(0))) / (x_scale(100) - x_scale(0))
+      return y < chord - 1 ? `black` : `white`
+    }
+    mount_line({ type: `diagonal`, slope: 9.99, intercept: 1 }, { axes: log_axes, fill_at })
+    expect(query_all(`path`).at(-1)?.getAttribute(`stroke`)).toBe(`white`)
+  })
+
+  // the short line, from 120 to 122.8 px, lies over a fill only between its ends
+  test.each([
+    [`under 4 px long`, 10.4, (x: number) => (x > 120 && x < 122.8 ? `black` : null), []],
+    [`over dark and light fills`, 90, (x: number) => (x < 500 ? `black` : `white`), [`black`]],
+  ])(
+    `a line %s contrasts, with a halo only where fills are mixed`,
+    (_name, end, fill_at, halo) => {
+      mount_line({ type: `segment`, p1: [10, 50], p2: [end, 50] }, { fill_at })
+      const strokes = query_all(`line`).map((line) => line.getAttribute(`stroke`))
+      expect(strokes).toStrictEqual([`transparent`, ...halo, `white`])
+    },
+  )
 
   test(`applies custom style`, () => {
     mount_line({

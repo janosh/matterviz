@@ -19,7 +19,14 @@ const HOST_SETTING_KEYS = [
 ]
 
 // Chart defaults that no viewer takes from the host, so as VS Code settings they'd do nothing
-const LIBRARY_ONLY_GROUPS = [`bar`, `box`, `convex_hull`, `sankey`, `sunburst`, `treemap`]
+const LIBRARY_ONLY_GROUPS = new Set([
+  `bar`,
+  `box`,
+  `convex_hull`,
+  `sankey`,
+  `sunburst`,
+  `treemap`,
+])
 
 // Formats with no decoder still get a useful "Reopen Editor With…" conversion hint.
 // JupyterLab does not claim these because its file types displace the default handler.
@@ -34,7 +41,7 @@ const KEYWORD_SELECTORS = [
   `*{trajectory,traj,relax,npt,nvt,nve,qha,md_,_md,-md,md-,md.,dynamics,simulation}*`,
 ]
 
-const brace = (names: string[]) => `{${[...new Set(names)].sort().join(`,`)}}`
+const brace = (names: string[]) => `{${[...new Set(names)].toSorted().join(`,`)}}`
 const with_gzip = (pattern: string): string[] => [pattern, `${pattern}.gz`]
 const vscode_scalar_type = (value: unknown) =>
   typeof value === `boolean` || typeof value === `number` ? typeof value : `string`
@@ -82,7 +89,7 @@ export const build_editor_associations = (): Record<string, string> =>
 // Exported so tests can check generated ids against the settings the code actually reads.
 export const build_vscode_settings = (
   settings_schema: unknown = Object.fromEntries(
-    Object.entries(SETTINGS_CONFIG).filter(([group]) => !LIBRARY_ONLY_GROUPS.includes(group)),
+    Object.entries(SETTINGS_CONFIG).filter(([group]) => !LIBRARY_ONLY_GROUPS.has(group)),
   ),
 ): Record<string, Record<string, unknown>> => {
   const vscode_config: Record<string, Record<string, unknown>> = {}
@@ -126,7 +133,13 @@ export const build_vscode_settings = (
 
 function sync_package_config(): void {
   const package_path = resolve(import.meta.dirname, `..`, `package.json`)
-  const package_content = JSON.parse(readFileSync(package_path, `utf-8`))
+  const package_content = JSON.parse(readFileSync(package_path, `utf-8`)) as {
+    contributes: {
+      configuration: { properties: Record<string, unknown> }
+      customEditors: { selector: unknown }[]
+      configurationDefaults: unknown
+    }
+  }
   const vscode_config = build_vscode_settings()
 
   // Host-only settings the extension reads itself survive regeneration; everything else is
@@ -142,9 +155,9 @@ function sync_package_config(): void {
 
   const selectors = build_custom_editor_selectors()
   const editors = contributes.customEditors
-  if (!Array.isArray(editors) || editors.length !== 1) {
+  if (editors.length !== 1) {
     throw new Error(
-      `expected exactly 1 customEditor to sync selectors into, got ${editors?.length}`,
+      `expected exactly 1 customEditor to sync selectors into, got ${editors.length}`,
     )
   }
   editors[0].selector = selectors

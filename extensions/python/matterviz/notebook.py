@@ -98,7 +98,7 @@ def _set_marimo_display(module_path: str, class_name: str, *, on: bool) -> None:
     except (ImportError, AttributeError):
         return
     if on and not hasattr(cls, "_display_"):
-        cls._display_ = create_widget  # ty: ignore[invalid-assignment]
+        cls._display_ = create_widget
     elif not on and vars(cls).get("_display_") is create_widget:
         del cls._display_
 

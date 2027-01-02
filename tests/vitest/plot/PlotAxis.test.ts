@@ -122,6 +122,12 @@ describe(`PlotAxis`, () => {
       2,
     ],
     [`no domain -> all finite ticks render with labels`, { ticks: [50, 100, 250] }, 3, 3],
+    [
+      `hidden labels keep their ticks`,
+      { ticks: [50, 100, 250], axis: { tick_label: { hidden: true } } },
+      3,
+      0,
+    ],
   ] as [string, Record<string, unknown>, number, number][])(
     `%s`,
     async (_desc, props, n_ticks, n_labels) => {

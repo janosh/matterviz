@@ -99,7 +99,7 @@ class StructureWidget(_Controls, MatterVizWidget):
     background_opacity = optional_trait(tl.Float)
     bond_color = optional_trait(tl.Unicode)
     bond_color_mode = optional_trait(tl.CaselessStrEnum, values=['custom', 'gradient', 'length', 'order', 'split'])
-    bond_color_scale = optional_trait(tl.Union, trait_types=[tl.CaselessStrEnum(values=_COLOR_SCALE), tl.Dict(per_key_traits={'scheme': tl.CaselessStrEnum(_COLOR_SCALE)})])
+    bond_color_scale = optional_trait(tl.Union, trait_types=[tl.CaselessStrEnum(values=_COLOR_SCALE), tl.Dict(per_key_traits={'scheme': tl.Union([tl.CaselessStrEnum(_COLOR_SCALE), tl.List()])})])
     bond_thickness = optional_trait(tl.Float)
     bonding_strategy = optional_trait(tl.CaselessStrEnum, values=['electroneg_ratio', 'explicit_only', 'pair_cutoffs'])
     camera_direction = optional_trait(tl.List)
@@ -169,7 +169,7 @@ class TrajectoryWidget(_Controls, MatterVizWidget):
     background_opacity = optional_trait(tl.Float)
     bond_color = optional_trait(tl.Unicode)
     bond_color_mode = optional_trait(tl.CaselessStrEnum, values=['custom', 'gradient', 'length', 'order', 'split'])
-    bond_color_scale = optional_trait(tl.Union, trait_types=[tl.CaselessStrEnum(values=_COLOR_SCALE), tl.Dict(per_key_traits={'scheme': tl.CaselessStrEnum(_COLOR_SCALE)})])
+    bond_color_scale = optional_trait(tl.Union, trait_types=[tl.CaselessStrEnum(values=_COLOR_SCALE), tl.Dict(per_key_traits={'scheme': tl.Union([tl.CaselessStrEnum(_COLOR_SCALE), tl.List()])})])
     bond_thickness = optional_trait(tl.Float)
     bonding_strategy = optional_trait(tl.CaselessStrEnum, values=['electroneg_ratio', 'explicit_only', 'pair_cutoffs'])
     camera_direction = optional_trait(tl.List)
@@ -227,10 +227,11 @@ class ScatterPlotWidget(_DualAxisPlot, MatterVizWidget):
     active_point = optional_trait(tl.Dict)
     annotation = optional_trait(tl.Unicode)
     color_bar = optional_trait(tl.Dict, default_value={})
-    color_scale = optional_trait(tl.Union, trait_types=[tl.CaselessStrEnum(values=_COLOR_SCALE), tl.Dict(per_key_traits={'scheme': tl.CaselessStrEnum(_COLOR_SCALE)})])
+    color_scale = optional_trait(tl.Union, trait_types=[tl.CaselessStrEnum(values=_COLOR_SCALE), tl.Dict(per_key_traits={'scheme': tl.Union([tl.CaselessStrEnum(_COLOR_SCALE), tl.List()])})])
     density_contours = optional_trait(tl.Union, trait_types=[JsonBool(), tl.Dict()])
     error_bands = optional_trait(tl.List)
     fill_regions = optional_trait(tl.List)
+    heatmap = optional_trait(tl.Dict)
     highlighted_ids = optional_trait(tl.Union, trait_types=[tl.Dict(), tl.List()])
     hover_config = optional_trait(tl.Dict)
     hovered_point = optional_trait(tl.Dict, read_only=True)
@@ -253,7 +254,7 @@ class ScatterPlot3dWidget(_ControlPane, MatterVizWidget):
     widget_type = tl.Unicode("scatter_plot_3d", read_only=True).tag(sync=True)
     _positional_traits = ('series',)
     camera_projection = optional_trait(tl.CaselessStrEnum, values=['orthographic', 'perspective'])
-    color_scale = optional_trait(tl.Union, trait_types=[tl.CaselessStrEnum(values=_COLOR_SCALE), tl.Dict(per_key_traits={'scheme': tl.CaselessStrEnum(_COLOR_SCALE)})])
+    color_scale = optional_trait(tl.Union, trait_types=[tl.CaselessStrEnum(values=_COLOR_SCALE), tl.Dict(per_key_traits={'scheme': tl.Union([tl.CaselessStrEnum(_COLOR_SCALE), tl.List()])})])
     controls_open = optional_trait(tl.Bool)
     display = optional_trait(tl.Dict)
     legend = optional_trait(tl.Dict)
@@ -301,7 +302,7 @@ class BarPlotWidget(_DualAxisPlot, MatterVizWidget):
     widget_type = tl.Unicode("bar_plot", read_only=True).tag(sync=True)
     _positional_traits = ('series',)
     bar = optional_trait(tl.Dict)
-    color_scale = optional_trait(tl.Union, trait_types=[tl.CaselessStrEnum(values=_COLOR_SCALE), tl.Dict(per_key_traits={'scheme': tl.CaselessStrEnum(_COLOR_SCALE)})])
+    color_scale = optional_trait(tl.Union, trait_types=[tl.CaselessStrEnum(values=_COLOR_SCALE), tl.Dict(per_key_traits={'scheme': tl.Union([tl.CaselessStrEnum(_COLOR_SCALE), tl.List()])})])
     line = optional_trait(tl.Dict)
     mode = optional_trait(tl.CaselessStrEnum, values=['grouped', 'overlay', 'stacked'])
     orientation = optional_trait(tl.CaselessStrEnum, values=['horizontal', 'vertical'])
@@ -344,7 +345,7 @@ class ConvexHullWidget(_Controls, MatterVizWidget):
     widget_type = tl.Unicode("convex_hull", read_only=True).tag(sync=True)
     _positional_traits = ('entries',)
     color_mode = optional_trait(tl.CaselessStrEnum, values=['energy', 'stability'])
-    color_scale = optional_trait(tl.Union, trait_types=[tl.CaselessStrEnum(values=_COLOR_SCALE), tl.Dict(per_key_traits={'scheme': tl.CaselessStrEnum(_COLOR_SCALE)})])
+    color_scale = optional_trait(tl.Union, trait_types=[tl.CaselessStrEnum(values=_COLOR_SCALE), tl.Dict(per_key_traits={'scheme': tl.Union([tl.CaselessStrEnum(_COLOR_SCALE), tl.List()])})])
     entries = normalized_trait(normalize_convex_hull_entries, tl.List())
     hull_face_opacity = optional_trait(tl.Float)
     max_hull_dist_show_labels = optional_trait(tl.Float)
@@ -428,7 +429,7 @@ class FermiSurfaceWidget(_Controls, MatterVizWidget):
     camera_projection = optional_trait(tl.CaselessStrEnum, values=['orthographic', 'perspective'])
     color_bar = optional_trait(tl.Dict, default_value={})
     color_property = optional_trait(tl.CaselessStrEnum, values=['band', 'property', 'spin'])
-    color_scale = optional_trait(tl.Union, trait_types=[tl.CaselessStrEnum(values=_COLOR_SCALE), tl.Dict(per_key_traits={'scheme': tl.CaselessStrEnum(_COLOR_SCALE)})])
+    color_scale = optional_trait(tl.Union, trait_types=[tl.CaselessStrEnum(values=_COLOR_SCALE), tl.Dict(per_key_traits={'scheme': tl.Union([tl.CaselessStrEnum(_COLOR_SCALE), tl.List()])})])
     custom_property_label = optional_trait(tl.Unicode)
     fermi_data = optional_trait(tl.Dict)
     mu = optional_trait(tl.Float)
@@ -462,13 +463,40 @@ class BrillouinZoneWidget(_Controls, MatterVizWidget):
 class PhaseDiagramWidget(_Controls, MatterVizWidget):
     """Isobaric binary phase diagram: temperature-composition regions, boundaries and
     special points (eutectic, peritectic, ...). data is a MatterViz
-    binary-phase-diagram/2 dict. Not for pymatgen's PhaseDiagram, which is a convex hull
-    (convex_hull).
+    binary-phase-diagram/2 dict, whose phases may set a color. series (x in mole
+    fraction, y in K) and ref_lines draw over it. config styles it, e.g.
+    regions={"two_phase": "mix"} for solid fills and boundary={"width": 1} for one plain
+    line style. legend=None hides the legend. Not for pymatgen's PhaseDiagram, which is
+    a convex hull (convex_hull).
     """
 
     widget_type = tl.Unicode("phase_diagram", read_only=True).tag(sync=True)
     _positional_traits = ('data',)
+    comp_unit = optional_trait(tl.CaselessStrEnum, values=['at%', 'fraction'])
+    config = optional_trait(tl.Dict)
     data = optional_trait(tl.Dict)
+    isopleth = optional_trait(tl.Float)
+    legend = optional_trait(tl.Dict, default_value={})
+    observations = optional_trait(tl.List)
+    overlays = optional_trait(tl.List)
+    phase_color_keys = optional_trait(tl.List)
+    predictions = optional_trait(tl.List)
+    ref_lines = optional_trait(tl.List)
+    series = optional_trait(tl.List)
+    show_boundaries = optional_trait(tl.Bool)
+    show_component_labels = optional_trait(tl.Bool)
+    show_disagreement = optional_trait(tl.Bool)
+    show_grid = optional_trait(tl.Bool)
+    show_labels = optional_trait(tl.Bool)
+    show_observations = optional_trait(tl.Bool)
+    show_special_points = optional_trait(tl.Bool)
+    show_uncertainty = optional_trait(tl.Bool)
+    temp_unit = optional_trait(tl.CaselessStrEnum, values=['K', '°C', '°F'])
+    temperature_bands = optional_trait(tl.List)
+    x_axis = optional_trait(tl.Dict)
+    x_range = optional_trait(tl.List)
+    y_axis = optional_trait(tl.Dict)
+    y_range = optional_trait(tl.List)
 
 
 class XrdWidget(_CartesianPlot, MatterVizWidget):
@@ -563,7 +591,7 @@ class PeriodicTableWidget(MatterVizWidget):
     active_elements = optional_trait(tl.List)
     color_bar = optional_trait(tl.Dict, default_value={})
     color_overrides = optional_trait(tl.Dict)
-    color_scale = optional_trait(tl.Union, trait_types=[tl.CaselessStrEnum(values=_COLOR_SCALE), tl.Dict(per_key_traits={'scheme': tl.CaselessStrEnum(_COLOR_SCALE)})])
+    color_scale = optional_trait(tl.Union, trait_types=[tl.CaselessStrEnum(values=_COLOR_SCALE), tl.Dict(per_key_traits={'scheme': tl.Union([tl.CaselessStrEnum(_COLOR_SCALE), tl.List()])})])
     css = optional_trait(tl.Unicode)
     gap = optional_trait(tl.Unicode)
     heatmap_values = optional_trait(tl.Union, trait_types=[tl.Dict(), tl.List()])
@@ -728,7 +756,7 @@ class HeatmapMatrixWidget(_Controls, MatterVizWidget):
     widget_type = tl.Unicode("heatmap_matrix", read_only=True).tag(sync=True)
     _positional_traits = ('x_items', 'y_items', 'values')
     color_bar = optional_trait(tl.Dict, default_value={})
-    color_scale = optional_trait(tl.Union, trait_types=[tl.CaselessStrEnum(values=_COLOR_SCALE), tl.Dict(per_key_traits={'scheme': tl.CaselessStrEnum(_COLOR_SCALE)})])
+    color_scale = optional_trait(tl.Union, trait_types=[tl.CaselessStrEnum(values=_COLOR_SCALE), tl.Dict(per_key_traits={'scheme': tl.Union([tl.CaselessStrEnum(_COLOR_SCALE), tl.List()])})])
     controls_open = optional_trait(tl.Bool)
     gap = optional_trait(tl.Unicode)
     hide_empty = optional_trait(tl.Union, trait_types=[JsonBool(), tl.CaselessStrEnum(values=['compact', 'gaps'])])
@@ -784,7 +812,7 @@ class TreemapWidget(_PlotWithLegend, MatterVizWidget):
     chem_sys_counts = optional_trait(tl.List)
     color_bar = optional_trait(tl.Dict, default_value={})
     color_bar_side = optional_trait(tl.CaselessStrEnum, values=['left', 'right'])
-    color_scale = optional_trait(tl.Union, trait_types=[tl.CaselessStrEnum(values=_COLOR_SCALE), tl.Dict(per_key_traits={'scheme': tl.CaselessStrEnum(_COLOR_SCALE)})])
+    color_scale = optional_trait(tl.Union, trait_types=[tl.CaselessStrEnum(values=_COLOR_SCALE), tl.Dict(per_key_traits={'scheme': tl.Union([tl.CaselessStrEnum(_COLOR_SCALE), tl.List()])})])
     color_values = optional_trait(tl.Dict)
     data = optional_trait(tl.Union, trait_types=[tl.Dict(), tl.List()])
     export_filename = optional_trait(tl.Unicode)
@@ -825,7 +853,7 @@ class SunburstWidget(_PlotWithLegend, MatterVizWidget):
     chem_sys_counts = optional_trait(tl.List)
     color_bar = optional_trait(tl.Dict, default_value={})
     color_bar_side = optional_trait(tl.CaselessStrEnum, values=['left', 'right'])
-    color_scale = optional_trait(tl.Union, trait_types=[tl.CaselessStrEnum(values=_COLOR_SCALE), tl.Dict(per_key_traits={'scheme': tl.CaselessStrEnum(_COLOR_SCALE)})])
+    color_scale = optional_trait(tl.Union, trait_types=[tl.CaselessStrEnum(values=_COLOR_SCALE), tl.Dict(per_key_traits={'scheme': tl.Union([tl.CaselessStrEnum(_COLOR_SCALE), tl.List()])})])
     color_values = optional_trait(tl.Dict)
     data = optional_trait(tl.Union, trait_types=[tl.Dict(), tl.List()])
     export_filename = optional_trait(tl.Unicode)
@@ -900,6 +928,18 @@ class SankeyWidget(_PlotWithLegend, MatterVizWidget):
     value_format = optional_trait(tl.Unicode)
 
 
+class SharedLegendWidget(MatterVizWidget):
+    """The legend of all plots whose legend={"shared": name} names it, which then draw
+    none of their own. Entries alike in label and swatch list once and toggle in every
+    plot. widget_grid(..., shared_legend=True) sets this up.
+    """
+
+    widget_type = tl.Unicode("shared_legend", read_only=True).tag(sync=True)
+    _positional_traits = ('name',)
+    css = optional_trait(tl.Unicode)
+    name = optional_trait(tl.Unicode)
+
+
 class BoxPlotWidget(_DualAxisPlot, MatterVizWidget):
     """Synced traits of the box_plot widget."""
 
@@ -937,7 +977,7 @@ class TernaryPlotWidget(_PlotWithLegend, MatterVizWidget):
     widget_type = tl.Unicode("ternary_plot", read_only=True).tag(sync=True)
     _positional_traits = ('series',)
     color_bar = optional_trait(tl.Dict, default_value={})
-    color_scale = optional_trait(tl.Union, trait_types=[tl.CaselessStrEnum(values=_COLOR_SCALE), tl.Dict(per_key_traits={'scheme': tl.CaselessStrEnum(_COLOR_SCALE)})])
+    color_scale = optional_trait(tl.Union, trait_types=[tl.CaselessStrEnum(values=_COLOR_SCALE), tl.Dict(per_key_traits={'scheme': tl.Union([tl.CaselessStrEnum(_COLOR_SCALE), tl.List()])})])
     grid_step = optional_trait(tl.Float)
     labels = optional_trait(tl.List)
     series = optional_trait(tl.List)
@@ -1113,7 +1153,7 @@ class StructureExplorerWidget(_CartesianPlot, MatterVizWidget):
     background_opacity = optional_trait(tl.Float)
     bond_color = optional_trait(tl.Unicode)
     bond_color_mode = optional_trait(tl.CaselessStrEnum, values=['custom', 'gradient', 'length', 'order', 'split'])
-    bond_color_scale = optional_trait(tl.Union, trait_types=[tl.CaselessStrEnum(values=_COLOR_SCALE), tl.Dict(per_key_traits={'scheme': tl.CaselessStrEnum(_COLOR_SCALE)})])
+    bond_color_scale = optional_trait(tl.Union, trait_types=[tl.CaselessStrEnum(values=_COLOR_SCALE), tl.Dict(per_key_traits={'scheme': tl.Union([tl.CaselessStrEnum(_COLOR_SCALE), tl.List()])})])
     bond_thickness = optional_trait(tl.Float)
     bonding_strategy = optional_trait(tl.CaselessStrEnum, values=['electroneg_ratio', 'explicit_only', 'pair_cutoffs'])
     camera_direction = optional_trait(tl.List)
@@ -1127,7 +1167,7 @@ class StructureExplorerWidget(_CartesianPlot, MatterVizWidget):
     cell_surface_color = optional_trait(tl.Unicode)
     cell_surface_opacity = optional_trait(tl.Float)
     color_bar = optional_trait(tl.Dict)
-    color_scale = optional_trait(tl.Union, trait_types=[tl.CaselessStrEnum(values=_COLOR_SCALE), tl.Dict(per_key_traits={'scheme': tl.CaselessStrEnum(_COLOR_SCALE)})])
+    color_scale = optional_trait(tl.Union, trait_types=[tl.CaselessStrEnum(values=_COLOR_SCALE), tl.Dict(per_key_traits={'scheme': tl.Union([tl.CaselessStrEnum(_COLOR_SCALE), tl.List()])})])
     color_scheme = optional_trait(tl.CaselessStrEnum, values=['Alloy', 'Dark Mode', 'Jmol', 'Muted', 'Pastel', 'Vesta'])
     cutaway = optional_trait(tl.Dict)
     density_contours = optional_trait(tl.Union, trait_types=[JsonBool(), tl.Dict()])

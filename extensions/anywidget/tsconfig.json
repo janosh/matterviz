@@ -17,13 +17,5 @@
       "svelte/*": ["../../node_modules/svelte/*"]
     }
   },
-  "include": [
-    "index.ts",
-    "anywidget.ts",
-    "reactive.svelte.ts",
-    "model-schema.ts",
-    "hdf5-stub.ts",
-    "virtual.d.ts",
-    "../../src/json-gz-picks.d.ts"
-  ]
+  "include": ["../../src/json-gz-picks.d.ts", "*.ts", "preprocessors/*.ts"]
 }

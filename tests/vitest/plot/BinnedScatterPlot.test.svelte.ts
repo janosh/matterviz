@@ -7,6 +7,7 @@ import type { BinnedDensityConfig } from '#lib/plot/scatter/binned-scatter-types
 import BinnedScatterPlot from '#lib/plot/scatter/BinnedScatterPlot.svelte'
 import { export_figure } from 'svelte-widgets/figure-export'
 import { plot_color } from '#lib/colors/index.ts'
+import { rgb } from 'd3-color'
 import { interpolateBlues, interpolateReds, interpolateViridis } from 'd3-scale-chromatic'
 import { createRawSnippet, mount, tick, unmount, type ComponentProps } from 'svelte'
 import { set_download_handler } from 'svelte-widgets/browser'
@@ -163,6 +164,34 @@ function mock_label_measurement(width: number, height: number) {
 }
 
 describe(`BinnedScatterPlot`, () => {
+  // the one low point lies bottom left on ascending axes, the three high ones across from it
+  test.each<[Vec2, number, number]>([
+    [[0, 1], 0, 1],
+    [[1, 0], 1, 0],
+  ])(
+    `paints density bins translucent by count on axes over %j`,
+    async (range, right, bottom) => {
+      const ctx = mock_canvas_context()
+      await mount_plot({
+        ...density_mode({ bin_px: 20, color_scale: `interpolateReds` }),
+        series: [{ x: [0, 1, 1, 1], y: [0, 1, 1, 1] }],
+        x_axis: { range },
+        y_axis: { range },
+      })
+      const [image] = vi.mocked(ctx.putImageData).mock.lastCall ?? []
+      if (!image) throw new Error(`no density painted`)
+      const { data, width, height } = image
+      const corner = (at_right: number, at_bottom: number) => {
+        const start = 4 * (at_bottom * (height - 1) * width + at_right * (width - 1))
+        return Array.from(data.subarray(start, start + 4))
+      }
+      const { r: red, g: green, b: blue } = rgb(interpolateReds(1))
+      expect(corner(1 - right, 1 - bottom)).toStrictEqual([red, green, blue, 242]) // 0.95
+      expect(corner(right, bottom)[3]).toBe(178) // 0.2 + log(2) / log(4)
+      expect(corner(right, 1 - bottom)).toStrictEqual([0, 0, 0, 0])
+    },
+  )
+
   test.each([false, true])(
     `separate density scales retain overlapping series and picking (reversed=%s)`,
     async (reversed) => {

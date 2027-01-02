@@ -1237,6 +1237,22 @@ describe(`BarPlot`, () => {
     }
   })
 
+  test.each([
+    [[false, false, true], 0], // one entry names nothing
+    [[false, true, true], 2],
+  ])(`series with show_in_legend %o draw %i legend entries`, async (in_legend, n_entries) => {
+    const series = in_legend.map((show_in_legend, idx): BarSeries => ({
+      x: [1, 2],
+      y: [idx + 1, 2],
+      label: `s${idx}`,
+      show_in_legend,
+    }))
+    const plot = await mount_sized_bar_plot({ series })
+    expect(plot.querySelectorAll(`.bar-series`)).toHaveLength(3)
+    expect(plot.querySelectorAll(`.legend-item`)).toHaveLength(n_entries)
+    expect(plot.querySelectorAll(`.legend`)).toHaveLength(n_entries ? 1 : 0)
+  })
+
   test(`series pattern fills bars and the legend swatch from scoped <pattern> defs`, async () => {
     const plot = await mount_sized_bar_plot({
       series: [

@@ -5,6 +5,7 @@ import type { Matrix3x3, Vec3 } from '#lib/math.ts'
 import * as math from '#lib/math.ts'
 import type { Site } from '#lib/structure/index.ts'
 import { wrap_to_unit_cell } from '#lib/structure/pbc.ts'
+import { create_site_index } from '#lib/structure/site-index.ts'
 import { species_key } from '#lib/structure/site.ts'
 import { MAX_TRANSLATION_PROBES, SLAB_POSITION_TOLERANCE } from './types.ts'
 
@@ -31,83 +32,12 @@ export const image_distance = (
   return Math.hypot(...frac_to_cart(diff))
 }
 
-// Distinct bucket indices along one axis that can hold a position within tolerance of
-// `bucket_idx`, the exact bucket first because that is where the hit almost always is.
-// Below four buckets the ±1 neighbourhood wraps onto itself, so the whole axis is
-// returned instead of looking the same bucket up several times.
-const axis_neighbours = (bucket_idx: number, count: number): number[] =>
-  count < 4
-    ? Array.from({ length: count }, (_val, idx) => idx)
-    : [bucket_idx, (bucket_idx + count - 1) % count, (bucket_idx + 1) % count]
-
-// Periodic lookup of "is a site of this species already at this fractional position?"
-// within SLAB_POSITION_TOLERANCE. A linear scan makes every caller quadratic in the site
-// count; bucketing the positions so that a bucket is at least a tolerance wide turns each
-// query into a look at 27 buckets, whatever the cell holds.
-export type SiteGrid = {
-  // Index registered for the site of `key` within tolerance of `abc`, or -1 if none
-  index_of: (abc: Vec3, key: string) => number
-  add: (abc: Vec3, key: string, idx: number) => void
-}
-
-// Pass `sites` and their `keys` to index a fixed site set up front; callers that build the
-// set as they go start from an empty grid and add(...) to it instead.
-export function make_site_grid(
-  matrix: Matrix3x3,
-  sites: Site[] = [],
-  keys: string[] = [],
-): SiteGrid {
-  const tolerance = SLAB_POSITION_TOLERANCE
-  const frac_to_cart = math.create_frac_to_cart(matrix)
-  // Moving a Cartesian distance `tolerance` changes fractional coordinate i by at most
-  // tolerance / height_i, because height_i is the cell's extent perpendicular to the
-  // other two axes. Buckets that wide put coincident sites at most one bucket apart.
-  const counts = math
-    .cell_heights(matrix)
-    .map((height) => Math.max(1, Math.floor(height / tolerance)))
-  // Species outer, position inner: the inner key is arithmetic on three small integers, so
-  // a query never has to build a string.
-  type Buckets = Map<number, { idx: number; abc: Vec3 }[]>
-  const by_species = new Map<string, Buckets>()
-  // fractional coords are not always wrapped into [0, 1), so fold the bucket index
-  const bucket_idxs = (abc: Vec3): number[] =>
-    [0, 1, 2].map((axis) => {
-      const raw = Math.floor(abc[axis] * counts[axis]) % counts[axis]
-      return raw < 0 ? raw + counts[axis] : raw
-    })
-  const flat_idx = (bin_a: number, bin_b: number, bin_c: number): number =>
-    (bin_a * counts[1] + bin_b) * counts[2] + bin_c
-
-  const grid: SiteGrid = {
-    add(abc, key, idx) {
-      const [bin_a, bin_b, bin_c] = bucket_idxs(abc)
-      let buckets = by_species.get(key)
-      if (!buckets) by_species.set(key, (buckets = new Map() as Buckets))
-      const bucket_key = flat_idx(bin_a, bin_b, bin_c)
-      const bucket = buckets.get(bucket_key)
-      if (bucket) bucket.push({ idx, abc })
-      else buckets.set(bucket_key, [{ idx, abc }])
-    },
-    index_of(abc, key) {
-      const buckets = by_species.get(key)
-      if (!buckets) return -1
-      const [bin_a, bin_b, bin_c] = bucket_idxs(abc)
-      for (const near_a of axis_neighbours(bin_a, counts[0])) {
-        for (const near_b of axis_neighbours(bin_b, counts[1])) {
-          for (const near_c of axis_neighbours(bin_c, counts[2])) {
-            const bucket = buckets.get(flat_idx(near_a, near_b, near_c))
-            if (!bucket) continue
-            for (const entry of bucket) {
-              if (image_distance(entry.abc, abc, frac_to_cart) <= tolerance) return entry.idx
-            }
-          }
-        }
-      }
-      return -1
-    },
-  }
-  for (const [idx, site] of sites.entries()) grid.add(site.abc, keys[idx], idx)
-  return grid
+// Periodic lookup of the site of a species within SLAB_POSITION_TOLERANCE of a position. `keys`
+// holds the species of every site that is ever added, the `sites` passed right away.
+export const make_site_grid = (matrix: Matrix3x3, keys: string[], sites: Site[] = []) => {
+  const { add, site_at } = create_site_index(matrix, SLAB_POSITION_TOLERANCE, keys.length)
+  for (const [idx, { abc }] of sites.entries()) add(abc, idx)
+  return { add, site_at: (abc: Vec3, key: string) => site_at(abc, (idx) => keys[idx] === key) }
 }
 
 export type TranslationSearchOptions = {
@@ -156,7 +86,7 @@ export function find_lattice_translations(
   const frac_to_cart = math.create_frac_to_cart(matrix)
   const height_c = math.cell_heights(matrix)[2]
   // The site set is the same for every candidate shift, so index it once
-  const grid = make_site_grid(matrix, sites, keys)
+  const grid = make_site_grid(matrix, keys, sites)
   const is_identity = (shift: Vec3) =>
     image_distance(shift, [0, 0, 0], frac_to_cart) <= SLAB_POSITION_TOLERANCE
 
@@ -170,7 +100,8 @@ export function find_lattice_translations(
     // dropping the c component of a purely vertical offset also leaves the identity
     if (pure_translations && is_identity(shift)) continue
     const maps_onto_sites = images.every(
-      (image, image_idx) => grid.index_of(math.add(image.abc, shift), keys[image_idx]) >= 0,
+      (image, image_idx) =>
+        grid.site_at(math.add(image.abc, shift), keys[image_idx]) !== undefined,
     )
     if (maps_onto_sites) translations.push(shift)
   }

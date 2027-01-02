@@ -2024,6 +2024,7 @@ Display multiple scatter plots in a responsive 2×2 grid:
       error: { upper: upper_errors, lower: lower_errors },
       fill: '#2ecc71',
       fill_opacity: 0.25,
+      edge_style: { dash: '4 3' },
       label: '±Error',
     },
   ]
@@ -2528,6 +2529,70 @@ Create line segments between specific points, or lines that extend through two p
   x_axis={{ label: `Feature 1`, range: [0, 10] }}
   y_axis={{ label: `Feature 2`, range: [0, 10] }}
   style="height: 400px" />
+```
+
+## Heatmap with Arrows and Notes
+
+`heatmap` draws a grid of values under the data. `x` and `y` hold cell centers or edges, and cells without a value stay transparent. It shares the plot's color scale, whose `scheme` can be your own list of colors. `contours` draw lines where the values cross a `level`. Segments take an `arrow`, and one whose ends coincide writes its annotation at that point. Contours, lines and annotations without a color of their own turn black or white, whichever reads better on the cells below:
+
+```svelte example
+<script lang="ts">
+  import { ScatterPlot } from 'matterviz'
+
+  const x = Array.from({ length: 60 }, (_, idx) => (idx + 0.5) / 60)
+  const y = Array.from({ length: 50 }, (_, idx) => 300 + 24 * (idx + 0.5))
+  const values = y.map((temp) =>
+    x.map((comp) => {
+      const value = Math.exp(-(((comp - 0.55) / 0.2) ** 2) - ((temp - 900) / 300) ** 2)
+      return value > 0.03 ? value : null
+    }),
+  )
+  const polygon = [
+    [0, 300],
+    [0.4, 300],
+    [0.2, 700],
+    [0.3, 1100],
+    [0, 1500],
+  ]
+  const ref_lines = [
+    {
+      type: `segment`,
+      p1: [0.74, 580],
+      p2: [0.57, 850],
+      arrow: `end`,
+      style: { width: 1.5 },
+      annotation: { text: `peak`, position: `start`, side: `right` },
+    },
+    {
+      type: `segment`,
+      p1: [0.08, 800],
+      p2: [0.08, 800],
+      annotation: { text: `solid`, side: `above`, gap: 0 },
+    },
+  ]
+</script>
+
+<ScatterPlot
+  series={[
+    {
+      x: [0.35, 0.55, 0.75],
+      y: [1250, 1150, 1000],
+      y_error: [60, 90, 50],
+      markers: `points`,
+      label: `measured`,
+      point_style: { fill: `none`, stroke: `black`, stroke_width: 1.5, radius: 4 },
+    },
+  ]}
+  heatmap={{ x, y, values, contours: [{ level: 0.5, dash: `4 3` }] }}
+  color_scale={{ scheme: [`#fff5eb`, `#fd8d3c`], value_range: [0, 1] }}
+  color_bar={{ title: `Probability`, orientation: `vertical` }}
+  fill_regions={[{ polygon, fill: `gray`, fill_opacity: 0.4, edge_style: { width: 1 } }]}
+  {ref_lines}
+  title={{ text: `Liquid fraction of A<sub>1-x</sub>B<sub>x</sub>` }}
+  x_axis={{ label: `x` }}
+  y_axis={{ label: `Temperature (K)`, range: [300, 1500] }}
+  display={{ x_grid: false, y_grid: false, axis_lines: true }}
+  style="height: 420px" />
 ```
 
 ## Interactive Reference Lines with Hover and Click

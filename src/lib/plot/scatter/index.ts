@@ -10,6 +10,7 @@ export type {
   BinnedSizeScaleConfig,
 } from './binned-scatter-types.ts'
 export { default as ElementScatter } from './ElementScatter.svelte'
+export type { PlotHeatmap } from './heatmap.ts'
 export { default as ScatterPlot } from './ScatterPlot.svelte'
 export { default as ScatterPlotControls } from './ScatterPlotControls.svelte'
 export { default as ScatterPoint } from './ScatterPoint.svelte'

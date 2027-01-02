@@ -130,6 +130,9 @@ export interface DataSeries<Metadata = Record<string, unknown>> {
   // pointwise, so they suit scattered data, and x_error has no band equivalent at all.
   x_error?: ErrorValues
   y_error?: ErrorValues
+  // Color of the error bars (default: the first point's fill, or its stroke where the fill is
+  // none or transparent)
+  error_color?: string
   metadata?: Metadata[] | Metadata // Can be array or single object
   // Stable per-point keys (material IDs, element symbols, ...) that link views: points carry
   // them as `point_id`, and ScatterPlot's `highlighted_ids` matches against them
@@ -142,6 +145,7 @@ export interface DataSeries<Metadata = Record<string, unknown>> {
   // false: hover, clicks and keyboard focus skip this series, for guides like a fit or frontier
   hoverable?: boolean
   label?: string // Optional series label for legend
+  show_in_legend?: boolean // false: draws without a legend row (default: true)
   legend_label?: string // shown in the legend instead, e.g. what series of one legend_id share
   // Group name for organizing legend items. Series with the same legend_group
   // are displayed together under a collapsible header. Click the header to toggle
@@ -348,14 +352,18 @@ export interface ArcsinhScaleConfig {
 // Scale type can be a simple string or arcsinh config object
 export type ScaleType = ScaleTypeName | ArcsinhScaleConfig
 
+// Colors blended in RGB between stops
+export type ColorStops = readonly string[] | readonly (readonly [number, string])[]
+
 // The one value -> color mapping every color-mapped component (plots, ternary, sunburst/
 // treemap, heatmap matrix, periodic table, Fermi surface, convex hull, chempot diagram,
 // structure atoms/vectors, …) and ColorBar take as `color_scale`
 export type ColorScaleConfig = {
   type?: ScaleType // spacing of the colors over value_range: linear, log or arcsinh
-  // Prefixed d3 interpolator name (`interpolateViridis`, not `Viridis`), or a t in [0, 1] ->
-  // CSS color function
-  scheme?: D3InterpolateName | ((fraction: number) => string)
+  // Prefixed d3 interpolator name (`interpolateViridis`, not `Viridis`), two or more CSS colors
+  // spread evenly or [fraction, color] stops ascending from 0 to 1, or a t in [0, 1] -> CSS
+  // color function
+  scheme?: D3InterpolateName | ColorStops | ((fraction: number) => string)
   // Data values mapped to the palette ends; a null or unset end fits the data
   value_range?: [number | null, number | null]
   // Fraction of the palette to use, e.g. [0.25, 1] to keep low counts visibly colored.
@@ -542,6 +550,7 @@ export interface LegendItem {
     symbol_type?: D3SymbolName
     symbol_color?: string
     symbol_opacity?: number
+    symbol_stroke?: string // outline, for markers that are hollow or filled in another color
     line_color?: string
     line_dash?: string
     line_opacity?: number
@@ -585,6 +594,7 @@ export interface BarSeries<Metadata = Record<string, unknown>> {
   x: ArrayColumn<number | string> // string categories, or numeric positions (a typed array too)
   y: NumericColumn
   label?: string
+  show_in_legend?: boolean // false: draws without a legend row (default: true)
   // Group name for organizing legend items. Series with the same legend_group
   // are displayed together under a collapsible header. Click the header to toggle
   // visibility of all series in the group, or the chevron to collapse/expand.
@@ -640,6 +650,7 @@ export interface TickAutoLayoutConfig {
 // Tick label configuration
 export interface TickLabelConfig {
   inside?: boolean // Render tick labels inside the plot area (default: false/outside)
+  hidden?: boolean // Draw the ticks without labels and give their room to the plot
   shift?: XyShift
   // Angle in degrees, or `auto` (default on x/x2) to wrap/rotate. Pass 0 for upright/unwrapped.
   rotation?: number | `auto`
@@ -742,6 +753,9 @@ export interface DisplayConfig {
   x2_zero_line?: boolean
   y_zero_line?: boolean
   y2_zero_line?: boolean
+  // Lines along the axes, from corner to corner of the plot area. Default: true, except for
+  // ScatterPlot, whose axes are their ticks alone
+  axis_lines?: boolean
 }
 
 // Style overrides for point and line properties

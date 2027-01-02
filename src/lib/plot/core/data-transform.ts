@@ -14,6 +14,14 @@ export const is_transparent_or_none = (color: string | undefined | null): boolea
   color === `transparent` ||
   /rgba\([^)]+[,/]\s*0(?:\.0*)?\s*\)$/.test(color)
 
+// Color of a mark sharing its point's: the fill, or the stroke of a hollow point
+export const shown_fill = (
+  style: Pick<PointStyle, `fill` | `fill_opacity` | `stroke`>,
+): string | undefined =>
+  is_transparent_or_none(style.fill) || style.fill_opacity === 0
+    ? (style.stroke ?? style.fill)
+    : style.fill
+
 // The point style a series shows as a whole (line colour, legend symbol, style controls): the
 // first whose fill shows (unset draws the series colour), else the first. A hollow first point
 // (e.g. a flagged one) says nothing about the series' colour. Nullish series yield undefined.
@@ -40,7 +48,12 @@ export const extract_series_color = (
 ): string => series_data?.line_style?.color ?? shown_point_style(series_data)?.fill ?? fallback
 
 // Minimal series shape every chart's legend entry is derived from.
-type LegendSeries = { label?: string | null; visible?: boolean; legend_group?: string }
+type LegendSeries = {
+  label?: string | null
+  visible?: boolean
+  legend_group?: string
+  show_in_legend?: boolean
+}
 
 // One legend-entry envelope for every chart: same label fallback, visibility source and
 // group. Charts supply only the swatch (display_style) and, where the domain calls for it, a
@@ -51,13 +64,17 @@ export function build_legend_items<Series extends LegendSeries>(
   opts: { default_label?: (series_idx: number) => string } = {},
 ): LegendItem[] {
   const { default_label = (idx: number) => `Series ${idx + 1}` } = opts
-  return series.map((series_data, series_idx) => ({
-    series_idx,
-    label: series_data?.label ?? default_label(series_idx),
-    visible: series_data?.visible ?? true,
-    legend_group: series_data?.legend_group,
-    display_style: display_style(series_data, series_idx),
-  }))
+  return series.flatMap((series_data, series_idx) =>
+    series_data?.show_in_legend === false
+      ? []
+      : {
+          series_idx,
+          label: series_data?.label ?? default_label(series_idx),
+          visible: series_data?.visible ?? true,
+          legend_group: series_data?.legend_group,
+          display_style: display_style(series_data, series_idx),
+        },
+  )
 }
 
 // A series' label as plain text (aria labels, select options), else its generated `Series N`

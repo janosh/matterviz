@@ -101,21 +101,17 @@ const schema_of = (
   const kind_list = kind_order.filter((kind) => kinds.has(kind))
   if (open_string || !literals.size) return { type: kind_list }
   const enum_keys = same_enum_keys(checker, types, literals)
-  return {
-    type: kind_list,
-    enum: [...literals].toSorted(),
-    ...(enum_keys.length > 0 && { enum_keys }),
-  }
+  return { type: kind_list, enum: [...literals].toSorted(), ...(enum_keys && { enum_keys }) }
 }
 
-// Properties of the object members of `types` that take exactly the strings `literals` wherever
-// they occur, e.g. `scheme` of ColorScale = D3InterpolateName | { scheme?: D3InterpolateName }
+// Kinds of the object members' properties that take exactly the strings `literals`, or a list,
+// wherever they occur: `scheme` of D3InterpolateName | { scheme?: D3InterpolateName | string[] }
 const same_enum_keys = (
   checker: Checker,
   types: readonly Type[],
   literals: ReadonlySet<string>,
-): string[] => {
-  const same = new Map<string, boolean>()
+): ModelKeySchema[`enum_keys`] => {
+  const same = new Map<string, ReadonlySet<ModelKind> | null>()
   const members = types
     .flatMap((type) => (type.isUnionType() ? type.getTypes() : [type]))
     .filter(
@@ -133,13 +129,20 @@ const same_enum_keys = (
       }
       const is_same =
         !acc.open_string &&
-        [...acc.kinds].every((kind) => kind === `string`) &&
+        [...acc.kinds].every((kind) => kind === `string` || kind === `array`) &&
         acc.literals.size === literals.size &&
         [...acc.literals].every((value) => literals.has(value))
-      same.set(symbol.name, is_same && (same.get(symbol.name) ?? true))
+      const earlier = same.get(symbol.name)
+      same.set(
+        symbol.name,
+        is_same && earlier !== null ? new Set([...acc.kinds, ...(earlier ?? [])]) : null,
+      )
     }
   }
-  return [...same].flatMap(([name, is_same]) => (is_same ? [name] : [])).toSorted()
+  const entries = [...same].flatMap(([name, kinds]) =>
+    kinds ? [[name, kind_order.filter((kind) => kinds.has(kind))] as const] : [],
+  )
+  return entries.length ? Object.fromEntries(entries) : undefined
 }
 
 // What a value must be to suit every target: kinds and enum intersected
@@ -157,12 +160,14 @@ const intersect = (schemas: ModelKeySchema[], where: string): ModelKeySchema => 
   }
   if (!values || !type.includes(`string`)) return { type }
   // the keys every target's object form checks against its enum
-  const enum_keys = type.includes(`object`)
-    ? schemas
-        .map((schema) => schema.enum_keys ?? [])
-        .reduce((keys, other) => keys.filter((key) => other.includes(key)))
-    : []
-  return { type, enum: values, ...(enum_keys.length > 0 && { enum_keys }) }
+  const shared = Object.entries(first.enum_keys ?? {}).flatMap(([key, kinds]) => {
+    const both = kinds.filter((kind) =>
+      rest.every(({ enum_keys }) => enum_keys?.[key]?.includes(kind)),
+    )
+    return both.length ? [[key, both] as const] : []
+  })
+  const has_shared = type.includes(`object`) && shared.length > 0
+  return { type, enum: values, ...(has_shared && { enum_keys: Object.fromEntries(shared) }) }
 }
 
 // Model keys holding an index or a count, with their least valid value (max_* = 0 shows all).

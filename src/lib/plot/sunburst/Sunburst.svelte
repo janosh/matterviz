@@ -387,7 +387,7 @@
           {const { fill, opacity } = $derived(chart_state.node_paint(arc.node_idx))}
           <!-- a per-node boolean: a moved tab stop re-runs two nodes' attributes, not all -->
           {const tab_stop = $derived(arc.node_idx === roving_idx)}
-          <!-- svelte-ignore a11y_no_static_element_interactions, a11y_no_noninteractive_tabindex -->
+          <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
           <path
             d={arc_paths[visible_idx]}
             data-sunburst-node-idx={arc.node_idx}
@@ -443,7 +443,7 @@
 
     {#if shape === `sunburst`}
       <!-- Center: zoom-out button + current-root summary -->
-      <!-- svelte-ignore a11y_no_static_element_interactions, a11y_no_noninteractive_tabindex -->
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
       <circle
         bind:this={center_el}
         class="center-circle"

@@ -52,6 +52,7 @@ import {
   pointer,
   query,
   resize_element,
+  shown_text,
   mock_legend_box,
   svg_query,
   svg_rect,
@@ -93,6 +94,103 @@ const mount_sized_scatter_plot = async (
 
 const mount_canvas = (props: Partial<ScatterProps> = {}) =>
   mount_sized_scatter_plot({ series: [dense], marker_renderer: `canvas`, ...props })
+
+// The points of a path of straight lines
+const path_xy = (path: Element): Vec2[] =>
+  [...(path.getAttribute(`d`) ?? ``).matchAll(/(?<x>[-\d.e]+),(?<y>[-\d.e]+)/g)].map(
+    ([, x, y]) => [Number(x), Number(y)],
+  )
+
+describe(`heatmap`, () => {
+  const heatmap = { x: [0, 1, 2], y: [0, 10, 20], values: [[1, 2], [null, 4]] } // oxfmt-ignore
+
+  test(`draws alone under the data, its cells filling the plot, colored by the shared scale`, async () => {
+    const ctx = mock_canvas_context()
+    const color_scale = { scheme: [`#000`, `#f00`] }
+    const plot = await mount_sized_scatter_plot({ ...bare, series: [], heatmap, color_scale })
+    expect(plot.querySelector(`canvas.heatmap`)).not.toBeNull()
+    // the last paint: cells of 1, 2 and 4 on a range of 1 to 4, none for the missing one
+    const [image, left, top] = vi.mocked(ctx.putImageData).mock.lastCall ?? []
+    if (!image) throw new Error(`no heatmap painted`)
+    const pixel = (idx: number) => Array.from(image.data.subarray(4 * idx, 4 * idx + 4))
+    const n_pixels = image.width * image.height
+    expect(pixel(n_pixels - image.width)).toStrictEqual([0, 0, 0, 255])
+    expect(pixel(n_pixels - 1)).toStrictEqual([85, 0, 0, 255])
+    expect(pixel(image.width - 1)).toStrictEqual([255, 0, 0, 255])
+    expect(pixel(0)).toStrictEqual([0, 0, 0, 0])
+    const area = Object.values(clip_rect(plot)).map((px): unknown => expect.closeTo(px, 0))
+    expect([left, top, image.width, image.height]).toStrictEqual(area)
+    expect(plot.querySelector(`.colorbar`)).not.toBeNull()
+  })
+
+  test(`names the cell under the pointer, not one missing or out of view`, async () => {
+    const x_axis = { range: [0.5, 2] as Vec2 }
+    const plot = await mount_sized_scatter_plot({ ...bare, series: [], heatmap, x_axis })
+    const { x, y, width, height } = clip_rect(plot)
+    const text_at = async (frac_x: number, frac_y: number) => {
+      const [clientX, clientY] = [x + frac_x * width, y + (1 - frac_y) * height]
+      await fire(plot_svg(plot), mouse(`mousemove`, { clientX, clientY }))
+      await next_animation_frame()
+      return shown_text(plot.querySelector(`.plot-tooltip`))
+    }
+    expect(await text_at(0.75, 0.75)).toContain(`4`)
+    expect(await text_at(0.25, 0.75)).toBe(``)
+    expect(await text_at(0.02, 0.25)).toContain(`1`)
+    expect(await text_at(-0.02, 0.25)).toBe(``) // the cell goes on past the plot area
+  })
+
+  test(`contours and unstyled arrows contrast with the cells under them`, async () => {
+    const plot = await mount_sized_scatter_plot({
+      ...bare,
+      series: [],
+      heatmap: {
+        x: [0, 1, 2],
+        y: [0, 1],
+        values: [[1, 2, 4], [1, 2, 4]], // oxfmt-ignore
+        contours: [{ level: 1.5 }, { level: 3.9, color: `teal`, width: 2, dash: `4 2` }],
+      },
+      color_scale: { scheme: [`#000`, `#fff`] },
+      ref_lines: [
+        { type: `segment`, p1: [-0.4, 0], p2: [-0.4, 1], arrow: `end` },
+        { type: `segment`, p1: [2.2, 0], p2: [2.2, 1], arrow: `end`, z_index: `above-all` },
+      ],
+    })
+    const attrs = (selector: string, names: string[]) =>
+      [...plot.querySelectorAll(selector)].map((node) =>
+        names.map((name) => node.getAttribute(name)),
+      )
+    const style = [`stroke`, `stroke-width`, `stroke-dasharray`]
+    expect(attrs(`.heatmap-contours path`, style)).toStrictEqual([[`white`, `1`, null], [`teal`, `2`, `4 2`]]) // oxfmt-ignore
+    expect(attrs(`.arrowheads`, [`fill`])).toStrictEqual([[`white`], [`black`]])
+    // straight up the middle between the columns of 1 and 2
+    const area = clip_rect(plot)
+    const points = path_xy(query(plot, `.heatmap-contours path`))
+    for (const [x] of points) expect(x).toBeCloseTo(area.x + area.width / 3, 0)
+    const ys = points.map(([, y]) => y)
+    expect(Math.max(...ys) - Math.min(...ys)).toBeCloseTo(area.height, 0)
+  })
+})
+
+test.each([
+  [undefined, 0],
+  [true, 2],
+])(`display.axis_lines=%s draws %i axis lines`, async (axis_lines, n_lines) => {
+  const plot = await mount_sized_scatter_plot({ series: [basic], display: { axis_lines } })
+  expect(plot.querySelectorAll(`.x-axis > line, .y-axis > line`)).toHaveLength(n_lines)
+})
+
+test(`a polygon region draws its own outline, folds included`, async () => {
+  const polygon: Vec2[] = [[1, 2], [5, 2], [3, 4], [5, 8], [1, 8]] // oxfmt-ignore
+  const fill_regions = [{ polygon, fill: `teal`, edge_style: { color: `red` } }]
+  const plot = await mount_sized_scatter_plot({ ...bare, series: [basic], fill_regions })
+  const path = query(plot, `.fill-region path`)
+  const edges = [...plot.querySelectorAll(`.fill-edge`)].map((edge) => edge.getAttribute(`d`))
+  expect(edges).toStrictEqual([path.getAttribute(`d`)])
+  const points = path_xy(path)
+  expect(points).toHaveLength(5)
+  // the fold's x lies midway between the outer ones
+  expect(points[2][0]).toBeCloseTo((points[0][0] + points[1][0]) / 2, 6)
+})
 
 test(`CDF geometry refreshes after domain, scale, style, and data changes`, async () => {
   const state = $state<{
@@ -402,7 +500,9 @@ describe(`ScatterPlot`, () => {
     })
     const rect = DOMRect.fromRect({ x: 10, y: 20, width: 80, height: 16 })
     vi.spyOn(Element.prototype, `getBoundingClientRect`).mockReturnValue(rect)
-    vi.spyOn(Range.prototype, `getBoundingClientRect`).mockReturnValue(rect)
+    vi.spyOn(Range.prototype, `getClientRects`).mockReturnValue([
+      rect,
+    ] as unknown as DOMRectList)
     const svg = plot_svg(plot)
     const live_markup = svg.outerHTML
     const doc = new DOMParser().parseFromString(
@@ -1105,6 +1205,20 @@ describe(`ScatterPlot`, () => {
       expect(n_bars(plot)).toBe(expected)
       expect(plot.querySelectorAll(`path.error-bars`)).toHaveLength(n_paths)
     })
+
+    test.each([
+      [{ fill: `none`, stroke: `teal` }, undefined, `teal`],
+      [{ fill: `red`, fill_opacity: 0, stroke: `teal` }, undefined, `teal`],
+      [{ fill: `red`, stroke: `teal` }, undefined, `red`],
+      [{ fill: `red` }, `black`, `black`],
+    ])(
+      `point style %j with error_color %s: %s bars`,
+      async (point_style, error_color, color) => {
+        const series = [{ ...basic, point_style, y_error: 1, error_color }]
+        const plot = await mount_sized_scatter_plot({ series })
+        expect(plot.querySelector(`path.error-bars`)?.getAttribute(`stroke`)).toBe(color)
+      },
+    )
 
     test(`bar spans the point's value +/- its error and the axis reaches it`, async () => {
       // Single point at y=5 with +/-100 forces the y range to include 105
@@ -3994,6 +4108,98 @@ describe(`ScatterPlot`, () => {
     await resize_element(plot, 650, 360)
     await flush_render()
     await vi.waitFor(() => expect(disjoint_colorbar()).toMatchObject({ width, height }))
+  })
+
+  const cloud = (x: number[], y: number[], label = ``) => ({ x, y, color_values: y, label })
+  const full_axis = { range: [0, 10] as Vec2 }
+  const free_bottom_right = [cloud([0.5, 0.5, 9.5, 5], [0.5, 9.5, 9.5, 9.5])]
+  const free_bottom_left = [cloud([9.5, 9.5, 0.5], [0.5, 9.5, 9.5])]
+  const free_bottom = [cloud([5, 9.5], [9, 9.5])] // more room at the left
+  const corner_of = (plot: HTMLElement, selector = `.colorbar-wrapper`) => {
+    if (!plot.querySelector(selector)) return `gone`
+    const { x, y } = solved_decoration_rect(query(plot, selector))
+    return `${y > 75 ? `bottom` : `top`} ${x > 150 ? `right` : `left`}`
+  }
+  const paint = async () => {
+    await flush_render()
+    await next_animation_frame()
+  }
+
+  // a dropdown keeps the colorbar on an empty plot
+  test.each([
+    [`a dropdown`, { property_options: [{ key: `energy`, label: `Energy` }] }],
+    [`no dropdown`, {}],
+  ])(`a colorbar with %s keeps its corner until data reaches it`, async (_, color_bar) => {
+    const axes = { x_axis: full_axis, y_axis: full_axis }
+    const props = $state({ ...bare, ...axes, color_bar, series: [] as DataSeries[] })
+    const plot = await mount_sized_scatter_plot(props)
+    const has_dropdown = `property_options` in color_bar
+    for (const [series, expected] of [
+      [free_bottom_right, `bottom right`],
+      [[], `bottom right`],
+      [free_bottom, `bottom right`],
+      [free_bottom_left, `bottom left`],
+      [[], `bottom left`],
+      [free_bottom, `bottom left`],
+      [free_bottom_right, `bottom right`],
+      [[], `bottom right`],
+    ] as const) {
+      props.series = [...series]
+      await paint()
+      const shown = has_dropdown || series.length > 0
+      expect(corner_of(plot)).toBe(shown ? expected : `gone`)
+    }
+    // hidden and shown again, as in a tab
+    const { clientWidth: width, clientHeight: height } = plot
+    for (const size of [[0, 0] as const, [width, height] as const]) {
+      await resize_element(plot, ...size)
+      trigger_resize_observer(plot)
+      await paint()
+    }
+    props.series = free_bottom
+    await paint()
+    expect(corner_of(plot)).toBe(`bottom right`)
+  })
+
+  test(`a colorbar stays where it was pushed while the data changes every frame`, async () => {
+    const axes = { x_axis: full_axis, y_axis: full_axis }
+    const props = $state({ ...bare, ...axes, color_bar: {}, series: free_bottom_right })
+    const plot = await mount_sized_scatter_plot(props)
+    await paint()
+    const frames = [free_bottom_left, free_bottom_left, free_bottom, free_bottom]
+    await new Promise<void>((resolve) => {
+      const update = () => {
+        const series = frames.shift()
+        if (!series) return resolve()
+        requestAnimationFrame(update)
+        props.series = [...series]
+        flushSync()
+        return undefined
+      }
+      requestAnimationFrame(update)
+    })
+    expect(corner_of(plot)).toBe(`bottom left`)
+  })
+
+  // the pointer holds a legend in place, so a move solved under it was never on screen
+  test(`a hovered legend is back in its corner once the data covering it is hidden`, async () => {
+    mock_decoration_measurements()
+    const shown = [`A`, `B`].map((label) => ({ ...free_bottom[0], label }))
+    const covering = cloud([1, 2], [1, 2], `C`)
+    const axes = { x_axis: full_axis, y_axis: full_axis }
+    const props = $state({ ...bare, ...axes, legend: {}, color_bar: null, series: [...shown] })
+    const plot = await mount_sized_scatter_plot(props)
+    await paint()
+    expect(corner_of(plot, `.legend`)).toBe(`bottom left`)
+    void fire(query(plot, `.legend`), new MouseEvent(`mouseenter`))
+    for (const [series, expected] of [
+      [[...shown, covering], `bottom right`],
+      [shown, `bottom left`],
+    ] as const) {
+      props.series = [...series]
+      await paint()
+      expect(corner_of(plot, `.legend`)).toBe(expected)
+    }
   })
 
   // The tooltip dodges a pinned legend and colorbar through the frame's exclusion list.

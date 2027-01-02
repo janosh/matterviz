@@ -376,6 +376,13 @@ export const type_into = async (...args: Parameters<typeof set_input>): Promise<
   await tick()
 }
 
+// Ask a hull info pane's composition probe for `text`
+export const submit_probe = async (text: string): Promise<void> => {
+  set_input(doc_query<HTMLInputElement>(`.composition-probe input`), text)
+  doc_query<HTMLFormElement>(`.composition-probe`).requestSubmit()
+  await tick()
+}
+
 // Write `patch` onto a $state host and flush, as one host-side change
 export const flush_set = <State extends object>(state: State, patch: Partial<State>): void => {
   Object.assign(state, patch)
@@ -759,6 +766,7 @@ export const CANVAS_NOOP_METHODS = [
   `stroke`,
   `fillText`,
   `drawImage`,
+  `putImageData`,
   `scale`,
   `translate`,
 ] as const
@@ -770,9 +778,18 @@ export const mock_canvas_context = (
     font: ``,
     measureText: vi.fn((label: string) => ({ width: label.length * px_per_char })),
     ...Object.fromEntries(CANVAS_NOOP_METHODS.map((name) => [name, vi.fn()])),
+    createImageData: (width: number, height: number) => ({
+      data: new Uint8ClampedArray(4 * width * height),
+      width,
+      height,
+    }),
     ...overrides,
   } as unknown as CanvasRenderingContext2D
-  vi.spyOn(HTMLCanvasElement.prototype, `getContext`).mockReturnValue(ctx)
+  vi.spyOn(HTMLCanvasElement.prototype, `getContext`).mockImplementation(function (
+    this: HTMLCanvasElement,
+  ) {
+    return Object.assign(ctx, { canvas: this })
+  })
   return ctx
 }
 

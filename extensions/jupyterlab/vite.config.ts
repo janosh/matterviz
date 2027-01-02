@@ -30,12 +30,12 @@ const stub_vite_preload = (): Plugin => ({
 // Resolve assets against the labextension's runtime static URL instead (`vp run build` copies
 // lib/assets/ there unchanged, so the moyo worker still finds its WASM beside it).
 const public_path = `__webpack_public_path__`
-const asset_url = /new URL\("(?:\.\.?\/)?(assets\/[^"]+)", import\.meta\.url\)/g
+const asset_url = /new URL\("(?:\.\.?\/)?(?<path>assets\/[^"]+)", import\.meta\.url\)/g
 export const assets_from_public_path = (): Plugin => ({
   name: `assets-from-public-path`,
   renderChunk: (code: string) =>
     code
-      .replace(
+      .replaceAll(
         asset_url,
         (_match, path: string) => `new URL(${JSON.stringify(path)}, ${public_path})`,
       )

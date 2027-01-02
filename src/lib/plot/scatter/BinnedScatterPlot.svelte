@@ -25,6 +25,7 @@
   import { create_cartesian_frame } from '#lib/plot/core/cartesian-frame.svelte.ts'
   import {
     create_annotation_decoration,
+    color_bar_size,
     create_colorbar_decoration,
   } from '#lib/plot/core/placed-decoration.svelte.ts'
   import type { ColorBarDecorationProps } from '#lib/plot/core/placed-decoration.svelte.ts'
@@ -79,6 +80,7 @@
   import type { Obstacle } from '#lib/plot/core/decorations/index.ts'
   import { attach_canvas, prepare_canvas } from '#lib/plot/core/utils.ts'
   import { set_export_painter } from 'svelte-widgets/figure-export'
+  import { color_to_pixel, paint_cells } from '#lib/plot/scatter/heatmap.ts'
   import { table_sources } from '#lib/plot/core/utils/chart-export.ts'
   import type { ExportProps } from 'svelte-widgets/export'
   import {
@@ -416,7 +418,7 @@
       tick_side: color_bar.tick_side ?? `primary`,
       bar_style:
         color_bar.bar_style ??
-        `width: ${COLOR_BAR_DEFAULTS.width}px; height: ${COLOR_BAR_DEFAULTS.binned_bar_height}px; ${color_bar.style ?? ``}`,
+        `${color_bar_size(color_bar.orientation, height, { thickness: COLOR_BAR_DEFAULTS.binned_bar_height })}; ${color_bar.style ?? ``}`,
     }
   })
   // Occupied bins in normalized plot coordinates (y down), each row's runs of adjacent occupied
@@ -569,20 +571,38 @@
     ctx.stroke()
   }
 
-  function draw_density(ctx: CanvasRenderingContext2D) {
+  function draw_density(ctx: CanvasRenderingContext2D, pixel_ratio: number) {
     const { counts, x_bins, y_bins, max_count } = density_result
     // Read reactive state once: per-bin reads dominate the paint on a dense grid
-    const [grids, scales, per_series, ranges_x, ranges_y] = [
-      density_grids,
-      color_scales,
-      per_series_density,
-      x_range,
-      y_range,
-    ]
+    const [grids, scales, ranges_x, ranges_y] = [density_grids, color_scales, x_range, y_range]
     const { l: pad_l, t: pad_t } = pad
     const bin_w = plot_rect.width / x_bins
     const bin_h = plot_rect.height / y_bins
-    const pooled = [0] // the pooled grid is the only one when series share bins
+    if (!per_series_density) {
+      const pixels = new Map([[0, 0]]) // by count
+      const pixel_of = (count: number): number => {
+        let pixel = pixels.get(count)
+        if (pixel === undefined) {
+          const alpha = Math.min(0.95, 0.2 + Math.log1p(count) / Math.log1p(max_count))
+          pixels.set(count, (pixel = color_to_pixel(scales[0].color_fn(count), alpha)))
+        }
+        return pixel
+      }
+      const edges = (start: number, size: number, n_bins: number, reversed: boolean) =>
+        Array.from(
+          { length: n_bins + 1 },
+          (_, idx) => (start + (reversed ? n_bins - idx : idx) * size) * pixel_ratio,
+        )
+      paint_cells(
+        ctx,
+        Array.from({ length: y_bins }, (_, y_bin) =>
+          counts.subarray(y_bin * x_bins, (y_bin + 1) * x_bins).map(pixel_of),
+        ),
+        edges(pad_l, bin_w, x_bins, ranges_x[0] > ranges_x[1]),
+        edges(pad_t, bin_h, y_bins, ranges_y[0] <= ranges_y[1]), // values grow upward
+      )
+      return
+    }
     const style_cache = scales.map(() => new Map<number, string>())
     for (let bin_idx = 0; bin_idx < counts.length; bin_idx++) {
       if (!counts[bin_idx]) continue
@@ -594,26 +614,21 @@
         ranges_x,
         ranges_y,
       )
-      const occupied = per_series ? occupied_series(bin_idx, grids) : pooled
-      for (let strip_idx = 0; strip_idx < occupied.length; strip_idx++) {
-        const series_idx = occupied[strip_idx]
+      const occupied = occupied_series(bin_idx, grids)
+      for (const [strip_idx, series_idx] of occupied.entries()) {
         const count = grids[series_idx].counts[bin_idx]
         const cache = style_cache[series_idx]
         let fill = cache.get(count)
         if (!fill) cache.set(count, (fill = scales[series_idx].color_fn(count)))
         ctx.fillStyle = fill
-        ctx.globalAlpha = per_series
-          ? 1
-          : Math.min(0.95, 0.2 + Math.log1p(count) / Math.log1p(max_count))
         ctx.fillRect(
           pad_l + (col + strip_idx / occupied.length) * bin_w,
           pad_t + row * bin_h,
-          per_series ? bin_w / occupied.length : Math.ceil(bin_w) + 0.5,
-          per_series ? bin_h : Math.ceil(bin_h) + 0.5,
+          bin_w / occupied.length,
+          bin_h,
         )
       }
     }
-    ctx.globalAlpha = 1
   }
 
   // NaN fails every comparison, so this also rejects non-finite coords
@@ -662,7 +677,7 @@
   // returns the registration's cleanup for the effect that paints
   const paint = (
     node: HTMLCanvasElement | undefined,
-    draw: (ctx: CanvasRenderingContext2D) => void,
+    draw: (ctx: CanvasRenderingContext2D, pixel_ratio: number) => void,
     clip_to_plot = false,
   ) => {
     const paint_at = (target: HTMLCanvasElement | undefined, pixel_ratio?: number) => {
@@ -677,7 +692,7 @@
         ctx.rect(plot_rect.x, plot_rect.y, plot_rect.width, plot_rect.height)
         ctx.clip()
       }
-      draw(ctx)
+      draw(ctx, surface.pixel_ratio)
       ctx.restore()
     }
     paint_at(node)

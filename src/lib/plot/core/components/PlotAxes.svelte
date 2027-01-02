@@ -12,7 +12,7 @@
     display,
     label_ticks = {},
     tick_color = {},
-    show_baseline = true,
+    show_baseline = display.axis_lines ?? true,
     unit_on_first_tick = false,
     axis_loading = null,
     on_axis_change,
@@ -22,7 +22,7 @@
     // Tick label source overriding `axis.ticks` (categorical axes label their slots)
     label_ticks?: Partial<Record<FacetAxis, TicksOption>>
     tick_color?: Partial<Record<FacetAxis, (tick: number) => string | undefined>>
-    // Axis spine lines (ScatterPlot omits them)
+    // Axis spine lines (ScatterPlot omits them unless display.axis_lines is set)
     show_baseline?: boolean
     // Append `axis.unit` to the first rendered y/y2 tick label (ScatterPlot)
     unit_on_first_tick?: boolean

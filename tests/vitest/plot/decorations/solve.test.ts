@@ -123,6 +123,67 @@ describe(`decoration solver`, () => {
     expect(placements).toMatchObject(expected)
   })
 
+  const solve_one = (item: DecorationItem, scene: Partial<DecorationScene>) => {
+    const solution = solve_decorations({ ...scene_for([item]), ...scene })
+    const [{ x, y, location }] = solution.placements
+    return { solution, at: [x, y, location] }
+  }
+
+  test.each([`colorbar`, `legend`] as const)(
+    `a %s on screen stays in a resized or emptied plot while nothing is in the way`,
+    (kind) => {
+      const item: DecorationItem = { id: kind, kind, footprint: { width: 100, height: 40 } }
+      const at_left = [0.1, 0.5, 0.9].map((y) => ({ x: 0.1, y }))
+      const { solution: current, at } = solve_one(item, {
+        obstacles_norm: [...at_left, { x: 0.9, y: 0.1 }],
+      })
+      expect(at).toStrictEqual([418, 308, `interior`]) // bottom right
+      expect(solve_one(item, { current }).at).toStrictEqual(at)
+      const resized = { current, width: 950, height: 300 }
+      expect(solve_one(item, resized).at).toStrictEqual([818, 208, `interior`])
+      // data there sends it elsewhere
+      const taken = { current, obstacles_norm: [{ x: 0.9, y: 0.9 }] }
+      expect(solve_one(item, taken).at[0]).toBeLessThan(300)
+      // a quarter along the room it has, it stays so when its content shrinks
+      const gap = { ...current, placements: [{ ...current.placements[0], x: 151, y: 101 }] }
+      expect(solve_one(item, { current: gap }).at).toStrictEqual([151, 101, `interior`])
+      const shrunk = { ...item, footprint: { width: 60, height: 40 } }
+      expect(solve_one(shrunk, { current: gap }).at).toStrictEqual([161, 101, `interior`])
+
+      const crowded = solve_one(item, { obstacles_norm: dense_unit_grid })
+      expect(crowded.at[2]).toBe(`outside`)
+      expect(solve_one(item, { current: crowded.solution }).at).toStrictEqual(crowded.at)
+      const sparse = { current: crowded.solution, obstacles_norm: at_left }
+      expect(solve_one(item, sparse).at[2]).toBe(`interior`)
+    },
+  )
+
+  test(`a legend making way for data leaves the colorbar its corner`, () => {
+    const items: DecorationItem[] = [
+      { id: `legend`, kind: `legend`, footprint: { width: 100, height: 60 } },
+      { id: `colorbar`, kind: `colorbar`, footprint: { width: 100, height: 40 } },
+    ]
+    const current = solve_decorations(scene_for(items))
+    const [legend, colorbar] = current.placements.map(placement_rect)
+    expect([legend.x, legend.y, colorbar.x, colorbar.y]).toStrictEqual([62, 32, 418, 32])
+    const next = solve_decorations({ ...scene_for(items, [{ x: 0.1, y: 0.1 }]), current })
+    const [moved_legend, same_colorbar] = next.placements.map(placement_rect)
+    expect(same_colorbar).toStrictEqual(colorbar)
+    expect(moved_legend.y).toBeGreaterThan(200)
+  })
+
+  test(`a badge docked beside the colorbar follows it when the plot widens`, () => {
+    const items: DecorationItem[] = [
+      { id: `colorbar`, kind: `colorbar`, footprint: { width: 130, height: 45 } },
+      { id: `badge`, kind: `free-annotation`, footprint: { width: 100, height: 45 } },
+    ]
+    const corners = [0.05, 0.5, 0.95].map((x) => ({ x, y: 0.95 }))
+    const scene = scene_for(items, [{ x: 0.05, y: 0.05 }, ...corners])
+    const wide = { ...scene, width: 1200 }
+    const resized = solve_decorations({ ...wide, current: solve_decorations(scene) })
+    expect(resized.placements).toStrictEqual(solve_decorations(wide).placements)
+  })
+
   test(`a host control over the only free corner sends the legend out`, () => {
     const control = { x: 400, y: 20, width: 130, height: 100 }
     const scene = { ...scene_for([corner_legend], corner_free), exclusion_rects: [control] }

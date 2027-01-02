@@ -1162,8 +1162,11 @@ export const resolve_tick_layout = (
   side: TickLayoutSide,
 ): ResolvedTickLayout => {
   assert_non_negative(axis_size, `axis_size`)
-  const full_texts = tick_texts(axis.tick_values ?? [], axis.format, axis.ticks)
   const label = axis.tick_label
+  const tick_values = axis.tick_values ?? []
+  const full_texts = label?.hidden
+    ? tick_values.map(() => ``)
+    : tick_texts(tick_values, axis.format, axis.ticks)
   const auto_layout = label?.auto_layout
   const font = axis.tick_font ?? DEFAULT_FONT_SPEC
   const key = [
@@ -1172,6 +1175,7 @@ export const resolve_tick_layout = (
     label?.rotation ?? ``,
     label?.max_lines ?? ``,
     label?.inside ?? ``,
+    label?.hidden ?? ``,
     label?.shift?.x ?? ``,
     label?.shift?.y ?? ``,
     auto_layout?.strategies?.join(`,`) ?? ``,
@@ -1195,7 +1199,8 @@ export const resolve_tick_layout = (
     side_cache.unshift(cached)
     return cached.value
   }
-  const value = compute_tick_layout(axis, axis_size, side, full_texts)
+  const layout = compute_tick_layout(axis, axis_size, side, full_texts)
+  const value = label?.hidden ? { ...layout, band: 0 } : layout
   side_cache.unshift({ key, full_texts, tick_positions: [...axis.tick_positions], value })
   cached_layouts[side] = side_cache.slice(0, MAX_CACHED_LAYOUTS_PER_SIDE)
   return value

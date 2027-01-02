@@ -2,16 +2,11 @@
 import ConvexHull from '#lib/convex-hull/ConvexHull.svelte'
 import { type ComponentProps, flushSync, mount, tick, unmount } from 'svelte'
 import { expect, onTestFinished, test } from 'vite-plus/test'
-import { doc_query, set_input } from '../setup.ts'
+import { submit_probe } from '../setup.ts'
 import { make_phase } from '../test-fixtures.ts'
 
 const product = (idx: number): string | null =>
   document.querySelector(`[data-testid="probe-product-${idx}"]`)?.textContent ?? null
-const submit_probe = async (text: string) => {
-  set_input(doc_query<HTMLInputElement>(`.composition-probe input`), text)
-  doc_query<HTMLFormElement>(`.composition-probe`).requestSubmit()
-  await tick()
-}
 
 // LiCoO2 probed with O open is LiCo; without the open O it must be LiCoO2 again (the compound),
 // not the stale LiCo (Li + Co). A host-set probe is the host's to change.

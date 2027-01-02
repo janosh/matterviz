@@ -19,6 +19,7 @@ from matterviz.widgets._schema_traits import (
     PhononModeExplorerWidget,
     PourbaixDiagramWidget,
     SaedPatternWidget,
+    SharedLegendWidget,
     StructureDiffWidget,
     TernaryPhaseDiagramWidget,
     TernaryPlotWidget,

@@ -18,6 +18,7 @@ export const COMPONENTS = {
   sunburst: `plot/sunburst/Sunburst`,
   spacegroup_sunburst: `plot/sunburst/SpacegroupSunburst`,
   sankey: `plot/sankey/Sankey`,
+  shared_legend: `plot/core/components/SharedLegend`,
   heatmap_matrix: `heatmap-matrix/HeatmapMatrix`,
   band_structure: `spectral/Bands`,
   dos: `spectral/Dos`,

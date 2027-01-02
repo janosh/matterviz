@@ -1273,9 +1273,9 @@ test.each([
     vi.spyOn(Element.prototype, `getBoundingClientRect`).mockReturnValue(
       DOMRect.fromRect({ width: 40, height: 20 }),
     )
-    vi.spyOn(Range.prototype, `getBoundingClientRect`).mockReturnValue(
+    vi.spyOn(Range.prototype, `getClientRects`).mockReturnValue([
       DOMRect.fromRect({ width: 8, height: 12 }),
-    )
+    ] as unknown as DOMRectList)
     const props = { show_controls: `hover`, show_values: true, on_export } as const
     mount_matrix({ values: numbered_values, ...axes, ...props })
     await tick()

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import sys
 from types import SimpleNamespace
 
@@ -9,8 +10,9 @@ import ipywidgets as ipw
 import numpy as np
 import pytest
 
+from matterviz.widgets._schema_traits import PhaseDiagramWidget
 from matterviz.widgets.bar_plot import BarPlotWidget
-from matterviz.widgets.grid import TITLE_HTML, widget_grid
+from matterviz.widgets.grid import TITLE_HTML, WidgetGrid, widget_grid
 
 
 @pytest.mark.parametrize(
@@ -44,6 +46,9 @@ def test_widget_grid(n_widgets: int, n_cols: int, expected_cols: int) -> None:
     for bad_n_cols in (2.5, True, "2"):
         with pytest.raises(TypeError, match=f"n_cols={bad_n_cols!r} must be an int"):
             widget_grid(widgets, bad_n_cols)  # ty: ignore[invalid-argument-type]
+    for bad_widths in ([], [1, 0], [1, float("nan")]):
+        with pytest.raises(ValueError, match="must be positive column widths"):
+            widget_grid(widgets, bad_widths)
     with pytest.raises(ValueError, match="needs at least one widget"):
         widget_grid({})
 
@@ -57,22 +62,89 @@ def test_widget_grid_static_repr(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("MATTERVIZ_STATIC", "1")
     monkeypatch.setattr(
         "matterviz.widgets.base.static_png_bundle",
-        lambda widget, **_img_kwargs: {"image/png": widget.css * 3},
+        lambda widget, **img_kwargs: {"image/png": (widget, img_kwargs)},
     )
     bundle = grid._repr_mimebundle_()
-    assert bundle is not None
-    assert bundle["text/plain"] == "<WidgetGrid>"
-    html_grid = bundle["text/html"]
-    assert "grid-template-columns:repeat(2, minmax(0, 1fr))" in html_grid
-    for label in "ab":
-        assert f"<figcaption>{TITLE_HTML.format(label)}</figcaption>" in html_grid
-        assert f"data:image/png;base64,{label * 3}'" in html_grid
+    assert bundle == {"image/png": (grid, {"width": 720, "dpi": 96})}
     # used to crash with AttributeError: 'Label' object has no attribute 'to_img'
     mixed_grid = widget_grid({"plot": BarPlotWidget(), "note": ipw.Label("hi")})
-    with pytest.raises(TypeError, match="Label"):
-        mixed_grid.to_html()
-    with pytest.raises(TypeError, match=r"got \{\"<b style=.*>note</b>\": 'Label'\}"):
-        mixed_grid._repr_mimebundle_()
+    message = r"got \{\"<b style=.*>note</b>\": 'Label'\}"
+    for export in (mixed_grid.to_html, mixed_grid.to_img):
+        with pytest.raises(TypeError, match=message):
+            export()
+
+
+def test_grid_export_markup() -> None:
+    """Nested grids become nested markup whose panels take the widgets in order. Columns
+    keep their relative widths; a row is as tall as its panel where css sets a height.
+    """
+    css_rules = ("", "height: 9em; color: red", "max-height: 1px", "")
+    plots = [BarPlotWidget(css=css) for css in css_rules]
+    stack = widget_grid(plots[1:], n_cols=1)
+    grid = widget_grid({"a<b": plots[0], "": stack}, n_cols=[450, 300])
+    body, widgets = grid._markup()
+    assert [id(one) for one in widgets] == list(map(id, plots))
+    assert body.count("class='panel' style=''") == 3
+    assert "class='panel' style='min-height:0;height: 9em'" in body
+    row = "min-content minmax(0, 1fr)"
+    for template in (
+        f"{row} / minmax(0, 1.5fr) minmax(0, 1.0fr)",
+        f"min-content auto {row} {row} / repeat(1, minmax(0, 1fr))",
+    ):
+        assert f"style='grid-template:{template}'" in body
+    assert f"<figcaption>{TITLE_HTML.format('a&lt;b')}</figcaption>" in body
+    with pytest.raises(ValueError, match="empty widget grid"):
+        WidgetGrid().to_html()
+    with pytest.raises(ValueError, match="width must be positive, got 0"):
+        grid.to_img(width=0)
+
+
+def test_grid_letters() -> None:
+    """Letters follow reading order into nested grids and leave titles centered."""
+    stack = widget_grid([BarPlotWidget(), BarPlotWidget()], n_cols=1, letters=True)
+    plots = {"<i>": BarPlotWidget(), "": stack, "last": BarPlotWidget()}
+    for _ in range(2):  # running a notebook cell again letters a nested grid again
+        grid = widget_grid(plots, letters=True)
+        body = grid._markup()[0]
+        marks = re.findall(r"<figcaption><div style='[^']*'><b>([^<]*)</b>", body)
+        assert marks == ["(a)", "(b)", "(c)", "(d)"]
+        assert body.count("</b>") == 4 + 4  # the letters and the panels' titles
+        assert TITLE_HTML.format("&lt;i&gt;") in grid.children[0].children[0].value
+        assert grid.children[1].children[0].value == TITLE_HTML.format("")
+    with pytest.raises(ValueError, match="Cannot letter 27 panels"):
+        widget_grid([ipw.Label() for _ in range(27)], letters=True)
+
+
+def test_grid_shared_legend() -> None:
+    """Every panel with a legend joins the one below the grid, keeping its other
+    options, unless it hides its own.
+    """
+    nested = BarPlotWidget(legend={"wrap": True})
+    hides = BarPlotWidget(show_legend=False)
+    first = BarPlotWidget()
+    plots = [first, widget_grid([nested], 1), hides, ipw.Label()]
+    grid = widget_grid(plots, n_cols=2, shared_legend=True)
+    assert grid.legend is not None
+    name = grid.legend.name
+    assert first.legend == {"shared": name}
+    assert nested.legend == {"wrap": True, "shared": name}
+    assert hides.legend is None
+    assert (len(grid.children), grid.children[-1]) == (5, grid.legend)
+    assert grid.legend.layout.grid_column == "1 / -1"
+
+    grid = widget_grid([first], shared_legend=True)  # again, as when a cell reruns
+    body, widgets = grid._markup()
+    assert grid.legend is not None
+    assert widgets[-1] is grid.legend
+    assert "grid-template:min-content minmax(0, 1fr) min-content / repeat(1" in body
+    # a nested grid keeps the legend it has
+    outer = widget_grid([grid, BarPlotWidget()], shared_legend=True)
+    assert outer.legend is not None
+    assert outer.legend.name != grid.legend.name
+    assert first.legend == {"shared": grid.legend.name}
+    for no_legend in (hides, PhaseDiagramWidget(legend=None), ipw.Label()):
+        with pytest.raises(ValueError, match="No widget has a legend to share"):
+            widget_grid([no_legend], shared_legend=True)
 
 
 def test_widget_grid_in_marimo(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -96,6 +168,6 @@ def test_grid_html_bundle() -> None:
     page = grid.to_html(esm_url="https://example.org/</script>")
     assert page.count("</script>") == page.count("import(esm_url)") == 1
     assert TITLE_HTML.format("&lt;/script&gt;") in page
-    assert "grid-template-columns:repeat(2, minmax(0, 1fr))" in page
+    assert "minmax(0, 1fr) / repeat(2, minmax(0, 1fr))'" in page
     with pytest.raises(ValueError, match="not both"):
         grid.to_html(inline=True, esm_url="https://example.org/test.js")

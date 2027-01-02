@@ -327,6 +327,7 @@ export function compute_fill_segments(
   series: readonly DataSeries[],
   domains: DomainContext,
 ): FillSegment[] {
+  if (region.polygon) return []
   // Resolve self-defining boundaries (series / data-with-x) first; companion-relative ones
   // (constant/axis/function/data-without-x) then borrow the other's x positions.
   let upper = defines_own_x(region.upper)
@@ -387,13 +388,31 @@ export function compute_fill_segments(
 
 // === Path generation ===
 
+// SVG paths of a fill segment: its closed area and the lines along its edges. A polygon's outline
+// is its only edge.
+export type FillPaths = { area: string; upper: string; lower: string }
+
+// Closed path through a polygon's vertices, straight between them. Null below 3 drawable ones.
+export function polygon_paths(
+  polygon: readonly (readonly [number, number])[],
+  x_scale: (value: number) => number,
+  y_scale: (value: number) => number,
+): FillPaths | null {
+  const vertices = polygon
+    .map(([coord_x, coord_y]) => [x_scale(coord_x), y_scale(coord_y)])
+    .filter((vertex) => vertex.every(Number.isFinite))
+  if (vertices.length < 3) return null
+  const area = `M${vertices.join(`L`)}Z`
+  return { area, upper: area, lower: `` }
+}
+
 // Project points while tracing the path, without building two extra arrays of pixel coordinates.
-export function generate_fill_path(
+export function fill_paths(
   { upper, lower, upper_curve, lower_curve }: FillSegment,
   x_scale: (value: number) => number,
   y_scale: (value: number) => number,
-): string {
-  if (upper.length < 2 || lower.length < 2) return ``
+): FillPaths | null {
+  if (upper.length < 2 || lower.length < 2) return null
   const x_of = (point: Vec2) => x_scale(point[0])
   const y_of = (point: Vec2) => y_scale(point[1])
   const upper_path = line_path(upper, line_curve_factory(upper_curve, `fill`), x_of, y_of)
@@ -403,9 +422,10 @@ export function generate_fill_path(
     x_of,
     y_of,
   )
-  if (!upper_path || !lower_path) return ``
+  if (!upper_path || !lower_path) return null
   // join upper end -> lower end (drop the lower path's leading "M"), then close to upper start
-  return `${upper_path}L${lower_path.slice(1)}Z`
+  const area = `${upper_path}L${lower_path.slice(1)}Z`
+  return { area, upper: upper_path, lower: lower_path }
 }
 
 // Convert an ErrorBand convenience type to a full FillRegion (carrying the series x so the band
@@ -448,8 +468,7 @@ export function convert_error_band_to_fill_region(
     fill: error_band.fill ?? `#4e79a7`,
     pattern: error_band.pattern,
     fill_opacity: error_band.fill_opacity ?? 0.3,
-    edge_upper: error_band.edge_style,
-    edge_lower: error_band.edge_style,
+    edge_style: error_band.edge_style,
     show_in_legend: error_band.show_in_legend ?? true,
   }
 }

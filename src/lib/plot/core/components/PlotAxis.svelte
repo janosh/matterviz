@@ -89,7 +89,7 @@
   let reported_font: string | undefined // the last font sent to on_tick_font, as JSON
   const resolve_rendered_font = async (): Promise<void> => {
     await svelte_tick()
-    if (!mounted) return
+    if (!mounted || axis.tick_label?.hidden) return // no label to read a font from
     const tick_text_element = axis_group?.querySelector<SVGTextElement>(`.tick text`)
     const computed_size = tick_text_element?.ownerDocument.defaultView
       ?.getComputedStyle(tick_text_element)
@@ -107,7 +107,7 @@
   }
   // Tick labels scale with the plot frame (cqmin), so a resize can change their font
   $effect(() => {
-    void [width, height]
+    void [width, height, axis.tick_label?.hidden]
     void resolve_rendered_font()
   })
   onMount(() => {
@@ -248,7 +248,7 @@
             pointer-events="none" />
         {/if}
         <line {...tick_mark} {stroke} stroke-width="1" pointer-events="none" />
-        {#if in_domain(tick)}
+        {#if in_domain(tick) && !axis.tick_label?.hidden}
           {const on_tick_click = $derived(axis.on_tick_click)}
           <!-- aria-label: wrapping drops the break character, so the tspans read as one word -->
           <!-- role/tabindex are conditional, so the linter can't see the button -->

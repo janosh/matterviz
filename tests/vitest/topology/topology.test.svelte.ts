@@ -6,6 +6,7 @@ import {
   atom_nodes,
   bond_graph,
   contract_bridges,
+  graph_site_count,
   node_sites,
 } from '#lib/structure/bond-graph.ts'
 import { parse_cif } from '#lib/structure/parse.ts'
@@ -267,6 +268,14 @@ describe(`coordination shells`, () => {
     // each bond leaves an inner shell: 4 from the center, then 3 per node of shells 1 and 2,
     // and the 4 * 24 bonds of shell 3 less the 36 that reach it
     expect(shell_bonds(nets.dia, shells).length / 2).toBe(4 + 12 + 36 + 60)
+  })
+
+  // deep enough to outgrow the first table of atoms met, for a site and the one after it
+  test.each([`dia`, `fcu`] as const)(`%s sequences count the atoms of its shells`, (net) => {
+    const centers = [0, graph_site_count(nets[net]) - 1]
+    expect(coordination_sequences(nets[net], 14, centers)).toStrictEqual(
+      centers.map((site_idx) => shell_sizes(coordination_shells(nets[net], site_idx, 14))),
+    )
   })
 
   test(`a molecule's shells end where its atoms do`, () => {

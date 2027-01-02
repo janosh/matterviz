@@ -108,8 +108,7 @@ def test_widget_construction_and_type(
 def test_widget_notebook_integration() -> None:
     """Widgets expose a Jupyter widget-view MIME bundle backed by the real ESM/CSS."""
     widget = mv.structure()
-    # ty mis-resolves _repr_mimebundle_ as unbound; it is bound at runtime
-    mime = widget._repr_mimebundle_()  # ty: ignore[missing-argument]
+    mime = widget._repr_mimebundle_()
     assert mime is not None
     # accept dict or (data, metadata)
     mime_data, metadata = mime if isinstance(mime, tuple) else (mime, {})
@@ -495,6 +494,7 @@ _BONDING_STRATEGY_CASES = [  # accepted names are pinned by test_js_prop_parity
                 ("interpolatePlasma", "interpolatePlasma"),
                 ("viridis", tl.TraitError),
                 ({"scheme": "Blues"}, tl.TraitError),
+                ({"scheme": ["white", "#f00"]}, {"scheme": ["white", "#f00"]}),
             ]
         ],
         (mv.scatter_plot, "size_legend", None, None),  # hides the legend

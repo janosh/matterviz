@@ -1,6 +1,7 @@
 // SVG path and rendering utilities for plot components.
 
-import type { Vec2 } from '#lib/math.ts'
+import type { Vec2, Vec4 } from '#lib/math.ts'
+import { pairs } from 'd3-array'
 import type { CurveFactory } from 'd3-shape'
 
 // Build a closed SVG path for a violin (KDE density) shape.
@@ -229,6 +230,40 @@ const split_segment = (start: number[], { type, points }: PathCommand, n_parts: 
   return [...parts, { type, points: type === `M` ? points : rest.slice(1) }]
 }
 
+// Points along a path from line_path, curves included, at most `step` px apart within `bounds`.
+// Segments are halved until short, without the halves off the bounds: a zoomed-in line can reach
+// millions of px past them.
+export const path_points = (
+  path: string,
+  step: number,
+  [x_min, x_max, y_min, y_max]: Vec4,
+): number[][] => {
+  const sample = (start: number[], command: PathCommand): number[][] => {
+    const hull = [start, ...command.points]
+    const off =
+      hull.every(([x]) => x < x_min) ||
+      hull.every(([x]) => x > x_max) ||
+      hull.every(([, y]) => y < y_min) ||
+      hull.every(([, y]) => y > y_max)
+    if (off) return []
+    const end = hull[hull.length - 1]
+    // no longer than through its control points
+    const length = pairs(hull).reduce(
+      (sum, [[x_1, y_1], [x_2, y_2]]) => sum + Math.hypot(x_2 - x_1, y_2 - y_1),
+      0,
+    )
+    if (length <= step) return [end]
+    const [first, second] = split_segment(start, command, 2)
+    return [...sample(start, first), ...sample(first.points[first.points.length - 1], second)]
+  }
+  return parse_path(path)
+    .flatMap((command, idx, commands) => {
+      const start = commands[idx - 1]?.points.at(-1)
+      return start && command.type !== `M` ? sample(start, command) : command.points
+    })
+    .filter(([x, y]) => x >= x_min && x <= x_max && y >= y_min && y <= y_max)
+}
+
 // Spread extra points evenly over a path's segments until it has `n_commands`
 const extend_path = (path: PathCommand[], n_commands: number): PathCommand[] => {
   if (path.length === n_commands) return path
@@ -243,7 +278,7 @@ const extend_path = (path: PathCommand[], n_commands: number): PathCommand[] => 
   })
 }
 
-// Tween interpolator between two paths from line_path or generate_fill_path. The one with fewer
+// Tween interpolator between two paths from line_path or fill_paths. The one with fewer
 // commands gains points along its segments, which keep their shape; an empty one is the other's
 // first point. Commands are the target's, and progress 1 returns the target itself.
 export const interpolate_path = (from: string, to: string): ((progress: number) => string) => {
@@ -265,14 +300,16 @@ export const interpolate_path = (from: string, to: string): ((progress: number) 
   const end = [from || to, to || from].every((path) => path.endsWith(`Z`)) ? `Z` : ``
   return (progress) => {
     if (progress === 1) return to
-    let path = ``
+    path_len = 0
     for (const [idx, { type, points }] of targets.entries()) {
-      path += type
+      write_letter(type.charCodeAt(0))
       if (type === `Z`) continue
-      path += points
-        .map((point, pt_idx) => lerp(sources[idx][pt_idx], point, progress))
-        .join(`,`)
+      for (const [pt_idx, point] of points.entries()) {
+        if (pt_idx > 0) path_bytes[path_len++] = 44
+        const [x, y] = lerp(sources[idx][pt_idx], point, progress)
+        write_pair(x, y)
+      }
     }
-    return path + end
+    return path_decoder.decode(path_bytes.subarray(0, path_len)) + end
   }
 }

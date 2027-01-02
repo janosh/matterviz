@@ -151,15 +151,15 @@ function symmetry_site_images(
 ): number[] {
   const { sites, lattice } = bulk.crystal
   const keys = species_keys_of(sites)
-  const grid = make_site_grid(lattice.matrix, sites, keys)
+  const grid = make_site_grid(lattice.matrix, keys, sites)
   const image_idxs: number[] = []
   const operations = point_operation_images(bulk, normal_sign)
   for (const images of normal_sign === 1 ? [sites, ...operations] : operations) {
     const translations = find_lattice_translations(sites, lattice.matrix, { images })
     for (const translation of translations) {
       const target = math.add(images[anchor_idx].abc, translation)
-      const image_idx = grid.index_of(target, keys[anchor_idx])
-      if (image_idx < 0) {
+      const image_idx = grid.site_at(target, keys[anchor_idx])
+      if (image_idx === undefined) {
         throw new Error(
           `Symmetry translation ${JSON.stringify(translation)} maps site ${display_idx(anchor_idx)} to ` +
             `${JSON.stringify(target)}, where no matching site was found`,

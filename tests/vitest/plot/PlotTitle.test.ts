@@ -35,9 +35,9 @@ describe(`PlotTitle`, () => {
 
     const title = svg.querySelector(`text.plot-title-text`)
     const subtitle = svg.querySelector(`text.plot-subtitle-text`)
-    const title_lines = [...(title?.querySelectorAll(`tspan`) ?? [])]
+    const title_lines = [...(title?.querySelectorAll(`text > tspan`) ?? [])]
     expect(title_lines.map((line) => line.textContent)).toStrictEqual([`alpha beta`, `gamma`])
-    expect(subtitle?.querySelectorAll(`tspan`)).toHaveLength(2)
+    expect(subtitle?.querySelectorAll(`text > tspan`)).toHaveLength(2)
     const attrs = [`font-size`, `font-weight`, `text-anchor`, `x`]
     expect(attrs.map((attr) => title?.getAttribute(attr))).toStrictEqual([
       `10`,
@@ -46,10 +46,23 @@ describe(`PlotTitle`, () => {
       `60`,
     ])
     expect(subtitle?.getAttribute(`font-style`)).toBe(`italic`)
+    expect(title?.hasAttribute(`font-family`)).toBe(false) // the plot's own
     expect(svg.querySelector(`foreignObject`)).toBeNull()
     expect(Number(subtitle?.querySelector(`tspan`)?.getAttribute(`y`))).toBeGreaterThan(
       Number(title_lines[1]?.getAttribute(`y`)),
     )
+    await unmount(component)
+  })
+
+  test(`shifts sub- and superscripts and sets the font family asked for`, async () => {
+    const { component, svg } = mount_title(
+      { text: `Li<sub>2</sub>O 10<sup>5</sup>`, font: { font_family: `Serif` } },
+      { width: 500 },
+    )
+    const parts = [...svg.querySelectorAll(`.plot-title-text > tspan > tspan`)]
+    const shifts = parts.map((part) => [part.textContent, part.getAttribute(`baseline-shift`)])
+    expect(shifts).toStrictEqual([[`Li`, null], [`2`, `sub`], [`O 10`, null], [`5`, `super`]]) // oxfmt-ignore
+    expect(svg.querySelector(`.plot-title-text`)?.getAttribute(`font-family`)).toBe(`Serif`)
     await unmount(component)
   })
 
@@ -85,7 +98,7 @@ describe(`PlotTitle`, () => {
       `…`,
     ])
     expect(
-      [...svg.querySelectorAll(`tspan`)].every(
+      [...svg.querySelectorAll(`text > tspan`)].every(
         (line) => line.getAttribute(`aria-hidden`) === `true`,
       ),
     ).toBe(true)
@@ -114,15 +127,15 @@ describe(`PlotTitle`, () => {
         { text: `alpha beta`, font: { font_size: 10, line_height: 12 } },
         { width: 50 },
       )
-      expect(svg.querySelectorAll(`.plot-title-text tspan`)).toHaveLength(1)
+      expect(svg.querySelectorAll(`.plot-title-text > tspan`)).toHaveLength(1)
 
       pixels_per_character = 6
       resolve_fonts?.()
       await vi.waitFor(() =>
-        expect(svg.querySelectorAll(`.plot-title-text tspan`)).toHaveLength(2),
+        expect(svg.querySelectorAll(`.plot-title-text > tspan`)).toHaveLength(2),
       )
       expect(
-        [...svg.querySelectorAll(`.plot-title-text tspan`)].map((line) => line.textContent),
+        [...svg.querySelectorAll(`.plot-title-text > tspan`)].map((line) => line.textContent),
       ).toStrictEqual([`alpha`, `beta`])
       await unmount(component)
     } finally {

@@ -156,7 +156,7 @@ export class MatterVizViewer extends Widget {
     if (app) await (await load_viewer()).unmount(app)
   }
 
-  dispose(): void {
+  override dispose(): void {
     if (this.isDisposed) return
     // Bump the generation so a parse still in flight discards its result instead
     // of mounting into a detached node.

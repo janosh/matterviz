@@ -1,6 +1,7 @@
 // Gas phase thermodynamics for atmosphere-controlled convex hull analysis
 
 import { is_finite_number } from '#lib/utils.ts'
+import { scaleLinear } from 'd3-scale'
 import { format_num } from 'svelte-widgets/format'
 import { count_atoms_in_composition } from '#lib/composition/reduce.ts'
 import { present_elements, unary_element } from './entry-stability.ts'
@@ -89,15 +90,8 @@ const DEFAULT_ENTHALPY: Readonly<Partial<Record<GasSpecies, number>>> = {
 }
 
 // Linearly interpolate a tabulated value at `temperature` (clamped to the tabulated range)
-function interpolate_ts(values: number[], temperature: number): number {
-  const temps = TS_TEMPERATURES
-  if (temperature <= temps[0]) return values[0]
-  if (temperature >= temps[temps.length - 1]) return values[values.length - 1]
-  let idx = 0
-  while (idx < temps.length - 1 && temps[idx + 1] < temperature) idx++
-  const fraction = (temperature - temps[idx]) / (temps[idx + 1] - temps[idx])
-  return values[idx] + fraction * (values[idx + 1] - values[idx])
-}
+const interpolate_ts = (values: number[], temperature: number): number =>
+  scaleLinear(TS_TEMPERATURES, values).clamp(true)(temperature)
 
 // Default provider backed by the built-in tables above. Stateless, so one shared instance.
 const DEFAULT_GAS_PROVIDER: GasThermodynamicsProvider = {

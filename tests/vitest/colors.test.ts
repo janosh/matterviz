@@ -1,5 +1,7 @@
 import { pick_contrast_color } from 'svelte-widgets/attachments'
-import { contrast_overlays } from '#lib/colors/overlay-contrast.ts'
+import { contrast_overlays, ink_over } from '#lib/colors/overlay-contrast.ts'
+import { color_stops_interpolator } from '#lib/colors/scale-names.ts'
+import type { ColorStops } from '#lib/plot/core/types.ts'
 import type { Paint } from '#lib/colors/index.ts'
 import {
   add_alpha,
@@ -11,6 +13,7 @@ import {
   ELEMENT_COLOR_SCHEMES,
   get_d3_interpolator,
   is_color,
+  is_color_scale,
   is_concrete_color,
   is_d3_interpolate_name,
   is_opaque_color,
@@ -36,6 +39,29 @@ test(`every d3-scale-chromatic interpolate* export is a registered interpolator`
   expect(() => get_d3_interpolator(`invalid`)).toThrow(
     `Unknown D3 color interpolator: invalid`,
   )
+})
+
+// oxfmt-ignore
+test.each([
+  [[`white`, `red`], 0.5, `rgb(255, 128, 128)`],
+  [[`#000`, `#f00`, `#fff`], 0.25, `rgb(128, 0, 0)`],
+  [[[0, `white`], [0.8, `white`], [1, `black`]], 0.9, `rgb(128, 128, 128)`],
+  [[`#000`, `#808080`], 2, `rgb(128, 128, 128)`], // clamped
+] as [ColorStops, number, string][])(`color stops %j at %f give %s`, (scheme, at, expected) => {
+  expect(color_stops_interpolator(scheme)(at)).toBe(expected)
+  expect(is_color_scale({ scheme })).toBe(true)
+})
+
+// oxfmt-ignore
+test.each([
+  [[`red`], `needs at least two colors`],
+  [[`red`, `nope`], `"nope" is not a hex, rgb, hsl or named color`],
+  [[[0, `red`], `blue`], `is not a hex`],
+  [[[0, `red`], [0.5, `blue`]], `fractions must ascend from 0 to 1, got 0, 0.5`],
+  [[[0, `red`], [0.7, `tan`], [0.3, `tan`], [1, `blue`]], `fractions must ascend`],
+])(`color stops %j throw: %s`, (scheme, message) => {
+  expect(() => color_stops_interpolator(scheme as ColorStops)).toThrow(message)
+  expect(is_color_scale({ scheme })).toBe(false)
 })
 
 describe(`Element Color Schemes`, () => {
@@ -273,6 +299,20 @@ describe(`add_alpha`, () => {
   ])(`add_alpha(%s, %s) = %s`, (color, alpha, expected) => {
     expect(add_alpha(color, alpha)).toBe(expected)
   })
+})
+
+const [dark, light] = [`#111`, `#eee`]
+test.each([
+  [`one dark fill`, [dark, dark], { ink: `white` }],
+  [`one light fill`, [light], { ink: `black` }],
+  [`mostly dark fills`, [dark, dark, light], { ink: `white`, halo: `black` }],
+  [`fills ending under the mark`, [light, light, null], { ink: `black`, halo: `white` }],
+  [`mostly off the fills`, [light, null], null],
+  [`no fills`, [null, null], null],
+  [`nothing sampled`, [], null],
+  [`unresolvable fills`, [`var(--x)`, `#0008`], null],
+])(`ink_over %s`, (_name, fills, expected) => {
+  expect(ink_over(fills)).toStrictEqual(expected)
 })
 
 test(`contrast_overlays colors marked parts by what each covers, until cleaned up`, async () => {

@@ -413,8 +413,8 @@
     }),
   )
 
-  const should_show_legend = $derived(
-    resolve_legend_visibility(show_legend, legend, series.length),
+  const should_show_legend = $derived.by(() =>
+    resolve_legend_visibility(show_legend, legend, legend_data.length),
   )
 
   // Value axis a series draws against: y/y2 for vertical bars, x/x2 for horizontal ones
@@ -1042,7 +1042,7 @@
                   const next = evt.relatedTarget instanceof Element ? evt.relatedTarget : null
                   if (next?.closest(`.line-points`) !== evt.currentTarget) hover.clear()
                 })}
-                <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_mouse_events_have_key_events -->
+                <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
                 <g
                   class="line-points"
                   role="group"

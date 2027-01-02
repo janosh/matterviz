@@ -7,6 +7,7 @@ import { DEFAULTS } from '#lib/settings.ts'
 import type { AnyStructure, Crystal, Site } from '#lib/structure/index.ts'
 import { merge_split_partial_sites } from '#lib/structure/partial-occupancy.ts'
 import { wrap_to_unit_cell } from '#lib/structure/pbc.ts'
+import { create_site_index } from '#lib/structure/site-index.ts'
 import { make_site, species_key } from '#lib/structure/site.ts'
 import { site_properties_in_new_cell } from '#lib/structure/vectors.ts'
 import { can_create_worker, create_worker_client } from 'svelte-widgets/worker-client'
@@ -370,61 +371,6 @@ export const transform_cell = (
   }
 }
 
-// [index, distance in Å] of the structure's site nearest a fractional position (minimum image,
-// the lowest index on a tie). Sites are bucketed by fractional cell in bins at least `max_dist`
-// wide, so one within `max_dist` lies in the 27 buckets around the query (a full scan per query
-// took 7 s for 8k sites). Only a query with no site that close scans them all.
-function create_nearest_site_finder(structure: Crystal, max_dist: number) {
-  const { matrix } = structure.lattice
-  const [[m00, m01, m02], [m10, m11, m12], [m20, m21, m22]] = matrix
-  const site_abc = structure.sites.map((site) => site.abc)
-  const max_bins = Math.ceil(Math.cbrt(site_abc.length)) // about a site per bucket
-  const [n_a, n_b, n_c] = math.cell_heights(matrix).map((height) => {
-    const n_fit = Number.isFinite(height) ? Math.floor(height / max_dist) : 1
-    return Math.max(1, Math.min(max_bins, n_fit))
-  })
-  const bin_of = (coord: number, n_bins: number): number =>
-    Math.min(n_bins - 1, Math.floor((coord - Math.floor(coord)) * n_bins))
-  // the bins around `bin`, deduped on an axis of fewer than three
-  const neighbour_bins = (bin: number, n_bins: number): number[] =>
-    n_bins >= 3
-      ? [(bin + n_bins - 1) % n_bins, bin, (bin + 1) % n_bins]
-      : [...Array(n_bins).keys()]
-  const buckets: number[][] = Array.from({ length: n_a * n_b * n_c }, () => [])
-  // a non-finite position has NaN bins, so lies in no bucket and is near nothing
-  for (const [idx, [site_a, site_b, site_c]] of site_abc.entries())
-    buckets[
-      (bin_of(site_a, n_a) * n_b + bin_of(site_b, n_b)) * n_c + bin_of(site_c, n_c)
-    ]?.push(idx)
-  let [query_a, query_b, query_c] = [0, 0, 0]
-  let [best_idx, best_dist] = [-1, Infinity]
-  const visit = (idx: number) => {
-    const abc = site_abc[idx]
-    let [delta_a, delta_b, delta_c] = [abc[0] - query_a, abc[1] - query_b, abc[2] - query_c]
-    delta_a -= Math.round(delta_a)
-    delta_b -= Math.round(delta_b)
-    delta_c -= Math.round(delta_c)
-    // Cartesian delta = latticeᵀ · fractional delta
-    const dist = Math.hypot(
-      m00 * delta_a + m10 * delta_b + m20 * delta_c,
-      m01 * delta_a + m11 * delta_b + m21 * delta_c,
-      m02 * delta_a + m12 * delta_b + m22 * delta_c,
-    )
-    if (dist < best_dist || (dist === best_dist && idx < best_idx))
-      [best_idx, best_dist] = [idx, dist]
-  }
-  return (abc: math.Vec3): [number, number] => {
-    ;[query_a, query_b, query_c] = abc
-    ;[best_idx, best_dist] = [-1, Infinity]
-    for (const bin_a of neighbour_bins(bin_of(query_a, n_a), n_a))
-      for (const bin_b of neighbour_bins(bin_of(query_b, n_b), n_b))
-        for (const bin_c of neighbour_bins(bin_of(query_c, n_c), n_c))
-          for (const idx of buckets[(bin_a * n_b + bin_b) * n_c + bin_c] ?? []) visit(idx)
-    if (best_dist > max_dist) for (let idx = 0; idx < site_abc.length; idx++) visit(idx)
-    return [best_idx, best_dist]
-  }
-}
-
 // Copy each transformed site's species, label and properties from its input site (split partial
 // sites merged, as moyo saw them): x_input = P·x_new + p (moyo's linear P and origin shift p),
 // matched to the nearest input site under PBC. moyo's refined cell is rigidly rotated by R
@@ -443,21 +389,19 @@ function carry_site_data(
   const rows = math.transpose_3x3(input_from_new) // P's columns are the new lattice vectors
   const rotation = math.mat3x3_from_flat_col_major(rotation_flat)
   const max_dist = 0.5 // Å, far beyond moyo's refinement shifts, far below interatomic spacing
-  const nearest_input_site = create_nearest_site_finder(
-    { ...structure, sites: input_sites.map(({ site }) => site) },
-    max_dist,
-  )
+  const input_index = create_site_index(structure.lattice.matrix, max_dist, input_sites.length)
+  for (const [idx, { site }] of input_sites.entries()) input_index.add(site.abc, idx)
   for (const site of sites) {
     const input_abc = math.add(math.mul_3x3_vec3(input_from_new, site.abc), [
       ...origin_shift,
     ] as math.Vec3)
-    const [best_idx, best_dist] = nearest_input_site(input_abc)
-    if (best_dist > max_dist)
+    const input_idx = input_index.nearest(input_abc)
+    if (input_idx === undefined)
       throw new Error(
         `No input site within ${max_dist} Å of transformed site ${site.label} at ` +
-          `[${site.abc.join(`, `)}] (nearest ${best_dist.toFixed(3)} Å)`,
+          `[${site.abc.join(`, `)}]`,
       )
-    const { site: source, source_site_indices } = input_sites[best_idx]
+    const { site: source, source_site_indices } = input_sites[input_idx]
     const { species, label, properties } = source
     // A tensor on just the first split site cannot describe the whole merged site.
     if (source_site_indices.length > 1 || source.provenance?.merged_split)

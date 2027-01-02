@@ -35,6 +35,8 @@ if TYPE_CHECKING:
 
     from numpy.typing import ArrayLike
 
+    from matterviz.widgets.grid import WidgetGrid
+
 
 # Bundle matching the Python traits (test_js_prop_parity.py). publish.yml stamps the
 # release version into wheels, which then load that npm release from jsDelivr. In the
@@ -147,12 +149,41 @@ def _write_file(path: str, content: str | bytes) -> None:
         file.write(content.encode() if isinstance(content, str) else content)
 
 
-def static_png_bundle(widget: MatterVizWidget, **img_kwargs: Any) -> dict[str, str]:
-    """MIME bundle of the widget as a base64 PNG (img_kwargs go to to_img, e.g.
+def static_png_bundle(
+    widget: MatterVizWidget | WidgetGrid, **img_kwargs: Any
+) -> dict[str, str]:
+    """MIME bundle of the widget or grid as a base64 PNG (img_kwargs go to to_img, e.g.
     width, dpi) plus a plain-text fallback.
     """
     png = base64.b64encode(widget.to_img(fmt="png", **img_kwargs)).decode("ascii")
     return {"image/png": png, "text/plain": f"<{type(widget).__name__}>"}
+
+
+def export_image(
+    widget: MatterVizWidget | WidgetGrid,
+    filename: str | None,
+    fmt: str | None,
+    **options: Any,
+) -> bytes:
+    """Render a widget or grid with ``render_options``, in ``fmt``, else the format of
+    the file name's extension, else PNG, and write the image to ``filename`` if set.
+    """
+    from matterviz.widgets._headless import render_widgets_headless
+
+    if fmt is None and filename:
+        ext = os.path.splitext(filename)[1].lower().lstrip(".")
+        if not ext:
+            raise ValueError(
+                f"Cannot infer format from {filename=!r} "
+                "(no extension). Pass fmt= explicitly."
+            )
+        fmt = {"jpg": "jpeg"}.get(ext, ext)
+    (image,) = render_widgets_headless(
+        [widget._render_job(fmt=fmt or "png", **options)]
+    )
+    if filename:
+        _write_file(filename, image)
+    return image
 
 
 # Inline HTML and local widgets share a gzipped bundle loaded from a blob.
@@ -457,6 +488,7 @@ class MatterVizWidget(AnyWidget):
         *,
         transparent: bool = False,
         gpu: bool = False,
+        fonts: Mapping[str, str] | None = None,
     ) -> bytes:
         """Capture the widget as image bytes in headless Chromium (a browser reused
         across calls; no notebook frontend needed). Requires ``playwright``
@@ -488,31 +520,21 @@ class MatterVizWidget(AnyWidget):
                 0.3 s instead of 2 s, most of which the software renderer spends
                 compiling shaders. The default renders in software, with the same
                 pixels on every machine.
+            fonts: Font files by the family name the widget's ``css`` or its plot's
+                font settings use, e.g. ``fonts={"Inter": "Inter.woff2"}`` with
+                ``css="font-family: Inter"``. SVG and PDF files embed them.
 
         Raises:
             ValueError: For an unsupported format or invalid render options.
+            OSError: If a font file can't be read.
             TimeoutError: If the widget does not finish rendering in time.
             RuntimeError: If the widget fails to render or has no SVG form.
             ImportError: If ``playwright`` is not installed.
         """
-        from matterviz.widgets._headless import render_widgets_headless
-
-        if fmt is None and filename:
-            ext = os.path.splitext(filename)[1].lower().lstrip(".")
-            if not ext:
-                raise ValueError(
-                    f"Cannot infer format from {filename=!r} "
-                    "(no extension). Pass fmt= explicitly."
-                )
-            fmt = {"jpg": "jpeg"}.get(ext, ext)  # ty: ignore[invalid-assignment]
-        job = self._render_job(
-            fmt=fmt or "png", dpi=dpi, timeout=timeout, width=width, height=height,
-            quality=quality, transparent=transparent, gpu=gpu,
+        return export_image(
+            self, filename, fmt, dpi=dpi, timeout=timeout, width=width, height=height,
+            quality=quality, transparent=transparent, gpu=gpu, fonts=fonts,
         )  # fmt: skip
-        (img_bytes,) = render_widgets_headless([job])
-        if filename:
-            _write_file(filename, img_bytes)
-        return img_bytes
 
     def to_frames(
         self,
@@ -695,10 +717,12 @@ class MatterVizWidget(AnyWidget):
                     height=height, camera=camera, fit=fit, background=background,
                     fmt="png", quality=100, gpu=gpu, timeout=timeout,
                 )  # fmt: skip
-            except Exception:
+            except Exception as exc:
                 # FFmpeg quitting early (bad encoder, unwritable path) shows up here
-                # as a broken pipe: report its own error below instead
-                if encoder is None or not encoder.poll():
+                # as a broken pipe, a moment before it has quit: report its own error
+                # below instead
+                broken = isinstance(exc.__cause__ or exc, BrokenPipeError)
+                if encoder is None or not broken or not encoder.wait(timeout=10):
                     raise
             if encoder is None:
                 raise RuntimeError("The widget rendered no frames to encode")
@@ -781,7 +805,7 @@ class MatterVizWidget(AnyWidget):
 
         return {
             **render_options(**options),
-            "widget_data": self._frontend_state(),
+            "widgets": [self._frontend_state()],
             "esm_content": self._resolve_esm(),
         }
 
@@ -831,7 +855,7 @@ class MatterVizWidget(AnyWidget):
         from matterviz.widgets._headless import build_interactive_html
 
         return build_interactive_html(
-            [("", state)],
+            [state],
             filename=filename,
             loader=self._html_loader(inline=inline, esm_url=esm_url),
             title=type(self).__name__.removesuffix("Widget"),
@@ -942,6 +966,7 @@ def export_widgets(
     height: int | None = None,
     quality: int = 90,
     transparent: bool = False,
+    fonts: Mapping[str, str] | None = None,
 ) -> dict[str, str]:
     """Export ``{file name (no extension): widget}`` as ``{out_dir}/{name}.{fmt}``
     images in headless Chromium, rendering up to 4 at once (``to_img`` renders one
@@ -961,7 +986,7 @@ def export_widgets(
     from matterviz.widgets._headless import render_options, render_widgets_headless
 
     options = render_options(
-        fmt, dpi, timeout, width, height, quality, transparent=transparent
+        fmt, dpi, timeout, width, height, quality, transparent=transparent, fonts=fonts
     )
     if bad_names := [
         name
@@ -983,6 +1008,7 @@ def export_widgets(
         )
     out_dir = os.path.normpath(out_dir)  # no "figures//name.png" from "figures/"
     os.makedirs(out_dir, exist_ok=True)  # fail before rendering if unwritable
+    options["fonts"] = fonts  # validated above, read again by each job
     jobs = [widget._render_job(**options) for widget in widgets.values()]
     paths = {}
     for name, img_bytes in zip(widgets, render_widgets_headless(jobs), strict=True):

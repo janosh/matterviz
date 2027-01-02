@@ -23,6 +23,7 @@ const make_store = (initial: DataSeries[]) => {
   }
 }
 
+type LegendArg = Parameters<typeof resolve_legend_visibility>[1]
 describe(`resolve_legend_visibility`, () => {
   // oxfmt-ignore
   test.each([
@@ -37,7 +38,10 @@ describe(`resolve_legend_visibility`, () => {
     [undefined, {}, 9, false, false], // hierarchy/Sankey opt-in
     [false, {}, 3, true, false], // explicit false beats an opted-in auto too
     [true, {}, 0, false, false], // no entries beats everything
-  ] as [boolean | undefined, unknown, number, boolean | undefined, boolean][])(
+    [undefined, { shared: `fig` }, 1, undefined, true], // other plots add their entries
+    [false, { shared: `fig` }, 3, undefined, false],
+    [undefined, { shared: `fig` }, 9, false, true], // naming it opts in
+  ] as [boolean | undefined, LegendArg, number, boolean | undefined, boolean][])(
     `show=%s legend=%s entries=%s auto=%s → %s`,
     (show_legend, legend, entry_count, auto_default, expected) => {
       expect(resolve_legend_visibility(show_legend, legend, entry_count, auto_default)).toBe(

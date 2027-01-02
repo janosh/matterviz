@@ -21,7 +21,11 @@ const base_region: FillRegion = {
   fill_opacity: 0.3,
 }
 
-const sample_path = `M0,100L100,100L100,0L0,0Z`
+const sample_paths = {
+  area: `M0,0L100,0L100,100L0,100Z`,
+  upper: `M0,0L100,0`,
+  lower: `M100,100L0,100`,
+}
 
 const mount_fill = (props: Partial<ComponentProps<typeof FillArea>> = {}) =>
   mount(FillArea, {
@@ -29,7 +33,7 @@ const mount_fill = (props: Partial<ComponentProps<typeof FillArea>> = {}) =>
     props: {
       region: base_region,
       region_idx: 0,
-      path: sample_path,
+      paths: sample_paths,
       clip_path_id: `clip-0`,
       x_scale_fn: mock_x_scale,
       y_scale_fn: mock_y_scale,
@@ -106,6 +110,20 @@ describe(`FillArea`, () => {
       expect(Number(path.getAttribute(`fill-opacity`))).toBeCloseTo(opacity, 12)
     },
   )
+
+  // oxfmt-ignore
+  test.each([
+    [{}, []],
+    [{ edge_style: {} }, [[`upper`, `tomato`, `1`, null], [`lower`, `tomato`, `1`, null]]],
+    [{ edge_style: { color: `red`, width: 2 }, edge_lower: { dash: `4 2` } }, [[`upper`, `red`, `2`, null], [`lower`, `tomato`, `1`, `4 2`]]],
+  ] as const)(`region with %j draws edges %j`, (styles, expected) => {
+    mount_fill({ region: { ...base_region, ...styles } })
+    const edges = [...document.querySelectorAll(`.fill-region > .fill-edge`)].map((edge) => [
+      edge.getAttribute(`d`) === sample_paths.upper ? `upper` : `lower`,
+      ...[`stroke`, `stroke-width`, `stroke-dasharray`].map((attr) => edge.getAttribute(attr)),
+    ])
+    expect(edges).toStrictEqual(expected)
+  })
 
   test(`pattern bakes the fill opacity into the tile so the texture stays legible`, () => {
     mount_fill({

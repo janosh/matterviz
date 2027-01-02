@@ -8,7 +8,7 @@ import {
 } from '#lib/plot/core/text-metrics.ts'
 import type { FontSpec, TextLineMetrics } from '#lib/plot/core/text-metrics.ts'
 import type { AxisConfig } from '#lib/plot/core/types.ts'
-import { label_to_text, lower_bound } from 'svelte-widgets/utils'
+import { clamp, label_to_text, lower_bound } from 'svelte-widgets/utils'
 
 export type Sides = { t?: number; b?: number; l?: number; r?: number }
 
@@ -49,6 +49,9 @@ export const X_TICK_LABEL_OFFSET = 12
 export const CONTROLS_ROW_HEIGHT = 24
 // Per-side floors; measured ticks and titles win when they need more
 export const DEFAULT_PLOT_PADDING: Required<Sides> = { t: 20, b: 50, l: 50, r: 12 }
+// Least padding beside an axis with hidden tick labels: its tick marks, and half a label of the
+// axis it meets
+const HIDDEN_LABELS_PAD = 12
 
 const DEFAULT_AXIS_TITLE_FONT: Readonly<FontSpec> = Object.freeze({
   ...DEFAULT_FONT_SPEC,
@@ -188,6 +191,7 @@ export const layout_text_lines = (
   segments: readonly TextSegment[],
   available_width: number,
   font: Readonly<FontSpec>,
+  measure: (text: string, font: Readonly<FontSpec>) => TextLineMetrics = measure_text_line,
 ): TextLine[] =>
   split_axis_title_paragraphs(segments).flatMap((paragraph) => {
     const paragraph_text = paragraph.map(({ text }) => text).join(``)
@@ -195,17 +199,17 @@ export const layout_text_lines = (
       paragraph_text,
       available_width,
       font,
-      measure_text_line,
+      measure,
       true,
     )
     const line_segments = segments_for_wrapped_lines(paragraph, text_lines)
     return text_lines.map((text, line_idx) => {
       const line = line_segments[line_idx]
-      const metrics = measure_text_line(text, font)
+      const metrics = measure(text, font)
       if (line.every(({ shift }) => !shift)) return { text, segments: line, metrics }
       const small_font = { ...font, font_size: font.font_size * SHIFTED_TEXT_SCALE }
       const widths = line.map(
-        (segment) => measure_text_line(segment.text, segment.shift ? small_font : font).width,
+        (segment) => measure(segment.text, segment.shift ? small_font : font).width,
       )
       const width = widths.reduce((sum, segment_width) => sum + segment_width, 0)
       return { text, segments: line, metrics: { ...metrics, width } }
@@ -230,10 +234,8 @@ export function resolve_axis_title_layout(
       : AXIS_TITLE_WRAP_WIDTH
   if (interactive) {
     const label_metrics = measure_text_line(label, font)
-    const arrow_font = { ...font, font_size: font.font_size * 1.4 }
-    const arrow_width = measure_text_line(`▾`, arrow_font).width
-    // PopoverSelect: 4px horizontal padding on both sides plus a 0.3em flex gap.
-    const width = label_metrics.width + arrow_width + 8 + 0.3 * font.font_size
+    // PopoverSelect: 4px horizontal padding on both sides, a 0.3em flex gap and a 0.6em arrow
+    const width = label_metrics.width + 8 + 0.9 * font.font_size
     return {
       ...shared,
       lines: [{ text: label, segments, metrics: label_metrics }],
@@ -398,12 +400,21 @@ const project_measured_axis = (
   }
 }
 
+// How far an x/x2 title moves out from its place past one row of tick labels: by the extra band of
+// wrapped or rotated labels, or back in where there are none
+export const tick_band_shift = ({ tick_label }: AxisConfig, band: number): number =>
+  tick_label?.hidden
+    ? -TICK_LABEL_HEIGHT
+    : tick_label?.inside
+      ? 0
+      : Math.max(0, band - TICK_LABEL_HEIGHT)
+
 // No ticks is a value, not missing geometry.
 const EMPTY_AXIS: MeasuredAxis = { tick_values: [], tick_positions: [] }
 
 export const compute_auto_padding = ({
   padding,
-  default_padding,
+  default_padding: side_defaults,
   x_axis = EMPTY_AXIS,
   x2_axis = EMPTY_AXIS,
   y_axis = EMPTY_AXIS,
@@ -412,6 +423,15 @@ export const compute_auto_padding = ({
   height,
   controls_row = false,
 }: AutoPaddingConfig): Required<Sides> => {
+  // The default sides leave room for tick labels, which an axis hiding them gives back
+  const floor = (side: number, axis: MeasuredAxis): number =>
+    axis.tick_label?.hidden ? Math.min(side, HIDDEN_LABELS_PAD) : side
+  const default_padding = {
+    t: floor(side_defaults.t, x2_axis),
+    b: floor(side_defaults.b, x_axis),
+    l: floor(side_defaults.l, y_axis),
+    r: floor(side_defaults.r, y2_axis),
+  }
   // Resolve vertical density against the current drawable height. Explicit top/bottom padding
   // is stable; otherwise the default bands provide a deterministic first pass.
   const initial_plot_height =
@@ -487,7 +507,9 @@ export const compute_auto_padding = ({
 
   // The top y2 tick label can sit entirely above the plot's top edge, right under the chart's
   // corner controls (gear, fullscreen), so a y2 axis keeps the top band clear of that row
-  const y2_outside_ticks = Boolean(y2_axis.tick_values?.length) && !y2_axis.tick_label?.inside
+  const y2_label = y2_axis.tick_label
+  const y2_outside_ticks =
+    Boolean(y2_axis.tick_values?.length) && !y2_label?.inside && !y2_label?.hidden
   const controls_floor =
     controls_row && y2_outside_ticks ? CONTROLS_ROW_HEIGHT + TICK_LABEL_HEIGHT : 0
   const top_pad = (available_width: number): number => {
@@ -509,7 +531,7 @@ export const compute_auto_padding = ({
     // title lines stack outward in full
     const title_reach = has_title
       ? Math.max(0, x2_axis.label_shift?.y ?? AXIS_TITLE_OFFSET) +
-        Math.max(0, tick_band - TICK_LABEL_HEIGHT) +
+        tick_band_shift(x2_axis, tick_band) +
         title_layout.height -
         title_layout.line_height / 2 +
         TITLE_EDGE_AIR
@@ -608,6 +630,9 @@ interface ElementPlacementConfig {
   dock?: boolean
   // Data to avoid covering: points, or rects (bars, bins) where a size is given
   obstacles: readonly { x: number; y: number; width?: number; height?: number }[]
+  // Where the element is now and the plot it is in: it stays there, or as far along a resized
+  // plot, while that is a free spot
+  current?: { rect: Rect; plot_bounds: Rect } | false
 }
 
 interface ElementPlacementResult {
@@ -653,10 +678,11 @@ export const rect_overlap_area = (left: Rect, right: Rect): number =>
     Math.min(left.y + left.height, right.y + right.height) - Math.max(left.y, right.y),
   )
 
-// Place a legend/colorbar: in a free plot corner if there is one (or with `dock`, beside what
-// fills it), else in the free spot with the most room around it, else where it covers the
-// least data. Obstacles and exclusion rects fill an occupancy grid whose summed-area table
-// counts any candidate in O(1), so every cell position is tried and every obstacle counts.
+// Place a legend/colorbar: where it is now if that is free, else in a free plot corner (or with
+// `dock`, beside what fills it), else in the free spot with the most room around it, else where
+// it covers the least data. Obstacles and exclusion rects fill an occupancy grid whose
+// summed-area table counts any candidate in O(1), so every cell position is tried and every
+// obstacle counts.
 export function compute_element_placement(
   config: ElementPlacementConfig,
 ): ElementPlacementResult {
@@ -668,6 +694,7 @@ export function compute_element_placement(
     exclude_rects = [],
     dock = false,
     obstacles,
+    current,
   } = config
   // Include overflowing descendants such as colorbar tick labels after first render.
   const { width, height, offset_x, offset_y } = full_footprint_or(element, element_size)
@@ -746,6 +773,21 @@ export function compute_element_placement(
     y: top - offset_y,
     overlaps,
   })
+
+  if (current) {
+    const along = (side: `x` | `y`, size: `width` | `height`, [lo, hi]: [number, number]) => {
+      const { rect, plot_bounds: bounds } = current
+      const slack = bounds[size] - rect[size] - 2 * axis_clearance
+      const moved = rect[side] - bounds[side] - axis_clearance
+      // multiplied first: off by a rounding error, a spot could touch the next cell
+      return slack > 0 ? lo + (clamp(moved, 0, slack) * (hi - lo)) / slack : lo
+    }
+    const [left, top] = [
+      along(`x`, `width`, [x_min, x_max]),
+      along(`y`, `height`, [y_min, y_max]),
+    ]
+    if (covered(left, top) === 0) return at({ left, top }, 0)
+  }
 
   // 1. A free corner, the one with the most room (farthest from the data); ties top-left first.
   // A one-cell lead is a tie: right/bottom corners sit off the grid and round out by a cell, so

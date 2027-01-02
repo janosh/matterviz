@@ -22,7 +22,6 @@
   "main": "lib/index.js",
   "scripts": {
     "build": "vp build && jupyter-builder build . && node -e \"const fs = require('fs'), out = 'data/share/jupyter/labextensions/matterviz-jupyterlab'; fs.copyFileSync('install.json', out + '/install.json'); fs.cpSync('lib/assets', out + '/static/assets', { recursive: true, filter: (path) => !path.endsWith('.map') })\"",
-    "typecheck": "tsrs --noEmit --runExternalCode",
     "test": "vp test run"
   },
   "dependencies": {
@@ -41,7 +40,6 @@
     "process": "^0.11.10",
     "style-loader": "^4.0.0",
     "svelte": "^5.64.0",
-    "tsrs": "7.1.1",
     "vite": "npm:@voidzero-dev/vite-plus-core@8.4.5000",
     "vite-plus": "1.12.0"
   },

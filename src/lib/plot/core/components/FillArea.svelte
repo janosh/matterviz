@@ -9,9 +9,14 @@
   import { add_alpha } from '#lib/colors/index.ts'
   import { display_idx } from '#lib/labels.ts'
   import PatternDefs from '#lib/plot/core/components/PatternDefs.svelte'
-  import { is_fill_gradient } from '#lib/plot/core/fill-utils.ts'
+  import { type FillPaths, is_fill_gradient } from '#lib/plot/core/fill-utils.ts'
   import { resolve_pattern } from '#lib/plot/core/patterns.ts'
-  import type { FillGradient, FillHandlerEvent, FillRegion } from '#lib/plot/core/types.ts'
+  import type {
+    FillEdgeStyle,
+    FillGradient,
+    FillHandlerEvent,
+    FillRegion,
+  } from '#lib/plot/core/types.ts'
   import { create_settling_tween } from '#lib/plot/core/settling-tween.svelte.ts'
   import { interpolate_path } from '#lib/plot/core/svg.ts'
 
@@ -21,7 +26,7 @@
     region_idx,
     is_first_segment = true,
     defs_id = `fill-${uid}`,
-    path,
+    paths,
     clip_path_id,
     x_scale_fn,
     y_scale_fn,
@@ -38,7 +43,7 @@
     // the same thing and N identical tiles. Segments of one region must share `defs_id`.
     is_first_segment?: boolean
     defs_id?: string
-    path: string
+    paths: FillPaths
     clip_path_id: string
     x_scale_fn: ((coord_x: number) => number) & { invert?: (coord_y: number) => number | Date }
     y_scale_fn: ((coord_y: number) => number) & { invert?: (coord_y: number) => number }
@@ -96,11 +101,17 @@
   )
 
   // tween_options per update, so a plot can drop the morph for a drag the way its lines do
-  const tweened_path = create_settling_tween(
-    () => path,
-    { duration: 300, interpolate: interpolate_path },
-    { live: () => tween_options },
-  )
+  const tween_path = (source: () => string) =>
+    create_settling_tween(
+      source,
+      { duration: 300, interpolate: interpolate_path },
+      { live: () => tween_options },
+    )
+  const tweened_area = tween_path(() => paths.area)
+  const upper_style = $derived(region.edge_upper ?? region.edge_style)
+  const lower_style = $derived(region.edge_lower ?? region.edge_style)
+  const tweened_upper = tween_path(() => (upper_style ? paths.upper : ``))
+  const tweened_lower = tween_path(() => (lower_style ? paths.lower : ``))
 
   // Emit helpers - call both region-level and prop-level handlers when distinct
   const emit_hover = (evt: FillHandlerEvent | null) => {
@@ -164,7 +175,6 @@
   }
 </script>
 
-<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <g
   class={[`fill-region`, { hovered: lit }]}
@@ -193,12 +203,30 @@
        perimeter (both boundaries + the straight closing edges), which looks messy and doesn't follow
        the visible area. Users can still opt into an outline via hover_style.stroke. -->
   <path
-    d={tweened_path.current}
+    d={tweened_area.current}
     fill={path_fill}
     fill-opacity={path_opacity}
     stroke={hover_stroke ?? `none`}
     stroke-width={hover_stroke ? (region.hover_style?.stroke_width ?? 1.5) : 0} />
+  {@render edge_line(tweened_upper.current, upper_style)}
+  {@render edge_line(tweened_lower.current, lower_style)}
 </g>
+
+{#snippet edge_line(path: string, style: FillEdgeStyle | undefined)}
+  {#if style && path}
+    <path
+      class="fill-edge"
+      d={path}
+      fill="none"
+      stroke={
+        style.color ?? (typeof effective_fill === `object` ? `currentColor` : effective_fill)
+      }
+      stroke-width={style.width ?? 1}
+      stroke-dasharray={style.dash}
+      stroke-opacity={style.opacity ?? 1}
+      pointer-events="none" />
+  {/if}
+{/snippet}
 
 <!-- A linear or radial gradient for <defs>, shared with PlotLegend's fill swatches -->
 {#snippet fill_gradient_def(id: string, gradient: FillGradient)}

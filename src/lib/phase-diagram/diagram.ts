@@ -2,7 +2,7 @@
 // points, boundary styles, and the observation layer drawn on top of a diagram
 
 import { format_num } from 'svelte-widgets/format'
-import { hsl } from 'd3-color'
+import { color as parse_color, hsl } from 'd3-color'
 import { humanize } from '#lib/labels.ts'
 import { first_duplicate, is_finite_number } from '#lib/utils.ts'
 import { hash_string } from 'svelte-widgets/utils'
@@ -163,9 +163,14 @@ export function diagram_errors(value: unknown): string[] {
   }
   if (errors.length) return errors
 
-  phases.forEach(({ id, label, model_phase, kind }, idx) => {
+  phases.forEach(({ id, label, model_phase, kind, color }, idx) => {
     if (![id, label, model_phase].every((field) => typeof field === `string`)) {
       errors.push(`phases[${idx}] needs string id, label and model_phase`)
+    }
+    if (color != null && !parse_color(color)) {
+      errors.push(
+        `phases[${idx}] color must be a hex, rgb, hsl or named color, got "${color}"`,
+      )
     }
     if (!PHASE_KINDS.includes(kind)) {
       errors.push(`phases[${idx}] kind must be ${PHASE_KINDS.join(` | `)}, got "${kind}"`)
@@ -432,7 +437,8 @@ export function phase_colors(
     key_colors.set(key, SOLID_PHASE_PALETTE[slot])
   }
   return new Map(
-    phases.map(({ id, kind, model_phase }) => {
+    phases.map(({ id, kind, model_phase, color }) => {
+      if (color != null) return [id, color]
       const base = kind === `liquid` ? LIQUID_COLOR : key_colors.get(model_phase)
       if (base === undefined) throw new Error(`No color key for model phase "${model_phase}"`)
       const set_idx = Number(/#(?<set>\d+)$/.exec(id)?.groups?.set ?? 0)

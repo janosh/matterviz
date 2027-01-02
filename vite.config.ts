@@ -242,7 +242,7 @@ export default defineConfig({
       ...config.lint.overrides,
       {
         // mocks and parsed JSON in tests, and the plain .mjs scripts, are untyped by design
-        files: [`tests/**`, `src/scripts/**`],
+        files: [`tests/**`, `extensions/*/tests/**`, `src/scripts/**`],
         rules: {
           'typescript/no-unsafe-argument': `off`,
           'typescript/no-unsafe-call': `off`,
@@ -259,14 +259,8 @@ export default defineConfig({
         },
       },
     ],
-    // extensions/** are separate packages with dependencies and test mocks that are not
-    // type-compatible with the root project, so lint them in their own packages.
-    ignorePatterns: [
-      `static/**`,
-      `extensions/anywidget/**`,
-      `extensions/jupyterlab/**`,
-      `extensions/vscode/**`,
-    ],
+    // each extension is type-checked under its own tsconfig.json
+    ignorePatterns: [`static/**`],
   },
 
   test: {
@@ -304,8 +298,7 @@ export default defineConfig({
   staged: {
     '*.{ts,js,mjs,svelte,css,json,md,yml,yaml}': `vp fmt`,
     '*.{ts,js,mjs,svelte}': [
-      // Files under lint ignorePatterns (e.g. extensions/**) can be the only ones staged
-      `vp lint --no-error-on-unmatched-pattern`,
+      `vp lint`,
       () => `vp exec svelte-kit sync`,
       () => `vp run typecheck`,
     ],

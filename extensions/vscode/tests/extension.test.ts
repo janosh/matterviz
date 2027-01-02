@@ -354,14 +354,12 @@ describe(`MatterViz Extension`, () => {
     extension: { packageJSON: { version: pkg_json.version } },
   } as unknown as ExtensionContext
 
+  const uri_of = (fsPath: string) => ({ fsPath }) as unknown as Uri
+
   const set_active_editor = (file_path?: string, content = `content`): void => {
     mock_vscode.window.activeTextEditor = file_path
       ? ({
-          document: {
-            fileName: file_path,
-            uri: { fsPath: file_path },
-            getText: () => content,
-          },
+          document: { fileName: file_path, uri: uri_of(file_path), getText: () => content },
         } as TextEditor)
       : null
   }
@@ -384,10 +382,8 @@ describe(`MatterViz Extension`, () => {
     JSON.parse(/matterviz_data=(?<json>\{[\s\S]*?\});/.exec(html)?.[1] ?? `{}`)
 
   // invoke the callback registered on a VS Code event mock
-  const fire_event = (
-    listener: { mock: { calls: unknown[][] } },
-    event: unknown = undefined,
-  ): void => (listener.mock.calls[0][0] as (event: unknown) => void)(event)
+  const fire_event = (listener: { mock: { calls: unknown[][] } }, event?: unknown): void =>
+    (listener.mock.calls[0][0] as (event: unknown) => void)(event)
 
   test.each([
     [`test.gz`, true],
@@ -627,8 +623,11 @@ describe(`MatterViz Extension`, () => {
       new Uint8Array(gzipSync(`1\nframe=0\nH 0 0 0\n1\nframe=1\nH 1 0 0\n`.repeat(count)))
     const size = LARGE_FILE_THRESHOLD + 1 // so the fileUpdated re-read only sends a marker
     mock_vscode.workspace.fs.stat.mockResolvedValue({ size, type: 1 })
-    const panels = [await render_file(file_path), await render_file(file_path)]
-    panels.push(await render_file(file_path))
+    const panels = [
+      await render_file(file_path),
+      await render_file(file_path),
+      await render_file(file_path),
+    ]
     const loads: ((bytes: Uint8Array) => void)[] = []
     mock_vscode.workspace.fs.readFile.mockImplementation(
       () => new Promise((resolve) => loads.push(resolve)),
@@ -737,7 +736,7 @@ describe(`MatterViz Extension`, () => {
     mock_vscode.workspace.fs.readFile.mockResolvedValue(real_fs.readFileSync(file_path))
     const panel = make_panel()
     mock_vscode.window.createWebviewPanel.mockReturnValueOnce(panel)
-    await render(mock_context, { fsPath: file_path } as Uri)
+    await render(mock_context, uri_of(file_path))
     const prewarmed = active_runs.get(file_path)
     expect((await prewarmed)?.frame_count).toBeGreaterThan(1)
     expect((await prewarmed)?.warnings).toEqual(warned)
@@ -746,9 +745,9 @@ describe(`MatterViz Extension`, () => {
     expect(panel.webview.postMessage).toHaveBeenLastCalledWith(
       expect.objectContaining({ request_id: `disk`, run_summary: expect.any(Object) }),
     )
-    const { preview } = panel.webview.postMessage.mock.lastCall?.[0] as { preview: WireFrame }
+    const [{ preview }] = panel.webview.postMessage.mock.lastCall as [{ preview: WireFrame }]
     await handle_msg(frame_msg(file_path, 1, `disk`), panel.webview)
-    const { frame } = panel.webview.postMessage.mock.lastCall?.[0] as { frame: WireFrame }
+    const [{ frame }] = panel.webview.postMessage.mock.lastCall as [{ frame: WireFrame }]
     expect(frame.fractional).toBe(`derived`)
     // a fixed-species run sends atomic numbers once, with the preview
     expect(frame.sites).toBe(`preview`)
@@ -852,7 +851,7 @@ describe(`MatterViz Extension`, () => {
       return
     }
 
-    const result = await get_file(uri ? ({ fsPath: uri } as Uri) : undefined)
+    const result = await get_file(uri ? uri_of(uri) : undefined)
     expect(result.filename).toBe(expect_filename)
     expect(mock_vscode.workspace.fs.readFile).toHaveBeenCalledTimes(from_disk ? 1 : 0)
     if (!from_disk)
@@ -1500,7 +1499,7 @@ describe(`MatterViz Extension`, () => {
           fire_event(mock_file_system_watcher.onDidChange)
           await vi.waitFor(() => expect(reads).toHaveLength(n_reads))
         }
-        const settle = () => new Promise((resolve) => setTimeout(resolve))
+        const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
         // neither an older content (2) nor an older failure (0) follows a newer outcome
         for (const [read_idx, outcome] of [
           [1, `change 1`],

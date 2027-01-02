@@ -1,0 +1,151 @@
+import {
+  color_to_pixel,
+  contour_path,
+  heatmap_cell_at,
+  heatmap_csv_series,
+  heatmap_pixels,
+  heatmap_runs,
+  paint_cells,
+  resolve_heatmap,
+  trace_contour,
+} from '#lib/plot/scatter/heatmap.ts'
+import { describe, expect, test } from 'vite-plus/test'
+
+describe(`resolve_heatmap`, () => {
+  const row = [1, 2, 3]
+  test.each([
+    [`centers`, [1, 2, 4], undefined, [0.5, 1.5, 3, 5], [1, 2, 4]],
+    [`descending centers`, [4, 2, 1], undefined, [5, 3, 1.5, 0.5], [4, 2, 1]],
+    [`edges`, [0, 1, 3, 4], undefined, [0, 1, 3, 4], [0.5, 2, 3.5]],
+    [`centers on a log axis`, [1, 100, 1e4], `log`, [0.1, 10, 1e3, 1e5], [1, 100, 1e4]],
+    [`edges on a log axis`, [1, 100, 1e4, 1e6], `log`, [1, 100, 1e4, 1e6], [10, 1e3, 1e5]],
+    [`lone center on a log axis`, [0.3], `log`, [0.3 * Math.exp(-0.5), 0.3 * Math.exp(0.5)], [0.3]], // oxfmt-ignore
+  ] as const)(`%s`, (_name, x, scale, x_edges, x_centers) => {
+    const grid = resolve_heatmap({ x: [...x], y: [7], values: [[...x_centers]] }, { x: scale })
+    const close = (values: readonly number[]) =>
+      values.map((value): unknown => expect.closeTo(value, 8))
+    expect(grid?.x_edges).toStrictEqual(close(x_edges))
+    expect(grid?.x_centers).toStrictEqual(close(x_centers))
+    expect([grid?.y_edges, grid?.y_centers]).toStrictEqual([[6.5, 7.5], [7]]) // one unit wide
+  })
+
+  test.each([
+    [{ x: [1, 2], y: [1], values: [row] }, `heatmap.x needs 3 cell centers or 4 edges`],
+    [{ x: row, y: [1, 2, 3], values: [row] }, `heatmap.y needs 1 cell centers or 2 edges`],
+    [{ x: [1, 3, 2], y: [1], values: [row] }, `strictly ascending or descending`],
+    [{ x: [1, Number.NaN, 2], y: [1], values: [row] }, `must be finite`],
+    [{ x: row, y: [1, 2], values: [row, [1]] }, `row 1 has 1 values, row 0 has 3`],
+  ])(`%j throws %s`, (heatmap, message) => {
+    expect(() => resolve_heatmap(heatmap)).toThrow(message)
+  })
+
+  test(`no cells make no grid`, () => {
+    expect(resolve_heatmap({ x: [], y: [], values: [] })).toBeNull()
+  })
+})
+
+// columns at x 0..1..3, rows at y 10..20..30 top down in data order
+const grid = resolve_heatmap({
+  x: [0, 1, 3],
+  y: [10, 20, 30],
+  values: [
+    [1, null],
+    [Number.NaN, 4],
+  ],
+})
+if (!grid) throw new Error(`no grid`)
+
+test.each([
+  [[0.5, 15], { x: 0.5, y: 15, value: 1 }],
+  [[2.9, 29], { x: 2, y: 25, value: 4 }],
+  [[2, 15], null], // null
+  [[0.5, 25], null], // NaN
+  [[3.1, 25], null], // outside
+  [[2, 9], null],
+] as const)(`cell at %j is %j`, (at, expected) => {
+  expect(heatmap_cell_at(grid, [...at])).toStrictEqual(expected)
+})
+
+test(`exports the present cells as one series`, () => {
+  expect(heatmap_csv_series(grid)).toMatchObject({
+    label: `heatmap`,
+    x: [0.5, 2],
+    y: [15, 25],
+    extras: { color_value: [1, 4] },
+  })
+})
+
+test(`runs cover each row's adjacent present cells, clipped to the unit square`, () => {
+  const cells = { ...grid, values: [[1, 2], [null, 4]] } // oxfmt-ignore
+  // x edges 0, 1, 3 and y edges 10, 20, 30, the plot showing x 0 to 2 and y 30 to 10 downward
+  const top_run = { x: 0, y: 0.5, width: 1, height: 0.5 }
+  expect(heatmap_runs(cells, (x) => x / 2, (y) => (30 - y) / 20)).toStrictEqual([top_run, { x: 0.5, y: 0, width: 0.5, height: 0.5 }]) // oxfmt-ignore
+  // a descending x axis mirrors them, rows off the plot drop out
+  expect(heatmap_runs(cells, (x) => 1 - x / 2, (y) => y / 20)).toStrictEqual([top_run]) // oxfmt-ignore
+})
+
+test(`colors present cells, as premixed with an alpha`, () => {
+  const bytes = (...pixels: number[]) => [...new Uint8Array(Uint32Array.from(pixels).buffer)]
+  const rows = heatmap_pixels(grid, (value) => `rgb(${value}, 20, 30)`)
+  expect(rows.map((row) => bytes(...row))).toStrictEqual([
+    [1, 20, 30, 255, 0, 0, 0, 0],
+    [0, 0, 0, 0, 4, 20, 30, 255],
+  ])
+  expect(bytes(color_to_pixel(`rgba(1, 2, 3, 0.5)`, 0.4))).toStrictEqual([1, 2, 3, 51])
+})
+
+// letters name cells, dots stay unpainted
+// oxfmt-ignore
+test.each([
+  [`neighbours share whole-pixel edges`, [0.3, 2.6, 5.2], [4, 1.6, 0], [`cccdd.`, `cccdd.`, `aaabb.`, `aaabb.`]],
+  [`descending and ascending axes mirror`, [5.2, 2.6, 0.3], [0, 1.6, 4], [`bbbaa.`, `bbbaa.`, `dddcc.`, `dddcc.`]],
+  [`cells past the canvas are cut off`, [-50, 2, 1e9], [9, 3, -1e9], [`ccdddd`, `ccdddd`, `ccdddd`, `aabbbb`]],
+  [`cells under a pixel drop out`, [1, 1.2, 3], [1, 1.1, 2], [`......`, `.dd...`, `......`, `......`]],
+  [`edges off a log axis are skipped`, [NaN, 1, 3], [0, 2, 3], [`.bb...`, `.bb...`, `.dd...`, `......`]],
+  [`nothing in view`, [10, 20, 30], [0, 2, 4], [`......`, `......`, `......`, `......`]],
+])(`paints cells: %s`, (_name, x_edges, y_edges, expected) => {
+  const [width, height] = [6, 4]
+  const canvas = Array.from({ length: height }, () => Array.from({ length: width }, () => `.`))
+  const ctx = {
+    canvas: { width, height },
+    createImageData: (cols: number, rows: number) => ({
+      data: new Uint8ClampedArray(4 * cols * rows),
+      width: cols,
+    }),
+    putImageData: (image: ImageData, left: number, top: number) => {
+      for (const [idx, pixel] of new Uint32Array(image.data.buffer).entries())
+        canvas[top + Math.floor(idx / image.width)][left + (idx % image.width)] =
+          `.abcd`[pixel]
+    },
+  }
+  const rows = [Uint32Array.of(1, 2), Uint32Array.of(3, 4)]
+  paint_cells(ctx as unknown as CanvasRenderingContext2D, rows, x_edges, y_edges)
+  expect(canvas.map((line) => line.join(``))).toStrictEqual(expected)
+})
+
+describe(`contours`, () => {
+  const contour = (values: (number | null)[][], level: number, px_per_cell = 1) => {
+    const [x, y] = [values[0], values].map((cells) => [...cells.keys()])
+    const made = resolve_heatmap({ x, y, values })
+    const scale = (val: number) => px_per_cell * val
+    return made && contour_path(trace_contour(made, level), made, scale, scale)
+  }
+  // oxfmt-ignore
+  test.each([
+    [`a step runs to the grid's edges`, [[0, 1], [0, 1]], 0.5, `M0.5,-0.5L0.5,0L0.5,1L0.5,1.5`],
+    [`values interpolate`, [[0, 1], [0, 1]], 0.25, `M0.25,-0.5L0.25,0L0.25,1L0.25,1.5`],
+    [`a plane's line stays straight`, [[0, 1, 2], [1, 2, 3]], 1.75, `M1.75,-0.5L1.75,0L1,0.75L0.75,1L0.75,1.5`],
+    [`a level past the values`, [[0.1, 1]], 0, ``],
+    [`a peak is a loop`, [[0, 0, 0], [0, 1, 0], [0, 0, 0]], 0.5, `M1,0.5L0.5,1L1,1.5L1.5,1Z`],
+    [`missing cells end a line`, [[1, null], [1, 0]], 0.5, `M0.5,1.5L0.5,1`],
+    [`a line resumes past a missing cell`, [[0, 1], [null, 1], [0, 1]], 0.5, `M0.5,-0.5L0.5,0M0.5,2L0.5,2.5`],
+    [`no crossing`, [[0, 1], [0, 1]], 2, ``],
+  ])(`%s`, (_name, values, level, expected) => {
+    expect(contour(values, level)).toBe(expected)
+  })
+
+  test(`goes through the scales and rejects a missing level`, () => {
+    expect(contour([[0, 1]], 0.5, 10)).toBe(`M5,-5L5,0L5,5`)
+    expect(() => contour([[0, 1]], Number.NaN)).toThrow(`needs finite levels, got NaN`)
+  })
+})

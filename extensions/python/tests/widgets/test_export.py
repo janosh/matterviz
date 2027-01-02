@@ -503,7 +503,7 @@ def test_grid_to_html_offline(tmp_path: Any, bar_plot_widget: BarPlotWidget) -> 
             page.wait_for_selector(f"figure {selector}")
         assert page.locator("figcaption").all_text_contents() == ["Bars", caption]
         offsets = "cells => cells.map(cell => cell.offsetTop)"
-        cells = page.locator("#widget-root > figure")
+        cells = page.locator("#widget-root > .grid > figure")
         assert len(set(cells.evaluate_all(offsets))) == 1
         heights = page.locator("figure > div").evaluate_all(
             "cells => cells.map(cell => cell.offsetHeight)"

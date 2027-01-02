@@ -50,7 +50,7 @@ export const LARGE_FILE_THRESHOLD = 400 * 1024 * 1024
 // past this size stream frame by frame instead (see plan_host_file_transfer's stream_above)
 export const REMOTE_STREAM_ABOVE_BYTES = 8 * 1024 * 1024
 // Uncompressed files whose frames the host reads straight off disk (see open_file_run)
-const DISK_RUN_REGEX = /\.(traj|xyz|extxyz)$/i
+const DISK_RUN_REGEX = /\.(?:traj|xyz|extxyz)$/i
 // Plot rows per plot_metadata_stream message
 const PLOT_ROWS_PER_MESSAGE = 5000
 
@@ -86,7 +86,9 @@ export const active_runs = new Map<string, Promise<TrajectoryRun>>()
 // MD run writing it) gets one index pass at a time, not a pile of them
 const index_passes = new Map<string, Promise<unknown>>()
 // A load a newer file change replaced before it began: the panel waiting on it takes the next
-class LoadSuperseded extends Error {}
+class LoadSupersededError extends Error {
+  override name = 'LoadSupersededError'
+}
 // Atomic numbers of each run's summary preview (frame 0): frames with the same ones omit them
 // (WireFrame sites 'preview'), as the webview holds that preview
 const run_preview_sites = new WeakMap<TrajectoryRun, Uint8Array>()
@@ -119,7 +121,7 @@ const redact_home = (text: string): string => {
   const home = operating_system.homedir()
   if (home.length <= 1) return text
   const flags = process.platform === `win32` ? `giu` : `gu`
-  const escaped = home.replace(/[\\^$.*+?()[\]{}|]/gu, `\\$&`)
+  const escaped = home.replaceAll(/[\\^$.*+?()[\]{}|]/gu, `\\$&`)
   return text.replace(new RegExp(`${escaped}(?![\\p{L}\\p{N}_.-])`, flags), `~`)
 }
 const log = (level: `info` | `warn` | `error`, message: string): void => {
@@ -444,19 +446,19 @@ export const handle_msg = async (
       assert_authorized(file_path, webview)
       // A newer request or panel close cancels this load: a stale run must not take its place
       webview_run_streams.get(webview)?.()
-      let cancelled = false
-      webview_run_streams.set(webview, () => (cancelled = true))
+      const cancel = new AbortController()
+      webview_run_streams.set(webview, () => cancel.abort())
       // Panels on one file share its load (see active_runs), begun when the first one opened.
       // One a file change superseded gives way to the load that replaced it.
       let [loading, run]: [Promise<TrajectoryRun>?, TrajectoryRun?] = []
-      while (!cancelled && (!run || active_runs.get(file_path) !== loading)) {
+      while (!cancel.signal.aborted && (!run || active_runs.get(file_path) !== loading)) {
         loading = active_runs.get(file_path) ?? load_run(file_path)
         run = await loading.catch((error: unknown) => {
-          if (error instanceof LoadSuperseded) return undefined
+          if (error instanceof LoadSupersededError) return undefined
           throw error
         })
       }
-      if (cancelled || !run) {
+      if (cancel.signal.aborted || !run) {
         const error = `Large-file request ${request_id} was superseded or its panel closed`
         webview.postMessage({ command, request_id, error })
         return
@@ -717,10 +719,12 @@ const load_run = (file_path: string): Promise<TrajectoryRun> => {
   const open = async (): Promise<TrajectoryRun> => {
     // A timer turn first: indexing blocks this thread (an XYZ file's a window at a time), and
     // what the host just posted (a prewarmed panel's HTML) should reach the webview before that
-    await new Promise((resolve) => setTimeout(resolve))
+    await new Promise((resolve) => setTimeout(resolve, 0))
     // a file change while it queued replaced it: the newest change's load alone indexes
     if (active_runs.get(file_path) !== loading)
-      throw new LoadSuperseded(`${path.basename(file_path)} changed before it was indexed`)
+      throw new LoadSupersededError(
+        `${path.basename(file_path)} changed before it was indexed`,
+      )
     const file_run = await open_file_run(file_path)
     if (file_run) return file_run
     // a read failure goes out without a stage, which the webview takes as `acquire`
@@ -912,7 +916,7 @@ class Provider implements vscode.CustomReadonlyEditorProvider {
 
 // Activate extension
 export const activate = (context: vscode.ExtensionContext) => {
-  extension_version = String(context.extension.packageJSON.version)
+  extension_version = (context.extension.packageJSON as { version: string }).version
   log(`info`, `MatterViz extension activated (v${extension_version})`)
 
   update_supported_resource_context(vscode.window.activeTextEditor)
@@ -999,12 +1003,13 @@ const file_size = async (file_path: string): Promise<string> => {
 
 // The failing error's message, stack and file type/size (not the file itself)
 const error_section = async ({ message, error, file_path }: ErrorContext): Promise<string> => {
-  const stack =
-    (error instanceof Error && error.stack?.split(`\n`).slice(0, max_stack_lines)) || []
+  const stack = error instanceof Error ? (error.stack?.split(`\n`) ?? []) : []
   const file = file_path
     ? `\n- **File**: \`${path.extname(file_path) || `no extension`}\`, ${await file_size(file_path)}\n`
     : ``
-  const stack_block = stack.length ? `\n\`\`\`text\n${stack.join(`\n`)}\n\`\`\`\n` : ``
+  const stack_block = stack.length
+    ? `\n\`\`\`text\n${stack.slice(0, max_stack_lines).join(`\n`)}\n\`\`\`\n`
+    : ``
   // capped so a huge message can't push the environment out of the URL budget
   return `### Error\n\n${message.slice(0, max_error_length)}\n${file}${stack_block}\n`
 }
@@ -1100,13 +1105,13 @@ async function report_bug(context?: ErrorContext): Promise<void> {
 export const deactivate = (): void => {
   auto_render_timers.forEach(clearTimeout)
   auto_render_timers.clear()
-  active_watchers.forEach((watcher) => watcher.dispose())
+  for (const watcher of active_watchers.values()) watcher.dispose()
   active_watchers.clear()
   active_watcher_subscribers.clear()
   webview_file_paths.clear()
   webview_run_streams.forEach((stop) => stop())
   webview_run_streams.clear()
-  for (const file_path of [...active_runs.keys()]) dispose_run(file_path)
+  for (const file_path of active_runs.keys()) dispose_run(file_path)
   active_auto_render_panels.clear()
   output_channel?.dispose()
   output_channel = undefined

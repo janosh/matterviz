@@ -1,5 +1,19 @@
 import { pick_contrast_color } from 'svelte-widgets/attachments'
-import type { Paint } from './index.ts'
+import { opaque_contrast_color, type Paint } from './index.ts'
+
+// Black or white for a mark over `fills`, the opaque colors sampled behind it (null where there are
+// none), plus a halo in the other color where no single one reads on all of them. Null for a mark
+// mostly off the fills, which keeps its own color.
+export function ink_over(
+  fills: readonly (string | null)[],
+): { ink: string; halo?: string } | null {
+  const inks = fills.map((fill) => fill && opaque_contrast_color(fill))
+  const count = (ink: string) => inks.filter((other) => other === ink).length
+  const [n_black, n_white] = [count(`black`), count(`white`)]
+  if (2 * (n_black + n_white) <= inks.length) return null
+  const [ink, halo] = n_black >= n_white ? [`black`, `white`] : [`white`, `black`]
+  return inks.every((other) => other === ink) ? { ink } : { ink, halo }
+}
 
 // Text and icons over a picture need no box behind them if each is black or white, whichever
 // reads better on what it covers, plus a glow in the other color for mixed backgrounds.

@@ -45,6 +45,7 @@ import {
   axis_title_wrap_width,
   compute_auto_padding,
   DEFAULT_PLOT_PADDING,
+  tick_band_shift,
   filter_padding,
   resolve_axis_title_layout,
   sides_equal,
@@ -69,11 +70,7 @@ import {
   log_floor_scale,
 } from '#lib/plot/core/scales.ts'
 import type { FontSpec } from '#lib/plot/core/text-metrics.ts'
-import {
-  measured_axis,
-  resolve_tick_layout,
-  TICK_LABEL_HEIGHT,
-} from '#lib/plot/core/tick-layout.ts'
+import { measured_axis, resolve_tick_layout } from '#lib/plot/core/tick-layout.ts'
 import type {
   AxisConfig,
   AxisRanges,
@@ -655,6 +652,8 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
   }
   const pinned_rects = $derived([...legend_pinned_rects, ...(opts.exclusion_rects?.() ?? [])])
   const marginal_pad = $derived(reserve_marginal_pad(opts.marginals()))
+  // What was last painted with data, for decorations to stay put (non-reactive)
+  let on_screen: DecorationSolution | undefined
   // A legend drag holds the layout (re-solving per mousemove would resize the plot under the
   // cursor), as does a pan unless the frame's own geometry moves; their end re-solves once.
   let held:
@@ -689,6 +688,7 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
       exclusion_rects:
         items.length && ref_lines.length ? [...pinned_rects, ...label_rects()] : pinned_rects,
       items,
+      current: on_screen,
     }
     let solution = solve_decorations(scene)
     // A legend or color bar above/below shortens the plot, which can wrap a y/y2 title into more
@@ -835,6 +835,19 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
           ...ref_line_axes,
         }),
   )
+  // Only spots picked with data in view are worth keeping, and a hovered legend isn't where the
+  // solver put it. At most one frame waits, as none runs while the page is hidden
+  let to_paint: DecorationSolution | undefined
+  $effect(() => {
+    if (!solved.scene.obstacles_norm.length || legend_tween.locked()) return
+    if (!to_paint) {
+      requestAnimationFrame(() => {
+        on_screen = to_paint
+        to_paint = undefined
+      })
+    }
+    to_paint = decoration_solution
+  })
   const legend_placement = $derived(get_decoration_placement(decoration_solution, `legend`))
   // A managed legend below the plot wraps into a row; a dragged or dropped one keeps the wrap
   // it had (last_below: non-reactive memory of the solver's side)
@@ -879,12 +892,11 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
       chart_width,
       axis,
     )
-    const band_shift = config.tick_label?.inside ? 0 : Math.max(0, band - TICK_LABEL_HEIGHT)
     const title = resolve_axis_title_layout(
       stable_axes[axis],
       axis_title_wrap_width(true, chart_width),
     )
-    return band_shift + Math.max(0, (title.height - title.line_height) / 2)
+    return tick_band_shift(config, band) + Math.max(0, (title.height - title.line_height) / 2)
   }
   // Each axis title's center: PlotAxes draws the titles there and marginal strips line their
   // own value-axis titles up with them
@@ -1095,7 +1107,9 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
     // about to mount has no element yet, so it is unmeasured too
     legend_measured: () =>
       !opts.legend_visible() ||
-      (Boolean(legend_element) && legend_measured_element === legend_element),
+      (legend_element
+        ? legend_measured_element === legend_element
+        : Boolean(opts.legend()?.shared)),
     legend_collapsed_groups: () => legend_collapsed_groups,
     ref_lines: () => ref_lines,
     on_ref_line_click: () => opts.on_ref_line_click?.(),

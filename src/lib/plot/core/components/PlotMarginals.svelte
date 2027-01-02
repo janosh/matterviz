@@ -595,7 +595,6 @@
        stopPropagation keeps strip pointer/mouse moves from reaching the host plot's own
        hover/pan-zoom handlers (avoids a double tooltip and accidental drag-from-strip). -->
   {#if hit_test}
-    <!-- svelte-ignore a11y_no_static_element_interactions -->
     <rect
       class={[`marginal-hit`, `marginal-hit-${side}`]}
       {...rect}

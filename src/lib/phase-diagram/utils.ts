@@ -63,6 +63,8 @@ export const PHASE_DIAGRAM_DEFAULTS = Object.freeze({
   y_ticks: 5,
   // Tie-line
   tie_line: Object.freeze({ stroke_width: 1.5, endpoint_radius: 4, cursor_radius: 5 }),
+  // Region fills let boundaries and the grid show through
+  regions: Object.freeze({ opacity: 0.55, two_phase: `gradient` as const }),
   // Colors
   colors: Object.freeze({
     background: `transparent`,
@@ -83,6 +85,8 @@ export const merge_phase_diagram_config = (config: Partial<PhaseDiagramConfig>) 
   special_point_radius:
     config.special_point_radius ?? PHASE_DIAGRAM_DEFAULTS.special_point_radius,
   tie_line: { ...PHASE_DIAGRAM_DEFAULTS.tie_line, ...config.tie_line },
+  regions: { ...PHASE_DIAGRAM_DEFAULTS.regions, ...config.regions },
+  boundary: config.boundary,
   colors: { ...PHASE_DIAGRAM_DEFAULTS.colors, ...config.colors },
 })
 

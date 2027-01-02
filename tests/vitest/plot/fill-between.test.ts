@@ -2,8 +2,8 @@ import type { Vec2 } from '#lib/math.ts'
 import { line_curve_factory } from '#lib/plot/core/curves.ts'
 import {
   compute_fill_segments,
+  fill_paths,
   convert_error_band_to_fill_region,
-  generate_fill_path,
   is_fill_gradient,
   boundary_value,
   resolve_boundary_points,
@@ -48,7 +48,7 @@ const domains = { x_domain: [0, 20] as Vec2, y_domain: [0, 100] as Vec2 }
 const fill_path_is_cubic = (region: FillRegion, fill_series: DataSeries[]): boolean => {
   const [segment] = compute_fill_segments(region, fill_series, domains)
   expect(segment).toBeDefined()
-  return generate_fill_path(segment, identity, identity).includes(`C`)
+  return fill_paths(segment, identity, identity)?.area.includes(`C`) ?? false
 }
 
 it(`samples a function boundary evenly along a log axis`, () => {
@@ -550,12 +550,12 @@ describe(`compute_fill_segments`, () => {
   })
 })
 
-describe(`generate_fill_path`, () => {
+describe(`fill_paths`, () => {
   const upper: Vec2[] = [make_point(0, 10), make_point(50, 5), make_point(100, 8)]
   const lower: Vec2[] = [make_point(0, 40), make_point(50, 45), make_point(100, 42)]
 
   const path_for = (curve: LineCurve, above = upper, below = lower) =>
-    generate_fill_path(
+    fill_paths(
       { upper: above, lower: below, upper_curve: curve, lower_curve: curve },
       identity,
       identity,
@@ -565,25 +565,27 @@ describe(`generate_fill_path`, () => {
     [`step-before`, `L100,42L50,42L50,45L0,45L0,40Z`],
     [`step-after`, `L100,42L100,45L50,45L50,40L0,40Z`],
   ] as const)(`preserves %s on the return edge`, (curve, tail) => {
-    expect(path_for(curve).endsWith(tail)).toBe(true)
+    expect(path_for(curve)?.area.endsWith(tail)).toBe(true)
   })
 
-  it(`returns empty string when a boundary has fewer than 2 points`, () => {
-    expect(path_for(`linear`, [[0, 0]])).toBe(``)
-    expect(path_for(`linear`, [], [])).toBe(``)
+  it(`returns null when a boundary has fewer than 2 points`, () => {
+    expect(path_for(`linear`, [[0, 0]])).toBeNull()
+    expect(path_for(`linear`, [], [])).toBeNull()
   })
 
   it(`traces the upper series forward and the lower series backward`, () => {
-    const path = path_for(`monotone`)
-    expect(path.startsWith(series_line(upper))).toBe(true)
-    const lower_reversed = series_line(lower.toReversed())
-    expect(path.endsWith(`${lower_reversed.slice(1)}Z`)).toBe(true)
+    const [upper_edge, lower_edge] = [series_line(upper), series_line(lower.toReversed())]
+    expect(path_for(`monotone`)).toStrictEqual({
+      area: `${upper_edge}L${lower_edge.slice(1)}Z`,
+      upper: upper_edge,
+      lower: lower_edge,
+    })
   })
 
   it.each(curves)(`draws the upper edge with curve %s and closes the fill`, (curve_type) => {
-    const path = path_for(curve_type)
+    const area = path_for(curve_type)?.area ?? ``
     const upper_edge = line().curve(line_curve_factory(curve_type))(upper)
-    expect([path.startsWith(`${upper_edge}L`), path.endsWith(`Z`)]).toStrictEqual([true, true])
+    expect([area.startsWith(`${upper_edge}L`), area.endsWith(`Z`)]).toStrictEqual([true, true])
   })
 
   // a typo from untyped (Python/JSON) callers used to render monotone silently

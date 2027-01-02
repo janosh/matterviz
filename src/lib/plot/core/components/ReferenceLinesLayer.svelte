@@ -5,13 +5,22 @@
     resolve_ref_line_axes,
   } from '#lib/plot/core/reference-line.ts'
   import type { LayerZIndex } from '#lib/plot/core/types.ts'
+  import type { ComponentProps } from 'svelte'
   import ReferenceLine from './ReferenceLine.svelte'
 
   // The frame's reference lines at one z level. Charts render one instance per level
   // between their own layers; hover state and the click/hover handlers live on the frame so
   // the instances agree. Each line resolves its axes through resolve_ref_line_axes, exactly
   // like the annotation solver.
-  let { frame, z: coord_z }: { frame: CartesianFrame; z: LayerZIndex } = $props()
+  let {
+    frame,
+    z: coord_z,
+    fill_at,
+  }: {
+    frame: CartesianFrame
+    z: LayerZIndex
+    fill_at?: ComponentProps<typeof ReferenceLine>[`fill_at`]
+  } = $props()
 
   const lines = $derived(
     frame.ref_lines.filter((line) => (line.z_index ?? `below-lines`) === coord_z),
@@ -24,6 +33,7 @@
     line_idx={line.idx}
     axes={resolve_ref_line_axes(line, frame.ref_line_axes)}
     clip_path_id={frame.clip_path_id}
+    {fill_at}
     bind:hovered_line_idx={frame.hovered_ref_line_idx}
     annotation_placement={get_reference_annotation_placement(
       frame.decoration_solution,

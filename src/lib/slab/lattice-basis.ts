@@ -170,11 +170,11 @@ function primitivize_in_plane(
   const frac_to_cart_reduced = math.create_frac_to_cart(reduced)
   const kept: Site[] = []
   const keys = species_keys_of(sites)
-  const grid = make_site_grid(reduced)
+  const grid = make_site_grid(reduced, keys)
   for (const [idx, site] of sites.entries()) {
     const abc = wrap_to_unit_cell(cart_to_frac(site.xyz))
-    if (grid.index_of(abc, keys[idx]) >= 0) continue
-    grid.add(abc, keys[idx], kept.length)
+    if (grid.site_at(abc, keys[idx]) !== undefined) continue
+    grid.add(abc, idx)
     kept.push({ ...site, abc, xyz: frac_to_cart_reduced(abc) })
   }
   if (kept.length * expected_index !== sites.length) {
@@ -231,16 +231,16 @@ export function make_oriented_bulk(
   // coincident same-species sites as one, so refuse them here with a message that names
   // the actual problem.
   const keys = species_keys_of(sites)
-  const occupied = make_site_grid(matrix)
+  const occupied = make_site_grid(matrix, keys)
   for (const [idx, site] of sites.entries()) {
-    const clash = occupied.index_of(site.abc, keys[idx])
-    if (clash >= 0) {
+    const clash = occupied.site_at(site.abc, keys[idx])
+    if (clash !== undefined) {
       throw new Error(
         `Input structure has two ${keys[idx]} sites within ${SLAB_POSITION_TOLERANCE} Å of ` +
           `each other (sites ${display_idx(clash)} and ${display_idx(idx)})`,
       )
     }
-    occupied.add(site.abc, keys[idx], idx)
+    occupied.add(site.abc, idx)
   }
 
   const oriented = primitive_in_plane

@@ -35,6 +35,7 @@ export interface BoxPlotSeries<Metadata = Record<string, unknown>> {
   id?: string | number // Optional stable identifier (used for keying)
   y: NumericColumn // raw distribution (plain or typed array) for THIS box (quantiles/KDE computed internally)
   label?: string // category label (axis tick + legend + tooltip title)
+  show_in_legend?: boolean // false: draws without a legend row (default: true)
   color?: string
   pattern?: FillPattern // hatch/texture over the box and violin fill
   box_width?: number // fraction of the category slot (0..1), default from settings

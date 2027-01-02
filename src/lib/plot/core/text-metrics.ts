@@ -53,8 +53,9 @@ const MAX_CACHED_LINES = 10_000
 
 const positive_number = (value: number | undefined, fallback: number): number =>
   is_finite_number(value) && value > 0 ? value : fallback
-const non_blank = (value: string | undefined, fallback: string): string =>
-  (value ?? ``).trim() || fallback
+// Numbers too: a font_weight of 400, as CSS and Python write it
+const non_blank = (value: string | number | undefined, fallback: string): string =>
+  String(value ?? ``).trim() || fallback
 
 // Chromium serializes named font stretches as percentages, which canvas font shorthand rejects
 // silently. Map the standard equivalents back to accepted keywords.
