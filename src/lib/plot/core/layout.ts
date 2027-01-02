@@ -6,11 +6,9 @@ import {
   measure_text_line,
   wrap_text_paragraph,
 } from '#lib/plot/core/text-metrics.ts'
-import { lerp } from '#lib/math.ts'
-import { clamp01 } from '#lib/utils.ts'
 import type { FontSpec, TextLineMetrics } from '#lib/plot/core/text-metrics.ts'
 import type { AxisConfig } from '#lib/plot/core/types.ts'
-import { label_to_text, lower_bound } from 'svelte-widgets/utils'
+import { clamp, label_to_text, lower_bound } from 'svelte-widgets/utils'
 
 export type Sides = { t?: number; b?: number; l?: number; r?: number }
 
@@ -682,8 +680,9 @@ export const rect_overlap_area = (left: Rect, right: Rect): number =>
 
 // Place a legend/colorbar: where it is now if that is free, else in a free plot corner (or with
 // `dock`, beside what fills it), else in the free spot with the most room around it, else where
-// it covers the least data. Obstacles and exclusion rects fill an occupancy grid whose summed-area table
-// counts any candidate in O(1), so every cell position is tried and every obstacle counts.
+// it covers the least data. Obstacles and exclusion rects fill an occupancy grid whose
+// summed-area table counts any candidate in O(1), so every cell position is tried and every
+// obstacle counts.
 export function compute_element_placement(
   config: ElementPlacementConfig,
 ): ElementPlacementResult {
@@ -780,8 +779,8 @@ export function compute_element_placement(
       const { rect, plot_bounds: bounds } = current
       const slack = bounds[size] - rect[size] - 2 * axis_clearance
       const moved = rect[side] - bounds[side] - axis_clearance
-      // rounded, for a corner to stay exactly one
-      return slack > 0 ? lerp(lo, hi, clamp01(Math.round((1e9 * moved) / slack) / 1e9)) : lo
+      // multiplied first: off by a rounding error, a spot could touch the next cell
+      return slack > 0 ? lo + (clamp(moved, 0, slack) * (hi - lo)) / slack : lo
     }
     const [left, top] = [
       along(`x`, `width`, [x_min, x_max]),

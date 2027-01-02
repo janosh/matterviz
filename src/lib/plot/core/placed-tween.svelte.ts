@@ -31,7 +31,12 @@ export function create_placed_tween(opts: {
   on_element_resize?: () => void
   // Recompute when another decoration that affects this placement changes.
   placement_revision?: () => unknown
-}): { coords: Tween<Point>; placed: () => boolean; set_locked: (locked: boolean) => void } {
+}): {
+  coords: Tween<Point>
+  placed: () => boolean
+  locked: () => boolean
+  set_locked: (locked: boolean) => void
+} {
   // Hover lock: placement updates pause while the element is hovered; release is
   // debounced so brief mouse-outs don't cause jumps
   let hover_locked = $state(false)
@@ -172,5 +177,5 @@ export function create_placed_tween(opts: {
     if (opts.element()) mark_placed()
   })
 
-  return { coords, placed: () => placed, set_locked }
+  return { coords, placed: () => placed, locked: () => hover_locked, set_locked }
 }

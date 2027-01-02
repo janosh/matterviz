@@ -139,7 +139,19 @@ const place_decorations = (
   const placements: DecorationPlacement[] = []
   const decoration_rects: Rect[] = [...(scene.exclusion_rects ?? [])]
 
-  for (const item of ordered_items(scene.items)) {
+  const { current } = scene
+  const same_box =
+    current !== undefined &&
+    ([`x`, `y`, `width`, `height`] as const).every(
+      (key) => current.plot_bounds[key] === plot_bounds[key],
+    )
+  const inside_now = ({ id }: DecorationItem): Rect[] => {
+    const now = current && get_decoration_placement(current, id)
+    return now?.location === `interior` ? [{ x: now.x, y: now.y, ...now.footprint }] : []
+  }
+
+  const items = ordered_items(scene.items)
+  for (const [idx, item] of items.entries()) {
     const outside = get_outside_placement(item, outside_layout)
     if (outside) {
       placements.push(with_auto_legend_tracks(outside, item, scene))
@@ -179,20 +191,24 @@ const place_decorations = (
     const is_free = item.kind === `free-annotation`
     // Earlier decorations' footprints are exclusions, which outweigh any data overlap, so
     // interior decorations only stack when nothing else fits.
-    const now = scene.current && get_decoration_placement(scene.current, item.id)
-    const result = compute_element_placement({
-      current: scene.current &&
-        now?.location === `interior` && {
-          rect: { x: now.x, y: now.y, ...now.footprint },
-          plot_bounds: scene.current.plot_bounds,
-        },
-      plot_bounds,
-      element_size: footprint,
-      axis_clearance: clearance,
-      exclude_rects: decoration_rects,
-      dock: is_free,
-      obstacles: is_free ? [...obstacles, ...(scene.label_rects ?? [])] : obstacles,
-    })
+    const [rect] = inside_now(item)
+    const place = (exclude_rects: Rect[]) =>
+      compute_element_placement({
+        // an annotation may be docked beside another item, which a resize moves it away from
+        current: current &&
+          rect &&
+          (same_box || !is_free) && { rect, plot_bounds: current.plot_bounds },
+        plot_bounds,
+        element_size: footprint,
+        axis_clearance: clearance,
+        exclude_rects,
+        dock: is_free,
+        obstacles: is_free ? [...obstacles, ...(scene.label_rects ?? [])] : obstacles,
+      })
+    // Leave the items still to place their current spots if there is another
+    const next_rects = same_box ? items.slice(idx + 1).flatMap(inside_now) : []
+    let result = place([...decoration_rects, ...next_rects])
+    if (result.overlaps > 0 && next_rects.length) result = place(decoration_rects)
     const evictable =
       (item.kind === `legend` || item.kind === `colorbar`) && !evicted.has(item.kind)
     const fits =

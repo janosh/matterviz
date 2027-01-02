@@ -57,6 +57,7 @@ export function coordination_sequences(
   // Keys of the nodes met in a linear-probing table at load <= 1/2 (-1 = empty). Counting alone
   // is 2-3x faster than growing balls, which keep every node's shifts.
   let table = new Float64Array(1024)
+  let n_last = 0 // nodes of the previous walk
   const entry_of = (key: number): number => {
     const hash = Math.imul(key, 0x9e3779b1) ^ Math.imul(key / 2 ** 32, 0x85ebca6b)
     let entry = (hash ^ (hash >>> 15)) & (table.length - 1)
@@ -69,10 +70,12 @@ export function coordination_sequences(
   return centers.map((center) => {
     const sites = [graph_node(graph, center)]
     const keys = [origin + sites[0]]
+    // one grown for a far larger ball would take longer to clear than this walk does
+    if (table.length > 16 * n_last) table = new Float64Array(1024)
     table.fill(-1)
     table[entry_of(keys[0])] = keys[0]
     let first = 0
-    return Array.from({ length: depth }, () => {
+    const sizes = Array.from({ length: depth }, () => {
       const end = keys.length
       for (let node = first; node < end; node++) {
         const cell = keys[node] - sites[node]
@@ -91,6 +94,8 @@ export function coordination_sequences(
       count_nodes(keys.length - end)
       return keys.length - end
     })
+    n_last = keys.length
+    return sizes
   })
 }
 

@@ -4110,36 +4110,95 @@ describe(`ScatterPlot`, () => {
     await vi.waitFor(() => expect(disjoint_colorbar()).toMatchObject({ width, height }))
   })
 
-  test(`the colorbar stays in its corner until data reaches it, not when the plot empties`, async () => {
-    const cloud = (x: number[], y: number[]) => ({ x, y, color_values: y })
-    const axis = { range: [0, 10] as Vec2 }
-    // data everywhere but at the bottom right
-    const filled = [cloud([0.5, 0.5, 9.5, 5], [0.5, 9.5, 9.5, 9.5])]
-    // its dropdown keeps it on an empty plot
-    const color_bar = { property_options: [{ key: `energy`, label: `Energy` }] }
-    const props = $state({
-      ...bare,
-      series: [] as DataSeries[],
-      x_axis: axis,
-      y_axis: axis,
-      color_bar,
-    })
+  const cloud = (x: number[], y: number[], label = ``) => ({ x, y, color_values: y, label })
+  const full_axis = { range: [0, 10] as Vec2 }
+  const free_bottom_right = [cloud([0.5, 0.5, 9.5, 5], [0.5, 9.5, 9.5, 9.5])]
+  const free_bottom_left = [cloud([9.5, 9.5, 0.5], [0.5, 9.5, 9.5])]
+  const free_bottom = [cloud([5, 9.5], [9, 9.5])] // more room at the left
+  const corner_of = (plot: HTMLElement, selector = `.colorbar-wrapper`) => {
+    if (!plot.querySelector(selector)) return `gone`
+    const { x, y } = solved_decoration_rect(query(plot, selector))
+    return `${y > 75 ? `bottom` : `top`} ${x > 150 ? `right` : `left`}`
+  }
+  const paint = async () => {
+    await flush_render()
+    await next_animation_frame()
+  }
+
+  // a dropdown keeps the colorbar on an empty plot
+  test.each([
+    [`a dropdown`, { property_options: [{ key: `energy`, label: `Energy` }] }],
+    [`no dropdown`, {}],
+  ])(`a colorbar with %s keeps its corner until data reaches it`, async (_, color_bar) => {
+    const axes = { x_axis: full_axis, y_axis: full_axis }
+    const props = $state({ ...bare, ...axes, color_bar, series: [] as DataSeries[] })
     const plot = await mount_sized_scatter_plot(props)
-    const corner = () => {
-      const { x, y } = solved_decoration_rect(query(plot, `.colorbar-wrapper`))
-      return `${y > 150 ? `bottom` : `top`} ${x > 150 ? `right` : `left`}`
-    }
+    const has_dropdown = `property_options` in color_bar
     for (const [series, expected] of [
-      [filled, `bottom right`],
+      [free_bottom_right, `bottom right`],
       [[], `bottom right`],
-      [[cloud([5, 9.5], [9, 9.5])], `bottom right`], // more room at the bottom left
-      [[cloud([9.5, 9.5, 0.5], [0.5, 9.5, 9.5])], `bottom left`],
+      [free_bottom, `bottom right`],
+      [free_bottom_left, `bottom left`],
       [[], `bottom left`],
+      [free_bottom, `bottom left`],
+      [free_bottom_right, `bottom right`],
+      [[], `bottom right`],
     ] as const) {
       props.series = [...series]
-      await flush_render()
-      await next_animation_frame()
-      expect(corner()).toBe(expected)
+      await paint()
+      const shown = has_dropdown || series.length > 0
+      expect(corner_of(plot)).toBe(shown ? expected : `gone`)
+    }
+    // hidden and shown again, as in a tab
+    const { clientWidth: width, clientHeight: height } = plot
+    for (const size of [[0, 0] as const, [width, height] as const]) {
+      await resize_element(plot, ...size)
+      trigger_resize_observer(plot)
+      await paint()
+    }
+    props.series = free_bottom
+    await paint()
+    expect(corner_of(plot)).toBe(`bottom right`)
+  })
+
+  test(`a colorbar stays where it was pushed while the data changes every frame`, async () => {
+    const axes = { x_axis: full_axis, y_axis: full_axis }
+    const props = $state({ ...bare, ...axes, color_bar: {}, series: free_bottom_right })
+    const plot = await mount_sized_scatter_plot(props)
+    await paint()
+    const frames = [free_bottom_left, free_bottom_left, free_bottom, free_bottom]
+    await new Promise<void>((resolve) => {
+      const update = () => {
+        const series = frames.shift()
+        if (!series) return resolve()
+        requestAnimationFrame(update)
+        props.series = [...series]
+        flushSync()
+        return undefined
+      }
+      requestAnimationFrame(update)
+    })
+    expect(corner_of(plot)).toBe(`bottom left`)
+  })
+
+  // the pointer holds a legend in place, so a move solved under it was never on screen
+  test(`a hovered legend is back in its corner once the data covering it is hidden`, async () => {
+    mock_decoration_measurements()
+    const shown = [`A`, `B`].map((label) => ({ ...free_bottom[0], label }))
+    const covering = cloud([1, 2], [1, 2], `C`)
+    const axes = { x_axis: full_axis, y_axis: full_axis }
+    const props = $state({ ...bare, ...axes, legend: {}, color_bar: null, series: [...shown] })
+    const plot = await mount_sized_scatter_plot(props)
+    await paint()
+    expect(corner_of(plot, `.legend`)).toBe(`bottom left`)
+    void fire(query(plot, `.legend`), new MouseEvent(`mouseenter`))
+    for (const [series, expected] of [
+      [[...shown, covering], `bottom right`],
+      [shown, `bottom left`],
+    ] as const) {
+      props.series = [...series]
+      await paint()
+      expect(corner_of(plot, `.legend`)).toBe(expected)
     }
   })
 
