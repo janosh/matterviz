@@ -253,8 +253,10 @@ def _inline_viewer(names: tuple[str, ...], texts: tuple[str, ...]) -> str:
     """Loader of a page embedding these files of the split build, for a classic script:
     some browsers take no import map once a module script ran.
     """
-    # blob: modules can't import each other by relative path, but by mapped names
-    own = re.compile(r"""(["'`])\./(?=[^"'`/]+\.js\1)""")
+    # blob: modules can't import each other by relative path, but by mapped names. Other
+    # "./*.js" strings aren't files, like the import name moyo's WebAssembly looks up.
+    files = "|".join(map(re.escape, names))
+    own = re.compile(rf"""(["'`])\./(?=(?:{files})\1)""")
     chunks = {
         f"matterviz/{name}": own.sub(r"\1matterviz/", text)
         for name, text in zip(names, texts, strict=True)

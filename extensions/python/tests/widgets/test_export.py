@@ -356,8 +356,10 @@ def test_undrawn_reports_errors_and_blank_frames() -> None:
         ),
         # default traits (no volumes, no isosurface settings) must not crash the scene
         (lambda: StructureWidget(structure=FE_STRUCT), "canvas"),
+        # its symmetry analysis runs WebAssembly, downloaded, on the main thread
+        (lambda: mv.xrd(structures=FE_STRUCT), "svg path"),
     ],
-    ids=["scatter", "structure"],
+    ids=["scatter", "structure", "xrd"],
 )
 def test_to_html_inline_renders_offline(
     tmp_path: Any, make_widget: Callable[[], MatterVizWidget], selector: str
