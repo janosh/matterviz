@@ -54,6 +54,11 @@ export function graph_walker(graph: BondGraph, max_steps: number, max_nodes = 1_
       ),
     )
   let n_walked = 0
+  const count_nodes = (n_new: number): void => {
+    n_walked += n_new
+    if (n_walked > max_nodes)
+      throw new RangeError(`walk past ${max_nodes} atoms: lower the depth or ring size`)
+  }
   // The ball of nodes within `depth` bonds of unshifted site `center`
   function grow(center: number, depth: number, with_inward = false): Ball {
     const sites = [center]
@@ -74,11 +79,7 @@ export function graph_walker(graph: BondGraph, max_steps: number, max_nodes = 1_
           const key = pack(neighbors[slot], shift_a, shift_b, shift_c)
           let found = index.get(key)
           if (found === undefined) {
-            if (++n_walked > max_nodes) {
-              throw new RangeError(
-                `walk past ${max_nodes} atoms: lower the depth or ring size`,
-              )
-            }
+            count_nodes(1)
             found = sites.length
             index.set(key, found)
             sites.push(neighbors[slot])
@@ -105,5 +106,5 @@ export function graph_walker(graph: BondGraph, max_steps: number, max_nodes = 1_
       inward_node: Int32Array.from(inward_node),
     }
   }
-  return { pack, step, grow }
+  return { pack, step, grow, count_nodes }
 }

@@ -45,12 +45,53 @@ export function coordination_sequences(
 ): number[][] {
   check_depth(depth)
   // sequences are not drawn, so they may walk more than one ball of shells
-  const walker = graph_walker(graph, depth, 5_000_000)
+  const { pack, count_nodes } = graph_walker(graph, depth, 5_000_000)
+  const { offsets, neighbors, shifts } = graph
+  const origin = pack(0, 0, 0, 0)
+  // What following a slot adds to a node's key, less the node's own site
+  const steps = Float64Array.from(
+    neighbors,
+    (site_idx, slot) =>
+      pack(site_idx, shifts[3 * slot], shifts[3 * slot + 1], shifts[3 * slot + 2]) - origin,
+  )
+  // Keys of the nodes met in a linear-probing table at load <= 1/2 (-1 = empty). Counting alone
+  // is 2-3x faster than growing balls, which keep every node's shifts.
+  let table = new Float64Array(1024)
+  const entry_of = (key: number): number => {
+    const hash = Math.imul(key, 0x9e3779b1) ^ Math.imul(key / 2 ** 32, 0x85ebca6b)
+    let entry = (hash ^ (hash >>> 15)) & (table.length - 1)
+    while (table[entry] !== -1 && table[entry] !== key)
+      entry = (entry + 1) & (table.length - 1)
+    return entry
+  }
   const centers =
     site_indices ?? Array.from({ length: graph_site_count(graph) }, (_unused, idx) => idx)
-  return centers.map((site_idx) =>
-    shell_sizes(walker.grow(graph_node(graph, site_idx), depth)),
-  )
+  return centers.map((center) => {
+    const sites = [graph_node(graph, center)]
+    const keys = [origin + sites[0]]
+    table.fill(-1)
+    table[entry_of(keys[0])] = keys[0]
+    let first = 0
+    return Array.from({ length: depth }, () => {
+      const end = keys.length
+      for (let node = first; node < end; node++) {
+        const cell = keys[node] - sites[node]
+        for (let slot = offsets[sites[node]]; slot < offsets[sites[node] + 1]; slot++) {
+          const key = cell + steps[slot]
+          const entry = entry_of(key)
+          if (table[entry] === key) continue
+          table[entry] = key
+          sites.push(neighbors[slot])
+          if (2 * keys.push(key) < table.length) continue
+          table = new Float64Array(2 * table.length).fill(-1)
+          for (const met of keys) table[entry_of(met)] = met
+        }
+      }
+      first = end
+      count_nodes(keys.length - end)
+      return keys.length - end
+    })
+  })
 }
 
 // Bonds between the nodes of `shells`, as node index pairs [2 * idx], [2 * idx + 1] with the
