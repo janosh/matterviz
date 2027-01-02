@@ -168,6 +168,7 @@ describe(`interpolate_path`, () => {
       `M0,0L1,0L2,0L2.5,0L4,0L5,0L6,0`,
     ],
     [`an inner gap closes`, `M0,0L2,0Z`, `M0,0L2,0ZM4,0L6,0Z`, `M0,0L1.25,0ZM2.75,0L4,0Z`],
+    [`coordinates round to 3 digits`, `M0,0L1,-1`, `M0.0001,0L2.2222,-2`, `M0,0L1.611,-1.5`],
     [`growing from nothing`, ``, `M2,0L4,0L6,0`, `M2,0L3,0L4,0`],
     [`shrinking to a point`, `M2,0L4,0L6,0`, `M2,0Z`, `M2,0L3,0L4,0`],
     [`shrinking to nothing`, `M2,0L4,0L6,0`, ``, `M2,0L3,0L4,0`],

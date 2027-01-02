@@ -7,6 +7,7 @@ import type { BinnedDensityConfig } from '#lib/plot/scatter/binned-scatter-types
 import BinnedScatterPlot from '#lib/plot/scatter/BinnedScatterPlot.svelte'
 import { export_figure } from 'svelte-widgets/figure-export'
 import { plot_color } from '#lib/colors/index.ts'
+import { rgb } from 'd3-color'
 import { interpolateBlues, interpolateReds, interpolateViridis } from 'd3-scale-chromatic'
 import { createRawSnippet, mount, tick, unmount, type ComponentProps } from 'svelte'
 import { set_download_handler } from 'svelte-widgets/browser'
@@ -163,6 +164,33 @@ function mock_label_measurement(width: number, height: number) {
 }
 
 describe(`BinnedScatterPlot`, () => {
+  test.each<[string, Vec2, Vec2, number, number]>([
+    [`ascending axes`, [0, 1], [0, 1], 0, 1],
+    [`reversed axes`, [1, 0], [1, 0], 1, 0],
+  ])(
+    `paints shared density bins translucent by count on %s`,
+    async (_name, x_range, y_range, x_side, y_side) => {
+      const ctx = mock_canvas_context()
+      await mount_plot({
+        ...density_mode({ bin_px: 20, color_scale: `interpolateReds` }),
+        series: [{ x: [0, 1, 1, 1], y: [0, 1, 1, 1] }], // one point low, three high
+        x_axis: { range: x_range },
+        y_axis: { range: y_range },
+      })
+      const [image] = vi.mocked(ctx.putImageData).mock.lastCall ?? []
+      if (!image) throw new Error(`no density painted`)
+      const { data, width, height } = image
+      const corner = (right: number, bottom: number) => {
+        const start = 4 * ((bottom * height - bottom) * width + right * (width - 1))
+        return Array.from(data.subarray(start, start + 4))
+      }
+      const { r: red, g: green, b: blue } = rgb(interpolateReds(1))
+      expect(corner(1 - x_side, 1 - y_side)).toStrictEqual([red, green, blue, 242]) // 0.95
+      expect(corner(x_side, y_side)[3]).toBe(178) // 0.2 + log(2) / log(4)
+      expect(corner(x_side, 1 - y_side)).toStrictEqual([0, 0, 0, 0])
+    },
+  )
+
   test.each([false, true])(
     `separate density scales retain overlapping series and picking (reversed=%s)`,
     async (reversed) => {

@@ -766,6 +766,7 @@ export const CANVAS_NOOP_METHODS = [
   `stroke`,
   `fillText`,
   `drawImage`,
+  `putImageData`,
   `scale`,
   `translate`,
 ] as const
@@ -777,9 +778,18 @@ export const mock_canvas_context = (
     font: ``,
     measureText: vi.fn((label: string) => ({ width: label.length * px_per_char })),
     ...Object.fromEntries(CANVAS_NOOP_METHODS.map((name) => [name, vi.fn()])),
+    createImageData: (width: number, height: number) => ({
+      data: new Uint8ClampedArray(4 * width * height),
+      width,
+      height,
+    }),
     ...overrides,
   } as unknown as CanvasRenderingContext2D
-  vi.spyOn(HTMLCanvasElement.prototype, `getContext`).mockReturnValue(ctx)
+  vi.spyOn(HTMLCanvasElement.prototype, `getContext`).mockImplementation(function (
+    this: HTMLCanvasElement,
+  ) {
+    return Object.assign(ctx, { canvas: this })
+  })
   return ctx
 }
 

@@ -1,9 +1,15 @@
+import { to_rendered_rgb } from '#lib/colors/css-color.ts'
 import type { Vec2 } from '#lib/math.ts'
 import { axis_transform } from '#lib/plot/core/interactions.ts'
 import type { Rect } from '#lib/plot/core/layout.ts'
 import type { NumericColumn, RefLineStyle, ScaleType } from '#lib/plot/core/types.ts'
+import { line_path } from '#lib/plot/core/svg.ts'
 import type { CsvSeries } from '#lib/plot/core/utils/chart-export.ts'
+import { clamp01 } from '#lib/utils.ts'
+import { extent, pairs } from 'd3-array'
 import { contours } from 'd3-contour'
+import { curveLinear, curveLinearClosed } from 'd3-shape'
+import { clamp } from 'svelte-widgets/utils'
 
 // Values on a rectangular grid, drawn as colored cells under a plot's lines and points
 export interface PlotHeatmap {
@@ -119,33 +125,65 @@ export function heatmap_csv_series({ x_centers, y_centers, values }: HeatmapGrid
   }
 }
 
-// Paint cells on a canvas at device pixels. Edges round to whole pixels, so neighbours neither
-// overlap nor leave antialiased seams.
-export function draw_heatmap(
-  ctx: CanvasRenderingContext2D,
-  { x_edges, y_edges, values }: HeatmapGrid,
-  x_scale: (val: number) => number,
-  y_scale: (val: number) => number,
+// One canvas pixel as its bytes and as the 32-bit word that stores them at once
+const pixel_word = new Uint32Array(1)
+const pixel_bytes = new Uint8ClampedArray(pixel_word.buffer)
+export const color_to_pixel = (color: string, alpha = 1): number => {
+  const { r: red = 0, g: green = 0, b: blue = 0, opacity = 0 } = to_rendered_rgb(color) ?? {}
+  pixel_bytes.set([red, green, blue, 255 * opacity * alpha])
+  return pixel_word[0]
+}
+
+// The canvas pixel of every cell, transparent where it is missing
+export const heatmap_pixels = (
+  { values }: HeatmapGrid,
   color_of: (value: number) => string,
-  pixel_ratio: number,
+): Uint32Array[] => {
+  const pixels = new Map<string, number>() // parsing colors takes longest
+  return values.map((row) =>
+    Uint32Array.from(row, (value) => {
+      if (!is_present(value)) return 0
+      const color = color_of(value)
+      let pixel = pixels.get(color)
+      if (pixel === undefined) pixels.set(color, (pixel = color_to_pixel(color)))
+      return pixel
+    }),
+  )
+}
+
+// The pixels from `start` on that cells between `edges` cover, as the index of each one's cell
+const covered_pixels = (edges: number[], n_pixels: number) => {
+  const px = edges.map((edge) => clamp(Math.round(edge), 0, n_pixels))
+  const [start = 0, end = 0] = extent(px)
+  const cells = new Uint32Array(end - start)
+  for (const [idx, [from, to]] of pairs(px).entries())
+    if (!Number.isNaN(from - to))
+      cells.fill(idx, Math.min(from, to) - start, Math.max(from, to) - start)
+  return { start, cells }
+}
+
+// Paint rows of cells on a cleared canvas, given their edges in device pixels. Edges round to whole
+// pixels, so neighbours neither overlap nor leave antialiased seams.
+export function paint_cells(
+  ctx: CanvasRenderingContext2D,
+  rows: readonly Uint32Array[],
+  x_edges: number[],
+  y_edges: number[],
 ): void {
-  const x_px = x_edges.map((edge) => Math.round(x_scale(edge) * pixel_ratio))
-  const y_px = y_edges.map((edge) => Math.round(y_scale(edge) * pixel_ratio))
-  values.forEach((row, row_idx) => {
-    const [top, bottom] = [y_px[row_idx], y_px[row_idx + 1]]
-    for (let col_idx = 0; col_idx < row.length; col_idx++) {
-      const value = row[col_idx]
-      if (!is_present(value)) continue
-      const [left, right] = [x_px[col_idx], x_px[col_idx + 1]]
-      ctx.fillStyle = color_of(value)
-      ctx.fillRect(
-        Math.min(left, right),
-        Math.min(top, bottom),
-        Math.abs(right - left),
-        Math.abs(bottom - top),
-      )
-    }
-  })
+  const { width, height } = ctx.canvas
+  const { start: left, cells: cols } = covered_pixels(x_edges, width)
+  const { start: top, cells: row_idxs } = covered_pixels(y_edges, height)
+  if (!cols.length || !row_idxs.length) return
+  const image = ctx.createImageData(cols.length, row_idxs.length)
+  const pixels = new Uint32Array(image.data.buffer)
+  for (const [line, row_idx] of row_idxs.entries()) {
+    const start = line * cols.length
+    if (row_idx === row_idxs[line - 1]) pixels.copyWithin(start, start - cols.length, start)
+    else
+      for (let col = 0; col < cols.length; col++)
+        pixels[start + col] = rows[row_idx][cols[col]]
+  }
+  ctx.putImageData(image, left, top)
 }
 
 // Each row's runs of adjacent present cells as rects in the unit square `at_x` and `at_y` map to
@@ -154,9 +192,8 @@ export const heatmap_runs = (
   at_x: (x: number) => number,
   at_y: (y: number) => number,
 ): Rect[] => {
-  const clamped = (fraction: number) => Math.min(Math.max(fraction, 0), 1)
-  const xs = x_edges.map((edge) => clamped(at_x(edge)))
-  const ys = y_edges.map((edge) => clamped(at_y(edge)))
+  const xs = x_edges.map((edge) => clamp01(at_x(edge)))
+  const ys = y_edges.map((edge) => clamp01(at_y(edge)))
   const runs: Rect[] = []
   for (const [row_idx, row] of values.entries()) {
     const [y_1, y_2] = [ys[row_idx], ys[row_idx + 1]]
@@ -174,46 +211,59 @@ export const heatmap_runs = (
   return runs
 }
 
-// SVG path of the lines where the values cross `level`, linear in pixels between cell centers and
-// straight on from the outer ones to the grid's edges. Lines stop at missing cells.
-export function heatmap_contour(
-  { x_edges, y_edges, x_centers, y_centers, values }: HeatmapGrid,
-  level: number,
-  x_scale: (val: number) => number,
-  y_scale: (val: number) => number,
-): string {
+// Where a contour crosses from one cell center to the next, `frac` of the way between them. Indices
+// count the grid's edges as the first and last centers.
+type Crossing = { col: number; next_col: number; row: number; next_row: number; frac: number }
+
+// The lines where the values cross `level`, straight between cell centers and on from the outer
+// ones to the grid's edges. Null where one is interrupted by missing cells.
+export function trace_contour({ values }: HeatmapGrid, level: number): (Crossing | null)[][] {
   if (!Number.isFinite(level))
     throw new RangeError(`heatmap.contours needs finite levels, got ${level}`)
   const with_rim = <Item>(cells: Item[]) => [cells[0], ...cells, cells[cells.length - 1]]
   const grid = with_rim(
     values.map((row) => with_rim(Array.from(row, (val) => (is_present(val) ? val : NaN)))),
   )
-  const xs = [x_edges[0], ...x_centers, x_edges[x_edges.length - 1]].map(x_scale)
-  const ys = [y_edges[0], ...y_centers, y_edges[y_edges.length - 1]].map(y_scale)
   // Unsmoothed ring vertices lie midway between two cells. Null where one is missing, or past the
   // grid, around which d3 closes its rings.
-  const crossing = ([x, y]: number[]): string | null => {
+  const crossing = ([x, y]: number[]): Crossing | null => {
     const [col, next_col] = [Math.ceil(x - 1), Math.floor(x)]
     const [row, next_row] = [Math.ceil(y - 1), Math.floor(y)]
     const from = grid[row]?.[col]
     const frac = (level - from) / (grid[next_row]?.[next_col] - from)
-    if (Number.isNaN(frac)) return null
-    const px_x = xs[col] + frac * (xs[next_col] - xs[col])
-    const px_y = ys[row] + frac * (ys[next_row] - ys[row])
-    return `${Number(px_x.toFixed(2))},${Number(px_y.toFixed(2))}`
+    return Number.isNaN(frac) ? null : { col, next_col, row, next_row, frac }
   }
   const rings = contours()
-    .size([xs.length, ys.length])
+    .size([grid[0].length, grid.length])
     .smooth(false)
     .contour(grid.flat(), level)
-  const paths = rings.coordinates.flat().flatMap((ring) => {
+  return rings.coordinates.flat().map((ring) => {
     const points = ring.slice(1).map(crossing)
-    const gap = points.indexOf(null)
-    if (gap === -1) return `M${points.join(`L`)}Z`
-    // from a gap on, each run of points is a line
-    const runs = [...points.slice(gap), ...points.slice(0, gap)].map((point) => point ?? `|`)
-    const lines = runs.join(`L`).match(/[^L|]+(?:L[^L|]+)+/g) ?? []
-    return lines.map((line) => `M${line}`)
+    const gap = Math.max(points.indexOf(null), 0)
+    return [...points.slice(gap), ...points.slice(0, gap)] // a line never starts mid-way
   })
-  return paths.join(``)
+}
+
+// SVG path of traced lines
+export function contour_path(
+  lines: (Crossing | null)[][],
+  { x_edges, y_edges, x_centers, y_centers }: HeatmapGrid,
+  x_scale: (val: number) => number,
+  y_scale: (val: number) => number,
+): string {
+  const xs = [x_edges[0], ...x_centers, x_edges[x_edges.length - 1]].map(x_scale)
+  const ys = [y_edges[0], ...y_centers, y_edges[y_edges.length - 1]].map(y_scale)
+  return lines
+    .map((points) =>
+      line_path(
+        points,
+        points[0] ? curveLinearClosed : curveLinear,
+        (point) =>
+          point ? xs[point.col] + point.frac * (xs[point.next_col] - xs[point.col]) : 0,
+        (point) =>
+          point ? ys[point.row] + point.frac * (ys[point.next_row] - ys[point.row]) : 0,
+        Boolean,
+      ),
+    )
+    .join(``)
 }

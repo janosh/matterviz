@@ -13,13 +13,15 @@
     type CsvSeries,
   } from '#lib/plot/core/utils/chart-export.ts'
   import {
-    draw_heatmap,
+    contour_path,
     heatmap_cell_at,
-    heatmap_contour,
+    heatmap_pixels,
     heatmap_csv_series,
     heatmap_runs,
     type PlotHeatmap,
+    paint_cells,
     resolve_heatmap,
+    trace_contour,
   } from '#lib/plot/scatter/heatmap.ts'
   import { set_export_painter } from 'svelte-widgets/figure-export'
   import {
@@ -528,8 +530,7 @@
     )
 
   const heatmap_grid = $derived(
-    heatmap &&
-      resolve_heatmap(heatmap, { x: final_x_axis.scale_type, y: final_y_axis.scale_type }),
+    heatmap && resolve_heatmap(heatmap, { x: x_scale_type, y: y_scale_type }),
   )
 
   // Finite extents of the visible series per axis, without materializing point objects
@@ -1867,14 +1868,18 @@
 
   // === Heatmap ===
   let heatmap_canvas = $state<HTMLCanvasElement>()
+  // kept apart from painting and placing, which panning repeats
+  const cell_pixels = $derived(heatmap_grid && heatmap_pixels(heatmap_grid, color_scale_fn))
   $effect(() => {
-    if (!heatmap_grid || !heatmap_canvas) return
+    if (!heatmap_grid || !cell_pixels || !heatmap_canvas) return
     const paint_at = (canvas: HTMLCanvasElement | undefined, pixel_ratio?: number) => {
       const surface = prepare_canvas(canvas, width, height, pixel_ratio)
       if (!surface) return
       const { ctx, pixel_ratio: ratio } = surface
       ctx.clearRect(0, 0, width * ratio, height * ratio)
-      draw_heatmap(ctx, heatmap_grid, x_scale_fn, y_scale_fn, color_scale_fn, ratio)
+      const x_edges = heatmap_grid.x_edges.map((edge) => x_scale_fn(edge) * ratio)
+      const y_edges = heatmap_grid.y_edges.map((edge) => y_scale_fn(edge) * ratio)
+      paint_cells(ctx, cell_pixels, x_edges, y_edges)
     }
     paint_at(heatmap_canvas)
     return set_export_painter(heatmap_canvas, paint_at)
@@ -1884,7 +1889,7 @@
       ...REF_LINE_STYLE_DEFAULTS,
       ...style,
       color: style.color ?? opaque_contrast_color(color_scale_fn(level)),
-      path: heatmap_grid ? heatmap_contour(heatmap_grid, level, x_scale_fn, y_scale_fn) : ``,
+      lines: heatmap_grid ? trace_contour(heatmap_grid, level) : [],
     })),
   )
   const heatmap_cell_at_px = (x: number, y: number) => {
@@ -2463,10 +2468,10 @@
         fill="none"
         pointer-events="none">
         {#each
-          heatmap_contours as { path, color, width, dash, opacity }, contour_idx (contour_idx)
+          heatmap_contours as { lines, color, width, dash, opacity }, contour_idx (contour_idx)
         }
           <path
-            d={path}
+            d={contour_path(lines, heatmap_grid, x_scale_fn, y_scale_fn)}
             stroke={color}
             stroke-width={width}
             stroke-dasharray={dash || null}

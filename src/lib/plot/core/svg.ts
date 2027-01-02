@@ -300,14 +300,16 @@ export const interpolate_path = (from: string, to: string): ((progress: number) 
   const end = [from || to, to || from].every((path) => path.endsWith(`Z`)) ? `Z` : ``
   return (progress) => {
     if (progress === 1) return to
-    let path = ``
+    path_len = 0
     for (const [idx, { type, points }] of targets.entries()) {
-      path += type
+      write_letter(type.charCodeAt(0))
       if (type === `Z`) continue
-      path += points
-        .map((point, pt_idx) => lerp(sources[idx][pt_idx], point, progress))
-        .join(`,`)
+      for (const [pt_idx, point] of points.entries()) {
+        if (pt_idx > 0) path_bytes[path_len++] = 44
+        const [x, y] = lerp(sources[idx][pt_idx], point, progress)
+        write_pair(x, y)
+      }
     }
-    return path + end
+    return path_decoder.decode(path_bytes.subarray(0, path_len)) + end
   }
 }

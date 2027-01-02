@@ -98,9 +98,7 @@ describe(`heatmap`, () => {
   const heatmap = { x: [0, 1, 2], y: [0, 10, 20], values: [[1, 2], [null, 4]] } // oxfmt-ignore
 
   test(`draws alone under the data, its cells filling the plot, colored by the shared scale`, async () => {
-    const fills: unknown[] = []
     const ctx = mock_canvas_context()
-    vi.mocked(ctx.fillRect).mockImplementation((...rect) => fills.push([ctx.fillStyle, rect]))
     const plot = await mount_sized_scatter_plot({
       ...bare,
       series: [],
@@ -111,18 +109,23 @@ describe(`heatmap`, () => {
       plot.querySelector(`foreignObject.heatmap, .heatmap canvas, canvas.heatmap`),
     ).not.toBeNull()
     // the last paint: cells of 1, 2 and 4 on a range of 1 to 4, none for the missing one
-    const cells = fills.slice(-3) as [string, number[]][]
-    expect(cells.map(([color]) => color)).toStrictEqual([
-      `rgb(0, 0, 0)`,
-      `rgb(85, 0, 0)`,
-      `rgb(255, 0, 0)`,
+    const [image, left, top] = vi.mocked(ctx.putImageData).mock.lastCall ?? []
+    if (!image) throw new Error(`no heatmap painted`)
+    const pixel = (idx: number) => Array.from(image.data.subarray(4 * idx, 4 * idx + 4))
+    const n_pixels = image.width * image.height
+    expect(
+      [n_pixels - image.width, n_pixels - 1, image.width - 1, 0].map(pixel),
+    ).toStrictEqual([
+      [0, 0, 0, 255],
+      [85, 0, 0, 255],
+      [255, 0, 0, 255],
+      [0, 0, 0, 0],
     ])
     const area = clip_rect(plot)
-    const [[, low_left], , [, high_right]] = cells
-    expect(low_left[0]).toBeCloseTo(area.x, 0)
-    expect(high_right[1]).toBeCloseTo(area.y, 0)
-    expect(high_right[0] + high_right[2]).toBeCloseTo(area.x + area.width, 0)
-    expect(low_left[1] + low_left[3]).toBeCloseTo(area.y + area.height, 0)
+    expect(left).toBeCloseTo(area.x, 0)
+    expect(top).toBeCloseTo(area.y, 0)
+    expect(image.width).toBeCloseTo(area.width, 0)
+    expect(image.height).toBeCloseTo(area.height, 0)
     expect(plot.querySelector(`.colorbar`)).not.toBeNull()
   })
 

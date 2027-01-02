@@ -1,12 +1,15 @@
 import {
-  draw_heatmap,
+  color_to_pixel,
+  contour_path,
   heatmap_cell_at,
-  heatmap_contour,
   heatmap_csv_series,
+  heatmap_pixels,
   heatmap_runs,
+  paint_cells,
   resolve_heatmap,
+  trace_contour,
 } from '#lib/plot/scatter/heatmap.ts'
-import { describe, expect, test, vi } from 'vite-plus/test'
+import { describe, expect, test } from 'vite-plus/test'
 
 describe(`resolve_heatmap`, () => {
   const row = [1, 2, 3]
@@ -101,28 +104,46 @@ test(`runs cover each row's adjacent present cells, clipped to the unit square`,
   ).toStrictEqual([{ x: 0, y: 0.5, width: 1, height: 0.5 }])
 })
 
-test(`paints each present cell on whole device pixels, neighbours sharing edges`, () => {
-  const rects: unknown[] = []
-  const ctx = { fillStyle: ``, fillRect: vi.fn() }
-  ctx.fillRect.mockImplementation((...rect) => rects.push([ctx.fillStyle, ...rect]))
-  const filled = { ...grid, values: [[1, 2], [Number.NaN, 4]] } // oxfmt-ignore
-  draw_heatmap(
-    ctx as unknown as CanvasRenderingContext2D,
-    filled,
-    (x) => 10.3 * x,
-    (y) => 100 - 2 * y, // up the screen
-    (value) => `c${value}`,
-    2,
-  )
-  // x edges 0, 20.6 and 61.8 px round to 0, 21 and 62; y edges are 160, 120 and 80 px
-  expect(rects).toStrictEqual([
-    [`c1`, 0, 120, 21, 40],
-    [`c2`, 21, 120, 41, 40],
-    [`c4`, 21, 80, 41, 40],
+test(`colors present cells, as premixed with an alpha`, () => {
+  const bytes = (...pixels: number[]) => [...new Uint8Array(Uint32Array.from(pixels).buffer)]
+  const rows = heatmap_pixels(grid, (value) => `rgb(${value}, 20, 30)`)
+  expect(rows.map((row) => bytes(...row))).toStrictEqual([
+    [1, 20, 30, 255, 0, 0, 0, 0],
+    [0, 0, 0, 0, 4, 20, 30, 255],
   ])
+  expect(bytes(color_to_pixel(`rgba(1, 2, 3, 0.5)`, 0.4))).toStrictEqual([1, 2, 3, 51])
 })
 
-describe(`heatmap_contour`, () => {
+// letters name cells, dots stay unpainted
+// oxfmt-ignore
+test.each([
+  [`neighbours share whole-pixel edges`, [0.3, 2.6, 5.2], [4, 1.6, 0], [`cccdd.`, `cccdd.`, `aaabb.`, `aaabb.`]],
+  [`descending and ascending axes mirror`, [5.2, 2.6, 0.3], [0, 1.6, 4], [`bbbaa.`, `bbbaa.`, `dddcc.`, `dddcc.`]],
+  [`cells past the canvas are cut off`, [-50, 2, 1e9], [9, 3, -1e9], [`ccdddd`, `ccdddd`, `ccdddd`, `aabbbb`]],
+  [`cells under a pixel drop out`, [1, 1.2, 3], [1, 1.1, 2], [`......`, `.dd...`, `......`, `......`]],
+  [`edges off a log axis are skipped`, [NaN, 1, 3], [0, 2, 3], [`.bb...`, `.bb...`, `.dd...`, `......`]],
+  [`nothing in view`, [10, 20, 30], [0, 2, 4], [`......`, `......`, `......`, `......`]],
+])(`paints cells: %s`, (_name, x_edges, y_edges, expected) => {
+  const [width, height] = [6, 4]
+  const canvas = Array.from({ length: height }, () => Array.from({ length: width }, () => `.`))
+  const ctx = {
+    canvas: { width, height },
+    createImageData: (cols: number, rows: number) => ({
+      data: new Uint8ClampedArray(4 * cols * rows),
+      width: cols,
+    }),
+    putImageData: (image: ImageData, left: number, top: number) => {
+      for (const [idx, pixel] of new Uint32Array(image.data.buffer).entries())
+        canvas[top + Math.floor(idx / image.width)][left + (idx % image.width)] =
+          `.abcd`[pixel]
+    },
+  }
+  const rows = [Uint32Array.of(1, 2), Uint32Array.of(3, 4)]
+  paint_cells(ctx as unknown as CanvasRenderingContext2D, rows, x_edges, y_edges)
+  expect(canvas.map((line) => line.join(``))).toStrictEqual(expected)
+})
+
+describe(`contours`, () => {
   const contour = (
     values: (number | null)[][],
     level: number,
@@ -134,7 +155,7 @@ describe(`heatmap_contour`, () => {
       y: centers(values.length),
       values,
     })
-    return made ? heatmap_contour(made, level, scale, scale) : null
+    return made ? contour_path(trace_contour(made, level), made, scale, scale) : null
   }
   // oxfmt-ignore
   test.each([
