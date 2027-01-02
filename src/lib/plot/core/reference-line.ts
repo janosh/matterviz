@@ -94,8 +94,9 @@ export function normalize_value(value: RefLineValue): number {
   let numeric = NaN
   if (typeof value === `number`) numeric = value
   else if (value instanceof Date) numeric = value.getTime()
-  // Number("") is 0, so blank strings stay NaN instead of reaching numeric conversion
-  else if (value.trim() !== ``) {
+  // Number("") is 0, so blank strings stay NaN instead of reaching numeric conversion. Untyped
+  // (Python/JSON) hosts can omit the value
+  else if (typeof value === `string` && value.trim() !== ``) {
     numeric = Number.isFinite(Number(value)) ? Number(value) : Date.parse(value)
   }
   if (Number.isFinite(numeric)) return numeric

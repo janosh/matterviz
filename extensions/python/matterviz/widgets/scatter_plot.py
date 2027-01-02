@@ -27,6 +27,22 @@ class ScatterPlotWidget(SeriesPlotMixin, schema.ScatterPlotWidget):
             heatmap = heatmap | {"values": values}
         return normalize_plot_json(heatmap, "ScatterPlot.heatmap")
 
+    @validator("error_bands", "fill_regions")
+    def _validate_series_refs(self, proposal: dict[str, Any]) -> list[dict[str, Any]]:
+        """Error bands and fill regions whose series exist, others draw nothing."""
+        series = self.series or []
+        ids = [srs["id"] for srs in series if "id" in srs]
+        for idx, item in enumerate(proposal["value"] or []):
+            for side in ("series", "upper", "lower"):
+                ref = item.get(side)
+                is_ref = isinstance(ref, dict) and ref.get("type", side) == "series"
+                if not is_ref or ref.get("series_idx") in range(len(series)):
+                    continue
+                if ref.get("series_idx") is not None or ref.get("series_id") not in ids:
+                    where = f"{proposal['trait'].name}[{idx}].{side}"
+                    raise ValueError(f"{where} names no series: {ref}")
+        return proposal["value"]
+
     def __init__(
         self,
         series: Any = None,

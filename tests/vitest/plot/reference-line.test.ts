@@ -45,6 +45,7 @@ describe(`normalize_value`, () => {
     new Date(`invalid`),
     ``,
     ` `,
+    undefined as unknown as string, // left out in Python
   ])(`throws for invalid value %j`, (input) => {
     expect(() => normalize_value(input)).toThrow(`Invalid reference line value`)
   })
@@ -422,7 +423,7 @@ describe(`compute_annotation_position`, () => {
     expect(pos.rotation).toBeCloseTo(45, 0)
   })
 
-  // Both vertical directions are regression coverage: bottom-to-top used to invert left/right.
+  // Both vertical directions: bottom-to-top must not invert left/right.
   // oxfmt-ignore
   test.each([
     [`top-to-bottom vertical`, `left`, [100, 0, 100, 200], 90, 100, `end`],

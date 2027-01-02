@@ -7,6 +7,7 @@ import functools
 import json
 import math
 import os
+import reprlib
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -117,14 +118,24 @@ _HTML_ATTRIBUTES = frozenset.intersection(
 )
 
 
+# in this order: a bool is an int too
+_JSON_KINDS = {
+    "boolean": bool,
+    "number": (int, float),
+    "string": str,
+    "object": dict,
+    "array": (list, tuple),
+}
+
+
 def checked_options(value: Any, rule: dict[str, Any], label: str) -> Any:
     """Value of an option, its words in the case the component reads. A rule
-    (OptionRule in model-schema.ts) names a dict's ``type``, a string's ``values``
-    (``scalars`` if numbers and bools are fine too) and the ``items`` rule of a list or
-    a dict with free keys, {} allows anything.
+    (OptionRule in model-schema.ts) names the JSON ``kinds`` taken, a dict's
+    ``type``, a string's ``values``, a list's ``lengths`` and the ``items`` rule of a
+    list or a dict with free keys, {} allows anything.
 
     Raises:
-        TraitError: For a key or word the component would ignore.
+        TraitError: For a key, word or kind of value the component would ignore.
     """
     if not rule:
         return value
@@ -132,6 +143,11 @@ def checked_options(value: Any, rule: dict[str, Any], label: str) -> Any:
     # arrays of dicts or words, which raw series still hold
     if getattr(getattr(value, "dtype", None), "kind", None) in ("O", "U"):
         value = value.tolist()
+    given = (kind for kind, cls in _JSON_KINDS.items() if isinstance(value, cls))
+    kinds = rule.get("kinds")
+    if kinds and (kind := next(given, None)) and kind not in kinds:
+        expected = " or ".join(kinds)
+        raise tl.TraitError(f"{label}: expected {expected}, got {reprlib.repr(value)}")
     items = rule.get("items", {})
     if isinstance(value, dict) and value.get("format") != BINARY_FORMAT:
         fields = _OPTION_TYPES[rule["type"]] if "type" in rule else {}
@@ -144,14 +160,18 @@ def checked_options(value: Any, rule: dict[str, Any], label: str) -> Any:
             for key, val in value.items()
         }
     if isinstance(value, list | tuple):
+        if len(value) not in rule.get("lengths", [len(value)]):
+            lengths = " or ".join(map(str, rule["lengths"]))
+            raise tl.TraitError(
+                f"{label}: expected {lengths} items, got {reprlib.repr(value)}"
+            )
         return [
             checked_options(val, items, f"{label}[{idx}]")
             for idx, val in enumerate(value)
         ]
-    checked_types = str if "scalars" in rule else (str, int, float)
-    if "values" in rule and isinstance(value, checked_types):
+    if "values" in rule and isinstance(value, str):
         for word in rule["values"]:
-            if word.lower() == str(value).lower():
+            if word.lower() == value.lower():
                 return word
         raise tl.TraitError(f"{label}: {_unknown('value', value, rule['values'])}")
     return value

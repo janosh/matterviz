@@ -33,7 +33,13 @@ describe.runIf(has_build)(`anywidget bundle`, () => {
   })
 })
 
-type OptionRule = { type?: string; values?: string[]; items?: OptionRule }
+type OptionRule = {
+  kinds?: string[]
+  type?: string
+  values?: string[]
+  lengths?: number[]
+  items?: OptionRule
+}
 type KeySchema = {
   format?: string
   type: string[]
@@ -93,17 +99,32 @@ describe.runIf(has_build)(`widget-model-schema.json`, () => {
     [`trajectory`, `show_atoms`, { type: [`boolean`] }],
     [`convex_hull`, `show_stable`, { type: [`boolean`] }],
     // folded into x_axis.range
-    [`scatter_plot`, `x_range`, { type: [`array`] }],
+    [
+      `scatter_plot`,
+      `x_range`,
+      {
+        type: [`array`],
+        options: { kinds: [`array`], lengths: [2], items: { kinds: [`number`] } },
+      },
+    ],
     // nullable_prop: None hides the bar, so the wrapper's default is {} instead
     [
       `scatter_plot`,
       `color_bar`,
-      { type: [`object`, `null`], default: {}, options: { type: `scatter_plot.color_bar` } },
+      {
+        type: [`object`, `null`],
+        default: {},
+        options: { kinds: [`object`], type: `scatter_plot.color_bar` },
+      },
     ],
     [
       `scatter_plot`,
       `size_legend`,
-      { type: [`object`, `null`], default: {}, options: { type: `scatter_plot.size_legend` } },
+      {
+        type: [`object`, `null`],
+        default: {},
+        options: { kinds: [`object`], type: `scatter_plot.size_legend` },
+      },
     ],
     [
       `structure`,
@@ -111,7 +132,7 @@ describe.runIf(has_build)(`widget-model-schema.json`, () => {
       {
         type: [`string`, `boolean`, `object`],
         enum: [`always`, `hover`, `never`],
-        options: { type: `structure.show_controls` },
+        options: { kinds: [`string`, `boolean`, `object`], type: `structure.show_controls` },
       },
     ],
     // index and count keys are integers (TS has only number)
@@ -136,7 +157,13 @@ describe.runIf(has_build)(`widget-model-schema.json`, () => {
     [
       `scatter_plot`,
       `series`,
-      { type: [`array`], options: { items: { type: `scatter_plot.series[]` } } },
+      {
+        type: [`array`],
+        options: {
+          kinds: [`array`],
+          items: { kinds: [`object`], type: `scatter_plot.series[]` },
+        },
+      },
     ],
     // a list in JSON, the Set the component takes in the bundle
     [`structure`, `hidden_elements`, { type: [`array`] }],
@@ -144,18 +171,24 @@ describe.runIf(has_build)(`widget-model-schema.json`, () => {
     expect(schema[widget_type].keys[key]).toStrictEqual(expected)
   })
 
-  // what Python rejects unknown keys by
-  test(`option types list the keys and words of nested options`, () => {
+  // what Python rejects options by
+  test(`option types list the keys, words, kinds and lengths of nested options`, () => {
     const types = read_json(`widget-option-types.json`) as Record<
       string,
       Record<string, OptionRule>
     >
-    expect(types[`scatter_plot.title.font`]).toHaveProperty(`font_size`, {})
-    expect(types[`scatter_plot.series[]`]).toHaveProperty(`y_error`)
+    expect(types[`scatter_plot.title.font`]).toHaveProperty(`font_size`)
+    // numbers of any count are data, checked where Python converts them
+    expect(types[`scatter_plot.series[]`].y).toStrictEqual({ kinds: [`array`] })
+    expect(types[`box_plot.series[]`].clip).toStrictEqual({
+      kinds: [`array`],
+      lengths: [2],
+      items: { kinds: [`number`] },
+    })
     expect(types[`scatter_plot.x2_axis`].scale_type.values).toContain(`log`)
     expect(types[`structure.slice_settings`].symmetric).toStrictEqual({
+      kinds: [`string`, `boolean`],
       values: [`auto`],
-      scalars: true,
     })
     expect(types[`structure.vector_configs[]`]).toHaveProperty(`color`)
     // every rule names an existing type

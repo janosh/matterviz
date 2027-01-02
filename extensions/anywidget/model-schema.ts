@@ -4,6 +4,7 @@
 import { createFileSystemLayer } from 'tsrs/fs'
 import {
   API,
+  ElementFlags,
   flattenDiagnosticMessage,
   IndexKind,
   ModuleKind,
@@ -108,14 +109,15 @@ const schema_of = (
   return { type: kind_list, enum: [...literals].toSorted() }
 }
 
-// What an option may hold, for the Python wrappers to reject typos: `type` names an object's
-// entry in OptionTypes, `values` are the words a string may be, with `scalars` if numbers or
-// booleans do too, `items` is the rule of a list's items or a record's values. {} is anything:
-// other kinds, free strings
+// What an option may hold, for the Python wrappers to reject what a component would ignore:
+// `kinds` of JSON values, `type` names an object's entry in OptionTypes, `values` are the words
+// a string may be, `lengths` those of a list, `items` is the rule of a list's items or a
+// record's values. {} is anything
 export type OptionRule = {
+  kinds?: readonly ModelKind[]
   type?: string
   values?: readonly string[]
-  scalars?: true
+  lengths?: readonly number[]
   items?: OptionRule
 }
 // Name (the path an object type was first found at) -> key -> rule of its value
@@ -131,6 +133,17 @@ const takes_json = (type: Type): boolean =>
 const is_string = (type: Type): boolean =>
   (type.flags & TypeFlags.StringLike) !== 0 ||
   (type.isIntersectionType() && type.getTypes().some(is_string)) // `string & {}`
+// JSON can't hold an object with required methods (a DOM node, Date or Map)
+const has_methods = (checker: Checker, type: Type): boolean =>
+  checker
+    .getPropertiesOfType(type)
+    .some((symbol) => checker.getTypeOfSymbol(symbol).getCallSignatures().length)
+// of a tuple without optional or rest elements
+const fixed_length = (type: Type): number | undefined => {
+  if (!type.isTupleType()) return undefined
+  const { elementFlags, fixedLength } = type.getTarget()
+  return elementFlags.every((flag) => flag === ElementFlags.Required) ? fixedLength : undefined
+}
 
 // A reader of option rules adding the object types it meets to `option_types`
 const option_rules = (checker: Checker, option_types: OptionTypes) => {
@@ -142,44 +155,60 @@ const option_rules = (checker: Checker, option_types: OptionTypes) => {
       .find(Boolean)
   // around: the lists and records holding these types
   const rule_of = (types: readonly Type[], path: string, around: Type[] = []): OptionRule => {
-    const [objects, holders, words]: [Type[], Type[], string[]] = [[], [], []]
-    let [any_string, has_record, scalars] = [false, false, false]
+    const [objects, holders, lists, words]: [Type[], Type[], Type[], string[]] = [
+      [],
+      [],
+      [],
+      [],
+    ]
+    const kinds = new Set<ModelKind>()
+    let [any_string, has_record] = [false, false]
     for (const type of union_members(types)) {
       if (type.flags & (TypeFlags.Any | TypeFlags.Unknown | TypeFlags.TypeParameter)) return {}
       if (type.isStringLiteralType()) words.push(type.value)
       else if (is_string(type)) any_string = true
-      else if (type.flags & (TypeFlags.NumberLike | TypeFlags.BooleanLike)) scalars = true
+      else if (type.flags & TypeFlags.NumberLike) kinds.add(`number`)
+      else if (type.flags & TypeFlags.BooleanLike) kinds.add(`boolean`)
+      else if (type.flags & TypeFlags.NonPrimitive) kinds.add(`object`)
       else if (type.flags & (TypeFlags.Object | TypeFlags.Intersection)) {
-        const kind = object_kind(checker, type)
-        if (kind) (item_of(type) ? holders : objects).push(type)
-        has_record ||= kind === `object` && holders.includes(type)
+        const kind = type.getCallSignatures().length ? undefined : object_kind(checker, type)
+        if (!kind) continue
+        if (kind === `array`) lists.push(type)
+        const is_holder = item_of(type) !== undefined
+        if (!is_holder && kind === `object` && has_methods(checker, type)) continue
+        kinds.add(kind)
+        ;(is_holder ? holders : objects).push(type)
+        has_record ||= kind === `object` && is_holder
       }
     }
+    if (words.length || any_string) kinds.add(`string`)
     // a dict may be either, so neither's rule holds
     if (has_record && objects.length) return {}
     const inner = holders.filter((type) => !around.includes(type))
+    const lengths = [...new Set(lists.map(fixed_length))].filter(
+      (length) => length !== undefined,
+    )
     const item_types = inner.flatMap((holder) => item_of(holder) ?? [])
     const items = item_types.length
       ? rule_of(item_types, `${path}[]`, [...around, ...inner])
       : {}
+    // plain numbers are data, which may be long and is checked where it is converted
+    const has_data = lists.length && !lengths.length && items.kinds?.join(`,`) === `number`
     const type = object_name(objects, path)
     return {
+      ...(kinds.size && { kinds: kind_order.filter((kind) => kinds.has(kind)) }),
       ...(type && { type }),
-      ...(words.length &&
-        !any_string && { values: words.toSorted(), ...(scalars && { scalars }) }),
-      ...(Object.keys(items).length && { items }),
+      ...(words.length && !any_string && { values: words.toSorted() }),
+      ...(lengths.length && lists.every(fixed_length) && { lengths }),
+      ...(Object.keys(items).length && !has_data && { items }),
     }
   }
-  // undefined if JSON can't hold the objects
+  // undefined for objects without keys JSON can hold
   const object_name = (objects: readonly Type[], path: string): string | undefined => {
     const fields = new Map<string, Type[]>()
     for (const object of objects) {
-      const props = checker
-        .getPropertiesOfType(object)
-        .map((symbol) => [symbol.name, checker.getTypeOfSymbol(symbol)] as const)
-      // JSON can't hold an object with required methods (a DOM node, Date or Map)
-      if (props.some(([, type]) => type.getCallSignatures().length)) continue
-      for (const [key, type] of props) {
+      for (const symbol of checker.getPropertiesOfType(object)) {
+        const [key, type] = [symbol.name, checker.getTypeOfSymbol(symbol)]
         if (/^(?:aria-|bind:)/.test(key) || !takes_json(type)) continue
         fields.set(key, [...(fields.get(key) ?? []), type])
       }
@@ -398,10 +427,11 @@ export type ${widget_type} = ComponentProps<typeof C_${widget_type}>`,
               `type` in path ? [] : types_at(widget_type, path),
             )
             // converted input has its own checks
-            const { type, items } = format ? {} : rule_of(target_types, where)
+            const { kinds, ...rule } = format ? {} : rule_of(target_types, where)
+            delete rule.values // the schema has its words
             const widget_key_schema: WidgetKeySchema = {
               ...key_schema,
-              ...((type ?? items) && { options: { type, items } }), // enum has its words
+              ...(Object.keys(rule).length && { options: { kinds, ...rule } }),
               ...(format && { format }),
               ...(Object.hasOwn(defaults, key) && { default: defaults[key] }),
               ...(outputs.includes(key) && { output: true }),

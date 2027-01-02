@@ -67,7 +67,7 @@ FE = make_structure(np.eye(3) * 3, ["Fe"], [[0, 0, 0]])
         ),
         (
             "heatmap_matrix",
-            {"values": {"Fe": {"Fe": 1.0, "O": 0.5}, "O": {"Fe": 0.5, "O": 1.0}}},
+            {"x_items": "Fe", "y_items": ["A", "B"], "values": {"B": {"Fe": 1.0}}},
         ),
         (
             "heatmap_matrix",
@@ -572,7 +572,7 @@ def test_color_scale_config_normalized_and_validated(widget_cls: type) -> None:
         "palette_range": [0.25, 1],
     }
     assert type(synced["value_range"][0]) is float
-    with pytest.raises(tl.TraitError, match="'color_scale' trait"):
+    with pytest.raises(tl.TraitError, match="color_scale: expected string or object"):
         widget_cls(color_scale=1)
 
 
@@ -788,6 +788,23 @@ def _is_plain_json(value: Any) -> bool:
     return type(value) in (type(None), bool, int, float, str)
 
 
+def _sample(rule: dict[str, Any], kind: str) -> tuple[Any, Any]:
+    """A numpy value of the JSON kind, as the rule takes it, and its plain JSON."""
+    if kind == "string":
+        word = rule.get("values", ["a"])[0]
+        return np.str_(word), word
+    if kind == "boolean":
+        return np.True_, True
+    if kind == "number":
+        return np.float32(0.5), 0.5
+    items = rule.get("items", {})
+    raw, plain = _sample(items, items.get("kinds", ["number"])[0])
+    if kind == "object":  # data-* keys pass where the others are checked
+        return {"data-a": raw}, {"data-a": plain}
+    size = rule.get("lengths", [2])[0]
+    return np.array([raw] * size), [plain] * size
+
+
 @pytest.mark.parametrize("widget_cls", WIDGET_CASES, ids=lambda cls: cls.__name__)
 def test_config_traits_normalize_on_assignment(
     widget_cls: type[MatterVizWidget], request: pytest.FixtureRequest
@@ -823,17 +840,12 @@ def test_config_traits_normalize_on_assignment(
         sub_traits = getattr(trait, "trait_types", [trait])
         if name in raw_traits or trait.read_only:
             continue  # validators convert them (e.g. series to binary) or reject
-        if name in valid_values and any(isinstance(sub, tl.Dict) for sub in sub_traits):
-            value, expected = valid_values[name]
-        elif any(isinstance(sub, tl.Dict) for sub in sub_traits):
-            # data-* keys pass where the others are checked
-            value = {"data-range": np.array([0.0, 1.5]), "data-count": np.int64(2)}
-            expected: Any = {"data-range": [0.0, 1.5], "data-count": 2}
+        rule = trait.metadata.get("options", {})
+        kinds = rule.get("kinds", ["object"])
+        if "object" in kinds and any(isinstance(sub, tl.Dict) for sub in sub_traits):
+            value, expected = valid_values.get(name) or _sample(rule, "object")
         elif any(isinstance(sub, tl.List) and sub._trait is None for sub in sub_traits):
-            # a list of words takes no numbers
-            words = trait.metadata.get("options", {}).get("items", {}).get("values")
-            expected = words[:2] if words else [0.5, 1.0]
-            value = np.array(expected)
+            value, expected = _sample(rule, "array")
         else:
             continue
         setattr(widget, name, value)
@@ -914,7 +926,12 @@ def test_scalar_traits_take_numpy_reject_non_finite(
             {"scale_type": "ln"},
             r"scale_type: .+ \['arcsinh', ",
         ),
-        (mv.scatter_plot, "color_scale", {"scheme": 42}, "scheme: unknown value 42"),
+        (
+            mv.scatter_plot,
+            "color_scale",
+            {"scheme": 42},
+            "scheme: expected string or array, got 42",
+        ),
         (mv.scatter_plot, "ref_lines", [{"type": "line2"}], r"s\[0\].type: .+ 'line'"),
         (
             mv.scatter_plot,
@@ -935,11 +952,48 @@ def test_scalar_traits_take_numpy_reject_non_finite(
             "ValueError: invalid literal",
         ),
         (mv.structure, "vector_configs", {"a": {"colour": 1}}, r"s\.a: .+ 'color'"),
+        (
+            mv.scatter_plot,
+            "title",
+            {"font": 14},
+            r"title\.font: expected object, got 14",
+        ),
+        *(
+            (mv.scatter_plot, "x_axis", x_axis, rf"x_axis\.{message}")
+            for x_axis, message in (
+                ({"label": ["a"]}, r"label: expected string, got \['a'\]"),
+                ({"range": "auto"}, "range: expected array, got 'auto'"),
+                ({"range": [0, 1, 2]}, r"range: expected 2 items, got \[0, 1, 2\]"),
+                ({"range": [0, "5"]}, r"range\[1\]: expected number, got '5'"),
+            )
+        ),
+        *(
+            (
+                lambda: mv.scatter_plot([{"x": [1], "y": [1], "id": "a"}]),
+                trait,
+                [{side: {"type": "series"} | ref}],
+                rf"{trait}\[0\]\.{side} names no series: .*{next(iter(ref))}",
+            )
+            for trait, side, ref in (
+                ("error_bands", "series", {"series_idx": 1}),
+                ("error_bands", "series", {"series_id": "b"}),
+                ("fill_regions", "lower", {"series_idx": -1}),
+            )
+        ),
+        *(
+            (
+                lambda: mv.heatmap_matrix(["Fe"], ["O"]),
+                "values",
+                values,
+                rf"values of no {axis}_items: \['Cu'\]",
+            )
+            for axis, values in (("y", {"Cu": {"Fe": 1}}), ("x", {"O": {"Cu": 1}}))
+        ),
         (lambda: mv.xrd({"x": [1], "y": [1]}), "patterns", {"x": [1], "y": []}, "x"),
         (mv.structure, "structure", 5, "Expected a pymatgen Structure"),
         (mv.band_structure, "fermi_level", np.nan, "must be finite"),
         (lambda: mv.spacegroup_bar_plot([225]), "data", [0], r"in \[1, 230\]"),
-        # counts and cutoffs need positive values (0 bins or radii used to sync)
+        # counts and cutoffs need positive values
         (
             HistogramWidget,
             "bins",
@@ -977,7 +1031,7 @@ def test_scalar_traits_take_numpy_reject_non_finite(
             None,
             "exactly one of fermi_data or band_data",
         ),
-        # converter errors left the raw value synced
+        # converter errors
         (mv.trajectory, "trajectory", {"foo": 1}, "need a 'frames' list"),
         (
             mv.trajectory,
@@ -986,7 +1040,7 @@ def test_scalar_traits_take_numpy_reject_non_finite(
             "TypeError: Expected a pymatgen Structure.*got str",
         ),
         (mv.dos, "doses", "missing/vasprun.xml", "Unsupported type for DOS"),
-        # band and DOS labels were checked in the constructor only
+        # band and DOS labels
         (
             lambda: mv.bands_and_dos(
                 doses={"a": {"frequencies": [0], "densities": [1]}}
@@ -1003,12 +1057,11 @@ def test_scalar_traits_take_numpy_reject_non_finite(
             {"b": {"frequencies": [0], "densities": [1]}},
             r"band_keys=\{'a'\} and dos_keys=\{'b'\} must be identical",
         ),
-        # labels equal as strings merged two structures into one
+        # labels equal as strings
         *(
             (widget_cls, "structures", {1: SI_STRUCT, "1": SI_STRUCT}, "unique as str")
             for widget_cls in (CoordinationBarPlotWidget, mv.rdf_plot)
         ),
-        # None skipped the validator outside batches, then broke isosurface checks
         (mv.structure, "volumetric_data", None, "list of volumes or a {prefix"),
         (mv.treemap, "zoom_root_id", True, "string or number, got True"),
     ],

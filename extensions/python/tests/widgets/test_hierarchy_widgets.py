@@ -83,8 +83,7 @@ def test_hierarchy_widget_traits(
     # zoom_root_id is two-way synced: assignment after construction must work
     widget.zoom_root_id = None
     assert widget.zoom_root_id is None
-    # ids are strings or numbers (numpy ones as Python numbers); anything else, NaN
-    # included, used to be accepted and break syncing
+    # ids are strings or finite numbers (numpy ones as Python numbers)
     widget.zoom_root_id = np.int64(3)
     assert type(widget.zoom_root_id) is int
     for bad_id in (np.nan, {"id": 1}, ["root"]):
@@ -117,7 +116,7 @@ def test_hierarchy_widget_traits(
     widget.data = {"label": "Fe-O", "value": np.int64(4)}
     assert widget.data == {"label": "Fe-O", "value": 4}
     for bad_data, match in (
-        ("Fe-O", "'data' trait.*expected a dict or a list"),
+        ("Fe-O", "data: expected object or array, got 'Fe-O'"),
         ({1: "a", "1": "b"}, r"\.data has keys that collide as strings"),
         ([{"value": np.nan}], r"\.data\.value contains non-finite float value: nan"),
     ):

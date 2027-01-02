@@ -10,7 +10,7 @@ import traitlets as tl
 
 from matterviz.widgets import _schema_traits as schema
 from matterviz.widgets._normalize import normalize_plot_json
-from matterviz.widgets._traits import JsonUnion, normalized_trait
+from matterviz.widgets._traits import JsonUnion, normalized_trait, validator
 
 
 if TYPE_CHECKING:
@@ -72,6 +72,20 @@ class HeatmapMatrixWidget(schema.HeatmapMatrixWidget):
     show_values = JsonUnion([tl.Bool(), tl.Unicode()], default_value=True).tag(
         sync=True
     )
+
+    @validator("values")
+    def _validate_values(self, proposal: dict[str, Any]) -> Any:
+        """Values by key are of existing rows and columns, others draw nothing."""
+        if isinstance(values := proposal["value"], dict):
+            x_keys, y_keys = (
+                {str(item["key"]) for item in items}
+                for items in (self.x_items, self.y_items)
+            )
+            x_given = {key for row in values.values() for key in row or ()}
+            for axis, unknown in (("y", {*values} - y_keys), ("x", x_given - x_keys)):
+                if unknown:
+                    raise ValueError(f"values of no {axis}_items: {sorted(unknown)}")
+        return values
 
     def __init__(
         self,

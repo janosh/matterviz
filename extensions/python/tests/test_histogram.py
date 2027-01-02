@@ -331,7 +331,7 @@ def test_log_axis_rule_ignores_browser_cutoff(
         ([{"edges": [0, 1], "counts": [1], "values": [1]}], "can't mix"),
         ([{"edges": [[0, 1], [2, 3]], "counts": [1]}], "edges must be a 1D numeric"),
         ([{"edges": ["a", "b"], "counts": [1]}], "edges must be a 1D numeric"),
-        ([{"edges": 5, "counts": [1]}], "edges must be a 1D numeric"),
+        ([{"edges": 5, "counts": [1]}], "edges: expected array, got 5"),
         ([{"edges": [0, 1, 2], "counts": [1, "a"]}], "counts must be a 1D numeric"),
         ([{"edges": [0, 1, 2], "counts": [1, None]}], "counts must be numbers >= 0"),
         ([{"edges": [0, 1, 2], "counts": [1, -5]}], "counts must be numbers >= 0"),

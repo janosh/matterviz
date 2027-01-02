@@ -253,10 +253,12 @@ def test_bad_plot_series_raise_alike_at_any_size(
 def test_large_box_samples_sync_as_binary() -> None:
     """Box/raincloud samples (y only) of large series sync as binary arrays."""
     samples = np.random.default_rng(seed=0).normal(size=_N_BIG)
-    (envelope, small) = BoxPlotWidget(
-        series=[{"y": samples, "label": "a"}, {"y": [1, 2]}]
-    ).series
-    assert envelope["kind"] == "plot-series"
+    widget = BoxPlotWidget(
+        series=[{"y": samples, "label": "a", "kind": "violin"}, {"y": [1, 2]}]
+    )
+    widget.series = list(widget.series)  # ready envelopes stay valid
+    (envelope, small) = widget.series
+    assert (envelope["kind"], envelope["series_kind"]) == ("plot-series", "violin")
     assert envelope["label"] == "a"
     np.testing.assert_array_equal(decode_envelope(envelope)["y"], samples)
     assert small == {"y": [1, 2]}

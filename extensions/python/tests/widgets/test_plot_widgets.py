@@ -64,7 +64,7 @@ def test_histogram_series_updates_normalize(
     [
         ([{"label": "a"}], "must include key 'values'"),
         ([{"values": [float("nan")]}], "non-finite"),
-        ([1], "entries must be dicts"),
+        ([1], r"series\[0\]: expected object, got 1"),
     ],
 )
 @pytest.mark.parametrize("hold_notifications", [False, True])

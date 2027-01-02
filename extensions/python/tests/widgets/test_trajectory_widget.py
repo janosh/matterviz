@@ -154,7 +154,7 @@ def test_widget_complete_lifecycle(
     widget = TrajectoryWidget(data_url="https://example.com/dump.lammpstrj")
     widget.atom_type_mapping = {1: "Si", np.int64(2): "O"}
     assert widget.to_dict()["atom_type_mapping"] == {"1": "Si", "2": "O"}
-    with pytest.raises(tl.TraitError, match="'atom_type_mapping' trait"):
+    with pytest.raises(tl.TraitError, match="atom_type_mapping: expected object"):
         TrajectoryWidget(atom_type_mapping=["Si", "O"])
 
 

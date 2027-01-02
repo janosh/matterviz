@@ -49,7 +49,7 @@ def test_box_plot_series_normalized() -> None:
     [
         ([{"x": [1]}], "unknown key 'x'"),
         ([{"y": [1, float("nan")]}], "finite"),
-        ({"y": [1]}, "list"),
+        ({"y": [1]}, "expected array"),
     ],
 )
 def test_box_plot_rejects_invalid_series(series: Any, match: str) -> None:
